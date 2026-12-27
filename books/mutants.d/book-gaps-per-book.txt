@@ -1,0 +1,6 @@
+gwt_book_gaps.py | if row["level"] not in RESTRICTION_LEVELS: | if False: | a level the tool does not know is taken as an image level
+gwt_book_gaps.py | if out.get(row["shelfmark"], row["level"]) != row["level"]: | if False: | a shelfmark with two levels keeps the last one
+gwt_book_gaps.py | declared=[list(s) for s in lacunae], | declared=[], | what a unit declares missing is not in its row
+gwt_book_gaps.py | return 1 if any(r['declared'] for r in rows) else 0 | return 0 | a table with a declared lacuna exits 0
+gwt_book_gaps.py | covered=[list(s) for s in unit_coverage(b)], | covered=[list(s) for s in [(b['first_year'], b['last_year'])]], | the table claims the declared years as covered
+gwt_book_gaps.py | or a.lo is not None or a.hi is not None): | or False): | a year range is silently ignored by the table

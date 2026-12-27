@@ -11,7 +11,7 @@ cover and lists the gaps between them, inside --from and --to when given; --map 
 Standard library only. Exit 1 when the annual report lists a gap, 0 when there is none, 2 on bad input.
 Use --on with a named place, parish and kind for per-copy evidence, not an annual coverage claim.
 """
-import argparse, json, re, sys
+import argparse, csv, json, re, sys
 from datetime import date
 
 import gwt_book_queue as Q
@@ -148,6 +148,45 @@ def unit_coverage(book):
     declares are not coverage, so the annual report shows them as a gap instead of claiming the unit has them."""
     lacunae, _, _ = declared_lacunae(book.get('remarques', ''), book['first_year'], book['last_year'])
     return gaps_between(lacunae, book['first_year'], book['last_year'])
+
+
+RESTRICTION_LEVELS = ("access", "index", "inventory", "restriction", "facsimile-forbidden",
+                      "facsimile-unavailable")
+
+
+def read_restrictions(path):
+    """Shelfmark -> level, from a two-column TSV (shelfmark, level) as gwt-access reports a copy: whether its images
+    are there to read, only indexed, restricted, or refused by the viewer."""
+    if path is None:
+        return None
+    out = {}
+    with open(path, encoding="utf-8", newline="") as stream:  # skipcq: PTC-W6004
+        reader = csv.DictReader(stream, delimiter="\t", strict=True)
+        if reader.fieldnames is None or sorted(reader.fieldnames) != ["level", "shelfmark"]:
+            raise ValueError("restrictions TSV needs exactly these columns: shelfmark and level")
+        for row in reader:
+            if None in row or any(not row[c] or row[c] != row[c].strip() for c in ("shelfmark", "level")):
+                raise ValueError(f"restrictions TSV line {reader.line_num}: incomplete or malformed row")
+            if row["level"] not in RESTRICTION_LEVELS:
+                raise ValueError(f"restrictions TSV line {reader.line_num}: unknown level {row['level']!r}")
+            if out.get(row["shelfmark"], row["level"]) != row["level"]:
+                raise ValueError(f"restrictions TSV line {reader.line_num}: {row['shelfmark']} has two levels")
+            out[row["shelfmark"]] = row["level"]
+    return out
+
+
+def per_book(books, restrictions=None):
+    """One row per unit: its years, the years it covers, the years its remark declares missing, and whether its
+    images can be seen. A year no unit covers is not put on a unit's row; that is what the group report says."""
+    rows = []
+    for b in sorted(books, key=lambda b: (Q.fold(b['place']), register_key(b['kind']), b['first_year'], b['book'])):
+        lacunae, _, _ = declared_lacunae(b.get('remarques', ''), b['first_year'], b['last_year'])
+        rows.append(dict(book=b['book'], place=b['place'], kind=b['kind'],
+                         years=[b['first_year'], b['last_year']],
+                         covered=[list(s) for s in unit_coverage(b)],
+                         declared=[list(s) for s in lacunae],
+                         restriction=None if restrictions is None else restrictions.get(b['book'], "unknown")))
+    return rows
 
 
 REGISTER_ALIASES = {
@@ -366,6 +405,9 @@ def main(argv=None):
     ap.add_argument('--from', dest='lo', type=int)
     ap.add_argument('--to', dest='hi', type=int)
     ap.add_argument('--map', action='store_true')
+    ap.add_argument('--per-book', action='store_true',
+                    help='one row per unit: its years, what it covers, what it declares missing, its image level')
+    ap.add_argument('--restrictions', help='with --per-book: TSV of shelfmark and level, as gwt-access reports a copy')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
     if a.on is not None:
@@ -375,6 +417,12 @@ def main(argv=None):
         return run_day(a)
     if a.copy_evidence is not None:
         ap.error('--copy-evidence needs --on')
+    if a.restrictions is not None and not a.per_book:
+        ap.error('--restrictions needs --per-book')
+    if a.per_book and (a.on is not None or a.map or a.parish is not None or a.require_match
+                       or a.lo is not None or a.hi is not None):
+        ap.error('--per-book cannot be combined with --on, --map, --parish, --require-match, --from or --to: '
+                 'the table always shows each unit whole')
     if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or
                                  a.lo is None or a.hi is None or a.lo > a.hi):
         ap.error('--parish needs a named parish, --place, --kind and an ordered --from/--to range')
@@ -386,6 +434,22 @@ def main(argv=None):
     except (OSError, UnicodeError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
+    if a.per_book:
+        try:
+            rows = per_book(books, read_restrictions(a.restrictions))
+        except (OSError, ValueError, csv.Error) as e:
+            print(f'gwt-book-gaps: {e}', file=sys.stderr)
+            return 2
+        if a.json:
+            print(json.dumps(rows, ensure_ascii=False, indent=1))
+        else:
+            print('book\tplace\tkind\tyears\tcovered\tdeclared missing\timages')
+            for r in rows:
+                covered = ', '.join(f'{x}-{y}' for x, y in r['covered'])
+                declared = ', '.join(f'{x}-{y}' if x != y else str(x) for x, y in r['declared']) or 'none'
+                print(f"{r['book']}\t{r['place']}\t{r['kind']}\t{r['years'][0]}-{r['years'][1]}\t{covered}\t"
+                      f"{declared}\t{r['restriction'] if r['restriction'] is not None else 'not checked'}")
+        return 1 if any(r['declared'] for r in rows) else 0
     if a.require_match:
         # a row with no book id only records a claim: it proves no coverage
         books = [b for b in books if Q.fold(b['book'])]

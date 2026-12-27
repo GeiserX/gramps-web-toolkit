@@ -531,3 +531,85 @@ def test_a_remarks_column_is_read_as_remarques():
     item = G.report(books)[0]
     assert item['gaps'] == [[1750, 1760]]
     assert item['declared_lacunae'] == [dict(book='B1', years=[[1750, 1760]])]
+
+
+def restrictions_file(tmp_path, rows):
+    p = tmp_path / 'imagenes.tsv'
+    p.write_text('shelfmark\tlevel\n' + ''.join(f'{a}\t{b}\n' for a, b in rows), encoding='utf-8')
+    return str(p)
+
+
+def test_per_book_gives_one_row_per_unit_with_what_it_covers_and_declares(tmp_path):
+    """The table the coordinator asked for: per unit, its years, what it covers, what its remark declares missing."""
+    books = remark_books([
+        ('Villazul DEMO-4E259/1', 'Villazul', '1680', '1746', '200', 'baptisms', 'Lacunes 1681-1698'),
+        ('Villazul DEMO-4E259/2', 'Villazul', '1747', '1790', '180', 'baptisms', ''),
+    ])
+    got = G.per_book(books)
+    assert [r['book'] for r in got] == ['Villazul DEMO-4E259/1', 'Villazul DEMO-4E259/2']
+    assert got[0]['covered'] == [[1680, 1680], [1699, 1746]]
+    assert got[0]['declared'] == [[1681, 1698]]
+    assert got[1]['declared'] == [] and got[1]['covered'] == [[1747, 1790]]
+    assert got[0]['restriction'] is None, 'without the file the image level is not claimed'
+
+
+def test_per_book_names_the_image_level_and_says_unknown_for_a_unit_the_file_does_not_list(tmp_path):
+    books = remark_books([
+        ('Villazul DEMO-4E259/1', 'Villazul', '1680', '1746', '200', 'baptisms', ''),
+        ('Villazul DEMO-4E259/2', 'Villazul', '1747', '1790', '180', 'baptisms', ''),
+    ])
+    got = G.per_book(books, G.read_restrictions(restrictions_file(
+        tmp_path, [('Villazul DEMO-4E259/1', 'restriction')])))
+    by_book = {r['book']: r['restriction'] for r in got}
+    assert by_book == {'Villazul DEMO-4E259/1': 'restriction', 'Villazul DEMO-4E259/2': 'unknown'}
+
+
+def test_per_book_cli_prints_the_table_and_exits_1_when_a_unit_declares_a_lacuna(tmp_path, capsys):
+    path = sheet([('B1', 'Beniel', '1700', '1795', '300', 'baptisms', 'Lacunes 1750-1760')], header=REMARK_HEADER)
+    imgs = restrictions_file(tmp_path, [('B1', 'index')])
+    assert G.main(['--books', path, '--per-book', '--restrictions', imgs]) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == 'book\tplace\tkind\tyears\tcovered\tdeclared missing\timages'
+    assert 'B1\tBeniel\tbaptisms\t1700-1795\t1700-1749, 1761-1795\t1750-1760\tindex' in out
+
+
+def test_per_book_says_not_checked_without_the_restrictions_file(tmp_path, capsys):
+    path = sheet([('B1', 'Beniel', '1700', '1795', '300', 'baptisms', '')], header=REMARK_HEADER)
+    assert G.main(['--books', path, '--per-book']) == 0
+    assert 'not checked' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('rows,why', [
+    ([('B1', 'otro-nivel')], 'unknown level'),
+    ([('B1', 'index'), ('B1', 'restriction')], 'two levels'),
+    ([('', 'index')], 'incomplete'),
+])
+def test_a_bad_restrictions_file_is_refused_without_a_table(tmp_path, capsys, rows, why):
+    path = sheet([('B1', 'Beniel', '1700', '1795', '300', 'baptisms', '')], header=REMARK_HEADER)
+    assert G.main(['--books', path, '--per-book', '--restrictions', restrictions_file(tmp_path, rows)]) == 2
+    assert capsys.readouterr().out == ''
+
+
+def test_restrictions_without_per_book_is_refused(tmp_path, capsys):
+    path = sheet()
+    with pytest.raises(SystemExit) as err:
+        G.main(['--books', path, '--restrictions', restrictions_file(tmp_path, [('B1', 'index')])])
+    assert err.value.code == 2, 'argparse refuses the combination'
+    assert capsys.readouterr().out == ''
+
+
+def test_per_book_cannot_be_mixed_with_the_annual_report(tmp_path, capsys):
+    path = sheet()
+    with pytest.raises(SystemExit) as err:
+        G.main(['--books', path, '--per-book', '--map'])
+    assert err.value.code == 2
+
+
+def test_per_book_refuses_a_year_range_instead_of_ignoring_it(tmp_path, capsys):
+    """A table that silently ignored --from/--to would print out-of-range units and gaps: refuse it instead."""
+    path = sheet()
+    for extra in (['--from', '1700', '--to', '1750'], ['--from', '1700'], ['--to', '1750']):
+        with pytest.raises(SystemExit) as err:
+            G.main(['--books', path, '--per-book'] + extra)
+        assert err.value.code == 2
+    assert capsys.readouterr().out == ''
