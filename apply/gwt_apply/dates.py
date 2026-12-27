@@ -67,19 +67,41 @@ def _ymd(text: str, calendar: int = CAL_GREGORIAN) -> tuple[int, int, int]:
     day = int(m.group(3) or 0)
     if calendar == CAL_FRENCH and not 1 <= year <= 14:
         raise DateError(f"Republican year {year} is outside 1 to 14 in {text!r}")
+    if not year and calendar != CAL_FRENCH:
+        # there is no year 0: it used to pass and take the sort value of 4713 BC, so a "0" written by mistake
+        # landed in the tree as a real date. A date with no year is the empty date, written as ''.
+        raise DateError(f"no year 0 in {text!r}: give a year of 1 or later, or leave the date empty")
     months = 13 if calendar == CAL_FRENCH else 12
     if not 0 <= month <= months or not 0 <= day <= 31 or (day and not month):
         raise DateError(f"impossible date {text!r}")
     if day and year:
-        if calendar == CAL_FRENCH:
-            # 30 days a month; the 13th has 5 extra days, 6 in years 3, 7, 11 (as Gramps counts them)
-            last = 30 if month < 13 else (6 if (year + 1) % 4 == 0 else 5)
-        else:
-            leap = year % 4 == 0 and (calendar == CAL_JULIAN or year % 100 != 0 or year % 400 == 0)
-            last = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]
-        if day > last:
+        if day > _month_length(month, year, calendar):
             raise DateError(f"impossible date {text!r}: that month has no day {day}")
     return day, month, year
+
+
+def _last_day(day: int, month: int, year: int, calendar: int) -> int:
+    """The last day a written part covers: its own day, the end of its month, or the end of its year."""
+    if day:
+        return day
+    if not month:
+        return 31
+def _month_length(month: int, year: int, calendar: int) -> int:
+    """How many days that month has in that calendar."""
+    if calendar == CAL_FRENCH:
+        # 30 days a month; the 13th has 5 extra days, 6 in years 3, 7, 11 (as Gramps counts them)
+        return 30 if month < 13 else (6 if (year + 1) % 4 == 0 else 5)
+    leap = year % 4 == 0 and (calendar == CAL_JULIAN or year % 100 != 0 or year % 400 == 0)
+    return (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]
+
+
+def _last_day(day: int, month: int, year: int, calendar: int) -> int:
+    """The last day a written part covers: its own day, the end of its month, or the end of its year."""
+    if day:
+        return day
+    if not month:
+        return 31
+    return _month_length(month, year, calendar)
 
 
 def gregorian_sdn(year: int, month: int, day: int) -> int:
@@ -167,7 +189,13 @@ def parse_date(text: str | None) -> dict:
     day, month, year = _ymd(first, calendar)
     dateval: list = [day, month, year, False]
     if second is not None:
-        dateval += [*_ymd(second, calendar), False]
+        end = _ymd(second, calendar)
+        # compared at the precision each end was written with: an end of "1850-03" covers the whole of March, so
+        # "bet 1850-03-12 and 1850-03" is a range and not a mistake
+        if (end[2], end[1] or 12, _last_day(end[0], end[1], end[2], calendar)) < (year, month or 1, day or 1):
+            # a range that ends before it starts would be written as a real date and sort by its larger year
+            raise DateError(f"range ends before it starts: {text!r}")
+        dateval += [*end, False]
     date = empty_date()
     date.update(
         calendar=calendar,

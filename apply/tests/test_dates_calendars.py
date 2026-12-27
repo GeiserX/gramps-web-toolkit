@@ -65,3 +65,24 @@ def test_date_key_tells_calendars_and_texts_apart():
     assert date_key(parse_date("text: spring")) == date_key(parse_date("text:  spring"))
     assert date_key(parse_date("1890")) == date_key({"dateval": [0, 0, 1890, False], "modifier": 0, "quality": 0})
     assert date_key(None) == date_key(parse_date(""))
+
+
+def test_a_range_that_ends_before_it_starts_is_refused():
+    for text in ('bet 1850 and 1800', 'from 1850 to 1800', 'bet 1850-06 and 1850-05', 'from 1850-06-02 to 1850-06-01'):
+        with pytest.raises(DateError) as refused:
+            parse_date(text)
+        assert 'range ends before it starts' in str(refused.value)
+
+
+def test_a_range_that_ends_on_its_first_day_is_still_a_range():
+    d = parse_date('bet 1888-04-12 and 1888-04-12')
+    assert d['dateval'][:3] == [12, 4, 1888] and d['dateval'][4:7] == [12, 4, 1888]
+
+
+def test_there_is_no_year_zero():
+    for text in ('0', 'bet 0 and 1800', 'from 0 to 1800', 'est 0'):
+        with pytest.raises(DateError) as refused:
+            parse_date(text)
+        assert 'no year 0' in str(refused.value)
+    assert parse_date('')['sortval'] == 0, 'the empty date is still how a date with no year is written'
+
