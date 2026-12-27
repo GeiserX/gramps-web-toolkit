@@ -1,6 +1,6 @@
 ---
 title: "Back up, apply and verify a change list: gwt-run"
-description: "Run the full chain for a Gramps Web change list in one command: backup, dry run, apply, verify and check. After a stop, it resumes where it left off."
+description: "Run the full chain for a Gramps Web change list in one command: backup, dry run, apply, verify and check. Once writing has begun, a rerun resumes after a stop."
 ---
 
 # gwt-run

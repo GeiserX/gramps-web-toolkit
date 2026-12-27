@@ -1,6 +1,6 @@
 ---
 title: "Extract parents and spouses from burial OCR: gwt-trios"
-description: "Read OCR text from Spanish parish burial registers and draft rows with the person, parents and spouse, marked new or already in your GEDCOM."
+description: "Read OCR text from Spanish parish burial registers and draft rows with the person, parents and spouse. Give a GEDCOM to mark the names it already has."
 ---
 
 # gwt-trios: pull person-parents-spouse trios out of parish burial OCR

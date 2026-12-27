@@ -1,6 +1,6 @@
 ---
 title: "Find scanned Swedish church books, Riksarkivet: gwt-read"
-description: "Search the Swedish National Archives catalogue by parish, and get the scanned volumes with the IIIF manifest you need to save their pages."
+description: "Search the Swedish National Archives catalogue by parish, and get the scanned volumes. Where a row has an IIIF manifest, use it to save the pages."
 ---
 
 # gwt-read riksarkivet: Swedish church books and other volumes
