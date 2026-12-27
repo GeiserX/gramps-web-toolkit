@@ -1,3 +1,8 @@
+---
+title: "Check that every gwt command resolves: install doctor"
+description: "Check offline that each gramps-web-toolkit command points to a real module and function, and that the packaging settings agree with each other."
+---
+
 # Install doctor
 
 `doctor/gwt_install_doctor.py` is an offline, read-only diagnostic of how this

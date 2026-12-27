@@ -1,3 +1,8 @@
+---
+title: "Check a change list before you apply it: gwt-lint"
+description: "Test a change list against a tree snapshot: people out of scope or protected, notes on living people, and clashes with other lists. It reads only files."
+---
+
 # gwt-lint
 
 `gwt-lint` checks a change list against a snapshot of the tree before [gwt-apply](apply.md) runs it. `gwt-apply` checks how an op is written; `gwt-lint` checks your research rules: which people a list may touch, which people it must leave alone, what may be written about people who may still be alive, and whether another list is working on the same objects.

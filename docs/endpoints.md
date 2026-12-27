@@ -1,3 +1,8 @@
+---
+title: "Genealogy site addresses tried, and what each returned"
+description: "A log of outside addresses that were tried, with the conditions, the result, the robots.txt rule and the date, so you can skip a test already done."
+---
+
 # External endpoints tried
 
 One row per outside address someone tried, so the next person does not repeat the test and does not guess. A row says what was opened, the conditions of the try (browser or automatic read, with or without a login, pace), what happened, on what date and who tried it. When two tries disagree, keep both rows: the conditions are what tell them apart. It is a record of one try, not a promise: a site can change. Add a row when you try a new address, and add a new row (do not overwrite) when a later try gives another result.

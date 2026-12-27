@@ -1,3 +1,8 @@
+---
+title: "Rank record search results for one person: gwt-rank"
+description: "Put first the search results that agree with what the tree knows: name, dates, places and relatives. Every row stays in the list as a lead."
+---
+
 # gwt-rank
 
 A search by name returns thousands of rows, and a lane that stops at "N results" has found nothing. `gwt-rank` reads the rows and puts first the ones that agree with what the tree already knows. It only orders. Every row is printed, so a page with no strong row is still a list of leads to read.

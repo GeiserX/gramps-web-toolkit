@@ -1,3 +1,8 @@
+---
+title: "Check which parish register years are online: gwt-access"
+description: "Turn a local table of access notes into a year-by-year report for one parish: online, restricted, not digitised, unknown or in conflict."
+---
+
 # Parish/year access coverage
 
 `gwt-access coverage` reports access assertions supplied in an explicit local TSV.

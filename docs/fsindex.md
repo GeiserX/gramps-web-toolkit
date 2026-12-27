@@ -1,3 +1,8 @@
+---
+title: "Search an exported index by both parents: gwt-fsindex"
+description: "Find a couple's children in an exported index, see the gaps where a child may be missing, and turn baptism OCR text into rows you can search."
+---
+
 # gwt-fsindex: query an exported index by the parents
 
 An index export (the open FamilySearch indexes, a parish index, a CSV passed round as TSV) lists one act per row with the child and both parents. Searched by the parents it answers two things at once: which children of the couple are already indexed, and where a child is probably missing, because siblings on a baptism index tend to arrive every one to three years.

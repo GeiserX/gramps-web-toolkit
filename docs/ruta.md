@@ -1,3 +1,8 @@
+---
+title: "Decide which archive gets a record request: gwt-ruta"
+description: "Look up a place in your own routing table and see whether to send the request now, hold it, ask first or never send it. It sends nothing itself."
+---
+
 # gwt-ruta: route an archive or parish request from a user-held table
 
 Which archive or parish a request goes to, whether it may go out now or has to wait, and which destinations are off-limits is user policy, so it stays outside the repository: gwt-ruta reads a routing table TSV and applies it. The tool never sends anything; it prints the routing decision and, for a candidate route, the addressing information to verify before running `gwt-mailcheck render`. It never prints a draft.

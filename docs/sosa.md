@@ -1,3 +1,8 @@
+---
+title: "Check Sosa ancestor numbers in a family tree: gwt-sosa"
+description: "Compare Sosa numbers with the rule that a father is 2n and a mother 2n+1, and list wrong, missing or repeated numbers from an offline tree dump."
+---
+
 # gwt-sosa
 
 Checks that the Sosa numbers of a tree make sense. Offline, on a `gwt-check dump` file; it never writes to Gramps.

@@ -1,3 +1,8 @@
+---
+title: "Search Basque parish registers, Dokuklik: gwt-read"
+description: "Look up baptisms, marriages and burials from Araba, Bizkaia and Gipuzkoa, roughly 1490 to 1900, in the Basque historical archive's index."
+---
+
 # gwt-read dokuklik: Basque parish registers
 
 Euskadiko Artxibo Historikoa, the Basque Country's historical archive, indexes about 5.6 million baptisms, marriages and burials from the parishes of Araba, Bizkaia and Gipuzkoa, roughly 1490 to 1900. The entries come from the books of the three diocesan archives (Bilbao, San Sebastián and Vitoria). The index used to be called Dokuklik; its old host, dokuklik.euskadi.eus, is gone, and the index now lives in the archive's site: https://www.artxibo.euskadi.eus/webartxi00-container/es/ad53aArchivoHistoricoWar/sacramentales/maintSimple?locale=es

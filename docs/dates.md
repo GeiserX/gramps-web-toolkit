@@ -1,3 +1,8 @@
+---
+title: "Convert French Republican and old dates: gwt-dates"
+description: "Convert Republican dates to Gregorian and back, read old months such as 7bre, get a birth range from an age, and date an act by its church feast."
+---
+
 # gwt-dates
 
 Dates in French acts from 1792 to 1805 are Republican ("14 germinal an XIII"), and older acts write September as "7bre". Both are easy to misread and to convert by hand, and a day or a month off then gets copied into the tree. `gwt-dates` converts them by calculation, offline.

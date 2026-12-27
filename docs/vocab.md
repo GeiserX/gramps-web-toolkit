@@ -1,3 +1,8 @@
+---
+title: "List the typical words of a parish register: gwt-vocab"
+description: "Find the words one register uses often and the others rarely, so you search with the scribe's own terms, and spot where the hand may change."
+---
+
 # gwt-vocab
 
 Every parish register has its own vocabulary: one scribe writes `alhaja`, the next book writes `exposita`. An agent that does not know a book's words searches with its own and misses acts. `gwt-vocab` reads a sheet of acts and lists each book's distinctive words: what it says often and the other books say rarely or never.

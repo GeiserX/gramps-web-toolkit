@@ -1,3 +1,8 @@
+---
+title: "Log which register images were already read: gwt-coverage"
+description: "Keep one shared table of the book images already read, with the years, place and result, so parallel agents do not open the same pages twice."
+---
+
 # gwt-coverage
 
 A shared log of which book images have been read, so parallel agents do not open the same pages twice. One TSV row per book and image range, written before the agent moves on.

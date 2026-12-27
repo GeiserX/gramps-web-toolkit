@@ -1,3 +1,8 @@
+---
+title: "Where to find church registers in Spain, France and Chile"
+description: "Public sources for baptism, marriage and burial records in Spain, France and Chile, the order to try them in, and how to record what you find."
+---
+
 # Finding church and civil registers
 
 Where to look for a baptism, marriage or burial act before 1870 (church) or a civil act (France, Spain), and how to record what you find. This page lists public sources and the order to try them. It copies no data from any of them.

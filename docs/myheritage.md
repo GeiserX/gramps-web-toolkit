@@ -1,3 +1,8 @@
+---
+title: "Search and save MyHeritage historical records: gwt-mh"
+description: "Run record searches from your signed-in MyHeritage account and keep the record data, the citation and, where the plan allows it, the image."
+---
+
 # gwt-mh
 
 `gwt-mh` searches MyHeritage's historical records, opens record pages, and keeps everything a record gives on our own storage: the record data, the citation, the collection's metadata and, where the plan allows it, the original image. It works on a free account and does more on a paid one. It finds out which plan the account has from what the pages show, never from a setting.

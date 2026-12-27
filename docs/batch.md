@@ -1,3 +1,8 @@
+---
+title: "Turn research tasks into lookup URLs: gwt-batch"
+description: "Build public lookup URLs for the open tasks in a queue, and fetch them one at a time with robots.txt checks, a delay per host and a saved log."
+---
+
 # gwt-batch
 
 Turns the open tasks of a `gwt-queue` into one public lookup URL each, and can fetch them politely.

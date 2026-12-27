@@ -1,3 +1,8 @@
+---
+title: "Genealogy source sheets: what each index can prove"
+description: "The public reference behind each adopted source id for Spain, France and Chile, and what a search with no result there does and does not mean."
+---
+
 # Ledger source sheets
 
 The [ledger source registry](ledger.md#sources) gives each site one canonical id. This page records, for the ids this project has adopted from use in the field, the exact public reference behind the id and the limit on what a search there can prove. Sites change their coverage and their addresses, so re-check a line before you rely on it; each sheet says when it was last checked. The sheets copy no record data from any source and automate nothing on them.

@@ -1,3 +1,8 @@
+---
+title: "List people with no marriage act found: gwt-targets"
+description: "Give a list of tree ids and see who has no family, who has a family with no marriage event, and which family links are broken, from an offline dump."
+---
+
 # gwt-targets
 
 Given a list of ids, `gwt-targets` says which of them still need their marriage act searched. It reads a [`gwt-check` dump](check.md), offline and read-only: it reads no server, fetches nothing and writes nothing. It prints ids only, never names.

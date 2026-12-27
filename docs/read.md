@@ -1,3 +1,8 @@
+---
+title: "Search genealogy record sites from the terminal: gwt-read"
+description: "Run searches on FamilySearch, PARES, Genae and the BOE, or read INSEE death files offline, with slow pacing, a cache and one shared output format."
+---
+
 # gwt-read
 
 ```bash

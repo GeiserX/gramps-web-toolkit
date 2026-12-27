@@ -1,3 +1,8 @@
+---
+title: "Search deaths in France since 1970, matchID: gwt-read"
+description: "Look up a person in the INSEE deaths data through the matchID API, by name, birth or death date and place, without downloading the files."
+---
+
 # gwt-read matchid: France's deaths since 1970
 
 [matchID](https://deces.matchid.io/) serves INSEE's deaths files, every death registered in France since 1970, through an open search API: https://deces.matchid.io/deces/api/v1/search . It holds the same data [`gwt-read insee`](../read.md#insee-french-deaths-files) reads offline from the downloaded files. Use it to check a few people without downloading the files.

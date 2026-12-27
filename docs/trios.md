@@ -1,3 +1,8 @@
+---
+title: "Extract parents and spouses from burial OCR: gwt-trios"
+description: "Read OCR text from Spanish parish burial registers and draft rows with the person, parents and spouse. Give a GEDCOM to mark the names it already has."
+---
+
 # gwt-trios: pull person-parents-spouse trios out of parish burial OCR
 
 A full-text sweep (`gwt-fulltext sweep-js` / `ingest`) leaves hits whose OCR window still has to be read by hand before `gwt-acts check` or `gwt-fsindex` can use it. gwt-trios drafts that step: it reads OCR windows of Spanish parish burial registers and prints one TSV row per trio it can see, in the index format of `gwt-fsindex` (`given`, `surname`, `father`, `mother`, `date_iso`, `type`, `place`, `ref`) plus `spouse`, `patron` (the pattern that fired) and `en_gramps` when a GEDCOM is given to cross against.

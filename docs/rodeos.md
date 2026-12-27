@@ -1,3 +1,8 @@
+---
+title: "What to try when a parish record cannot be read"
+description: "Ways around a restricted, missing or undigitised book: what each other source gives, what it never gives, and the steps to repeat the search."
+---
+
 # Rodeos: ways round a record you cannot read
 
 When the book that would prove a person is restricted, missing or not digitised, the fact can still be bounded from other sources. Each row of this table is one way round that worked: what it gives, what it never gives, and the pattern to repeat it. None of these replaces the act: everything here is an indicio until an act is read.

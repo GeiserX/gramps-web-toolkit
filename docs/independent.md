@@ -1,3 +1,8 @@
+---
+title: "Count the independent acts behind a claim: gwt-independent"
+description: "Group clues that point to the same act, so one wedding indexed twice counts once, and see whether a hypothesis has two or more acts behind it."
+---
+
 # gwt-independent
 
 A hypothesis about a relative is worth only as many acts as stand behind it. The same wedding is often indexed twice (the husband's card and the wife's card have different ARKs), and a parent's card can point at that same wedding. Those are one clue. `gwt-independent` counts the acts, not the profiles. It reads one TSV, offline and read-only, and never touches a tree or a site.

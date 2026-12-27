@@ -1,3 +1,8 @@
+---
+title: "Genealogy record sites supported by gwt-read"
+description: "See every archive, census, parish index and newspaper site that gwt-read can search, with a link to each guide, and how to add a new source of your own."
+---
+
 # gwt-read sources
 
 [gwt-read](../read.md) reads several record sites through one shape: the same files, the same gate and cache, the same STOP rules. Each site is a *source*, declared once in a registry, and gwt-read builds the source's subcommands, its gate, its cache rules and its canary controls from that declaration.

@@ -1,3 +1,8 @@
+---
+title: "Install the toolkit and connect it to Gramps Web"
+description: "What you need, how to install the tools with pipx, how to connect with a password or a token, and a first dry run against your Gramps Web tree."
+---
+
 # Getting started
 
 The Python tools install together as one package. Each installed `gwt-<tool>` command also runs as `gwt <tool>` on the current Git revision.

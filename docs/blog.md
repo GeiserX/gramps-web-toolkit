@@ -1,3 +1,8 @@
+---
+title: "Check a genealogy post for private details: gwt-blog"
+description: "Turn a find sheet and its image crops into a local Markdown draft, and check it for recent years and for the names of living people you list."
+---
+
 # gwt-blog
 
 `gwt-blog` turns a find into a draft blog post. An agent fills a find sheet (a JSON file) saying what was looked for, what was read and what was found, with a cropped image for every reading it cites. The tool checks the sheet and the crops, applies the privacy filter and writes a local Markdown draft marked **BORRADOR**. Nothing is ever published: publishing is manual and needs Marco's OK, so the tool has no export at all. Offline, standard library only; it touches neither the tree nor the network.

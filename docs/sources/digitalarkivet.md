@@ -1,3 +1,8 @@
+---
+title: "Search Norwegian censuses and church books: gwt-read"
+description: "Look up people in the Digitalarkivet censuses from 1801 to 1920, church books and emigrant lists, and get each person's page and source."
+---
+
 # gwt-read digitalarkivet: Norwegian censuses and church books
 
 The Arkivverket's Digitalarkivet has transcribed the Norwegian censuses from 1801 to 1920, many church books and emigrant lists, and searches every person in them from one page. https://www.digitalarkivet.no/en/search/persons

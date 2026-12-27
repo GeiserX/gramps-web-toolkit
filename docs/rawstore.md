@@ -1,3 +1,8 @@
+---
+title: "Keep genealogy scans in S3, not in git: gwt-rawstore"
+description: "Store source images in an S3-compatible bucket such as Garage or MinIO, keep a small checksum manifest in git, and verify or fetch files later."
+---
+
 # gwt-rawstore
 
 A research repo that commits every scanned page grows to gigabytes of packs. Clones get slow, and a partial clone fetches blobs one at a time and can hang the machine. `gwt-rawstore` keeps the bytes in an S3-compatible bucket (Garage, MinIO, AWS) and keeps only a small text manifest in git.

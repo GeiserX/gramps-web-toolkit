@@ -1,3 +1,8 @@
+---
+title: "Search Polish births and marriages, Geneteka: gwt-read"
+description: "Look up births, marriages and deaths in the Geneteka index by surname and region, at the pace the site asks for: one request every two minutes."
+---
+
 # gwt-read geneteka: Polish parish and civil registers
 
 Geneteka, run by the Polish Genealogical Society, indexes births, marriages and deaths from Polish parish and civil registers, and from some in Ukraine, Belarus and Lithuania, region by region. https://geneteka.genealodzy.pl/

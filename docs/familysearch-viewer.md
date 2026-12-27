@@ -1,3 +1,8 @@
+---
+title: "How to record and cite a FamilySearch viewer image"
+description: "Identify the right page in the FamilySearch viewer, confirm it against the original, note the image and folio, and record what stays uncertain."
+---
+
 # FamilySearch viewer notes
 
 A read-only troubleshooting method for an image that the signed-in viewer already

@@ -1,3 +1,8 @@
+---
+title: "Family tree reports from a Gramps Web dump: gwt-report"
+description: "Trace how two people are related, list what is new in the tree, find missing acts and pedigree gaps, and check profiles before they go public."
+---
+
 # gwt-report
 
 Two questions come back again and again while a tree grows: *how are these two people related?* and *what is new since we last told the family?* Both used to mean walking the tree by hand. `gwt-report` answers them from an offline file and never touches the tree.

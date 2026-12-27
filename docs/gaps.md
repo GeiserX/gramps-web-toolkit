@@ -1,3 +1,8 @@
+---
+title: "Count missing ancestors by generation: gwt-gaps"
+description: "See how complete a pedigree is: the possible positions, the ones present, the percentage and how many lines stop, counted for each generation."
+---
+
 # gwt-gaps
 
 `gwt-gaps DUMP ROOT_ID [--max-gen N]` reads a local `gwt-check` JSON dump, plain or gzip. It writes one JSON object per observed generation, including the root at generation zero. It does not contact or write to Gramps. The default limit is 12 generations beyond the root; the accepted range is 0 to 16.

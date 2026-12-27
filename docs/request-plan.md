@@ -1,3 +1,8 @@
+---
+title: "Plan which records to request from archives: gwt-request-plan"
+description: "Join missing acts, archive hints, checked cases and sent mail into one private list, so you see what to request, what is waiting and what is blocked."
+---
+
 # gwt-request-plan
 
 One private, offline list for planning archive requests. It does not open a mailbox or a website, edit Gramps, write to any input, draft a message or send one. Keep inputs and output outside the repository. Output includes tree identifiers, checked references and message IDs. It is **not** safe to publish or share simply because it omits names, email addresses, message subjects and catalogue URLs.

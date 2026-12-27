@@ -1,3 +1,8 @@
+---
+title: "Compare two transcriptions of the same act, word by word"
+description: "Compare two independent readings of one record image, field by field, and get a packet of matches, disagreements and unclear words to review."
+---
+
 # Transcription review
 
 `acts/gwt_transcription_review.py` compares **two independent transcriptions**

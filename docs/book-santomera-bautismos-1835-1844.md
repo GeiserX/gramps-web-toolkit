@@ -1,3 +1,8 @@
+---
+title: "Santomera baptisms 1835-1844 on FamilySearch: book sheet"
+description: "Route, image-to-date landmarks and viewer notes for the 1835-1844 baptism book of Nuestra Senora del Rosario, Santomera, to jump close to a date."
+---
+
 # Book sheet: Santomera, Nuestra Senora del Rosario, baptisms 1835-1844
 
 One sheet per book, so nobody has to find the route again or mix up two routes to the same book. Only facts read by hand on 2026-12-07.

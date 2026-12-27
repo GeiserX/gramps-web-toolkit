@@ -1,3 +1,8 @@
+---
+title: "Back up, apply and verify a change list: gwt-run"
+description: "Run the full chain for a Gramps Web change list in one command: backup, dry run, apply, verify and check. Once writing has begun, a rerun resumes after a stop."
+---
+
 # gwt-run
 
 Writing a change list safely takes five commands: a backup, a dry run, the apply, a verify, and a check that the tree has no new problems. People and agents ended up writing that chain again for every project, as shell scripts that read gwt-apply's human output, and each copy broke in its own way: a new output line read as a failure, a read that hung for half an hour with nothing to say, an apply stopped halfway by a busy server and finished by hand. `gwt-run` is that chain as one command. It reads only the JSON the steps write, ends a step that hangs, and can be run again after any stop: it goes on from the first step that is not done.

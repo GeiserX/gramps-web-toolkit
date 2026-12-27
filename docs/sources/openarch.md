@@ -1,3 +1,8 @@
+---
+title: "Search Dutch and Belgian records, Open Archives: gwt-read"
+description: "Find people in civil, church, notarial and military records on Open Archives, read everyone named in a record, and save it as a GEDCOM file."
+---
+
 # gwt-read openarch: Open Archives
 
 [Open Archives](https://www.openarchieven.nl/) (openarchieven.nl) indexes person records from hundreds of archives: civil registration, church books, population registers, notarial, court and military records. It is strongest for the Netherlands and Flanders, and also holds some French, German, Surinamese, Caribbean and South African series. Each row of a search is one person named in one record (the bride of a marriage, the father at a birth), with that person's role.

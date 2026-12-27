@@ -1,3 +1,8 @@
+---
+title: "Match old Spanish spellings of the same name: variantes.py"
+description: "Tell whether a name is the same, a spelling variant or new, with old forms such as Joseph and Ximeno, and cache image readings by shelf mark."
+---
+
 # Spelling variants for the `new` check, and a per-shelfmark cache
 
 `cross/variantes.py` has two small helpers. Both use only the standard library and do no network access. They are not wired into `gwt-fulltext nuevo` yet.

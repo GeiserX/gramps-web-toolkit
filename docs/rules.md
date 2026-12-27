@@ -1,3 +1,8 @@
+---
+title: "Shared rules for living people, names and dates"
+description: "How the toolkit decides who may be living, compares names, reads dates in many languages and finds ID numbers, with one word table per language."
+---
+
 # Shared rules and locales
 
 Several tools answer the same questions: may this person still be alive, are these two names the same name, what date does this text give. Each tool used to keep its own copy of the answer, and the copies disagreed (one counted a person born 105 years ago as living, another did not). `gwt_core.rules` holds one answer for each, and `gwt_core/locales/` holds the words each language needs, so a new country is a table, not a code change in five tools.

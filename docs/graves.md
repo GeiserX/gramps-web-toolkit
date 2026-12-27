@@ -1,3 +1,8 @@
+---
+title: "Turn Find a Grave pages into a table: gwt-graves"
+description: "Read saved Find a Grave and BillionGraves pages into one table, match a name with its spellings, and list graves with missing or repeated data."
+---
+
 # gwt-graves: gravestone pages as a table, offline
 
 `gwt-graves` reads gravestone pages an agent already saved from its own session - Find a Grave memorials and BillionGraves grave pages - and turns each one into a row of a table. Every other command reads that table. Nothing here touches the network: save the page first, then parse it. The pages hold real people: keep them and the table outside the repository.

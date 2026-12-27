@@ -1,3 +1,8 @@
+---
+title: "Test a Gramps Web backup on a throwaway instance"
+description: "Prove that a Gramps Web backup restores without touching production: start an isolated instance, create a new tree, restore into it and compare."
+---
+
 # Isolated restore: native bootstrap route and custody core
 
 How to prove a Gramps Web backup actually restores, without touching the

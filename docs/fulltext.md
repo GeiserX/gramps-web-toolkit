@@ -1,3 +1,8 @@
+---
+title: "Search old surname spellings in OCR text: gwt-fulltext"
+description: "Build full-text search addresses with spelling variants of a surname, and scan saved transcripts and results offline for hits you have not seen."
+---
+
 # gwt-fulltext
 
 A FamilySearch film can be searched by words, not only read image by image. This page records the method and a helper that builds the addresses and checks a saved transcript. The helper never touches the network and never carries a session.

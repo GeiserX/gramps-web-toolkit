@@ -1,3 +1,8 @@
+---
+title: "Compare OCR engines on old handwriting: ocr-bench"
+description: "Run free OCR and handwriting engines over the same register pages and score each one by the names it finds, character errors and word errors."
+---
+
 # ocr-bench
 
 Genealogy research produces piles of page images: parish books, civil registers, notarial deeds, old newspapers. Before someone reads a page closely, it helps to know what is on it. `ocr-bench` runs several free OCR and handwriting (HTR) engines over the same pages and scores each one against a reference transcription, so you can see which engine, if any, is good enough to tell you which pages deserve a close read.

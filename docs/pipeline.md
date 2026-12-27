@@ -1,3 +1,8 @@
+---
+title: "How AI agents research a family tree, with checked sources"
+description: "The research pipeline: agents search, verifiers check the sources, a judge decides and one writer applies changes to Gramps Web, block by block."
+---
+
 # The research pipeline
 
 This is how we run AI agents against a family tree in Gramps Web without letting them write guesses into it. It has run 30 rounds over two trees of about 10,000 people each. The design is the part worth copying. The scripts in this repo are the pieces of it that were worth generalizing.

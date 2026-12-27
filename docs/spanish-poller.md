@@ -1,3 +1,8 @@
+---
+title: "Track Spanish civil registry requests: gwt-spanish-poller"
+description: "Check your Ministerio de Justicia cases and DEHú inbox with a certificate, and see what changed since the last run. It never opens a notification."
+---
+
 # gwt-spanish-poller
 
 Certificates requested from Spanish civil registries through the Ministerio de Justicia sede come back slowly, and sometimes only through DEHú (Dirección Electrónica Habilitada única). The mail notice just says «Nueva comunicación electrónica», and «Estado de mis expedientes» drops a refused case without a word. Checking all of that by hand gets skipped, and a reply can sit unseen for days.

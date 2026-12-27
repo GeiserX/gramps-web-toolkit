@@ -1,3 +1,8 @@
+---
+title: "Look up a person or surname in a tree dump: gwt-consulta"
+description: "Print one person's card with the acts it cites, list everyone with a surname, show a couple, or see how someone relates to the root, offline."
+---
+
 # gwt-consulta
 
 Before a search, ask the tree: is this person already there? `gwt-consulta` answers from a [`gwt-check` dump](check.md), offline and read-only. It never reads the server and never fetches an image. Standard library only. Run it as `gwt consulta` once installed, or as `kinship/gwt-consulta` from a clone.

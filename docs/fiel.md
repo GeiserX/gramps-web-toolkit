@@ -1,3 +1,8 @@
+---
+title: "Check a transcription against its OCR text: gwt-fiel"
+description: "Test each field you read, such as a name or a parent, against the words in the saved OCR window, and list which fields the text does not support."
+---
+
 # gwt-fiel: check a reading against its OCR window, field by field
 
 A reading of an act (whoever made it) is a claim about a text. gwt-fiel is the gate that keeps the claim honest before it travels: every field passed with `--card` must be literally supported by the OCR window the reading came from, accents and case folded. A field that is a deduction (a date computed from "the day before", a surname carried from another act) is declared with `--deducido` and printed as `DEDUCIDO`, never mixed into the supported ones. One unsupported field fails the card, so a reading with invented data cannot pass unnoticed.

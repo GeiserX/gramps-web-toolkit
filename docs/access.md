@@ -1,3 +1,8 @@
+---
+title: "Keep a map of how to read each archive: gwt-access"
+description: "Record each archive's viewer, captcha, downloads and name index in one table, then ask which archives you can read now and which need a letter."
+---
+
 # gwt-access
 
 A small map of how each archive can be read, so no lane rediscovers it. One TSV row per archive: kind, viewer (`js`, `pdf`, `images`, `index-only`, `none`), captcha, download, name index, whether they answer a letter, URL, date checked, note, alias (other names for the same archive, `|` between them; `set --alias`). `show`, `plan` and `corpus --into` find a row by its name or an alias, so the open data file name and a short name do not make two rows.

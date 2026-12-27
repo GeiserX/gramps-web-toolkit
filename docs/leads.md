@@ -1,3 +1,8 @@
+---
+title: "Find and rank the gaps in a family tree: gwt-leads"
+description: "List branch ends, missing births and deaths, and facts with no source from a tree dump, ranked and ready to use as search tasks for the queue."
+---
+
 # gwt-leads
 
 [gwt-queue](queue.md) holds what to search next. Somebody has to decide what that is. In the pipeline the judge did it by reading weak-points tables and branch depth by hand, every round. `gwt-leads` reads a tree dump offline and lists the gaps, ranked, ready to seed the queue. It never touches the tree.

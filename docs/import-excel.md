@@ -1,3 +1,8 @@
+---
+title: "Import an Excel family sheet into Gramps Web"
+description: "Use gwt-import-excel to turn the rows of an .xlsx workbook into a change list for review, with namesakes reported and living people held out."
+---
+
 # gwt-import-excel
 
 Turns rows of a research workbook (.xlsx), such as a cousin's spreadsheet or an archive's index, into a [gwt-apply](apply.md) change list for review. It never writes to Gramps and never decides who is a duplicate: [gwt-apply's preflight](apply.md) does. Python 3.8+, standard library only.

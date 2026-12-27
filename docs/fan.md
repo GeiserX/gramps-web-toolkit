@@ -1,3 +1,8 @@
+---
+title: "Make an ancestor fan chart as an SVG file: gwt-fan"
+description: "Draw a fan chart of one person's direct ancestors from a tree dump, with gaps and new ancestors marked and layouts made for a phone screen."
+---
+
 # gwt-fan
 
 A fan chart of the direct ancestors of one person, as an SVG file. Offline and read-only, on a `gwt-check dump` file; standard library only.

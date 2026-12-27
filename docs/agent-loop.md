@@ -1,3 +1,9 @@
+---
+title: "Run an autonomous genealogy research loop with AI agents"
+description: "Wire the queue, leads, ledger, gate and cache into one loop where an agent finds gaps, skips searches already logged and hands findings to a judge."
+description: "Wire the queue, leads, ledger, gate and cache into one loop where an agent finds gaps, skips finished searches that are not due again and hands findings to a judge."
+---
+
 # The autonomous research loop
 
 The [pipeline](pipeline.md) describes who decides what. This page wires the command-line tools into the loop an agent runs on its own: find the gaps, queue them, search without repeating or hammering a site, verify, and hand the findings to the judge. Every step below is a tool in this repo; nothing here writes to the tree.

@@ -1,3 +1,8 @@
+---
+title: "How to write record requests to archives and parishes"
+description: "Draft clear requests to archives, civil registries and parishes: dates, spellings, citations, one request per institution, and a sending routine."
+---
+
 # Archive requests
 
 A drafting method for requests to archives, civil registries and parishes. These

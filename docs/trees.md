@@ -1,3 +1,8 @@
+---
+title: "Search other family trees for a person: gwt-trees"
+description: "Plan searches on Geneanet, WikiTree, MyHeritage and FamilySearch for each surname spelling, then judge the saved results. It never opens a site."
+---
+
 # gwt-trees: plan per-person searches on the big shared trees, and judge the results, offline
 
 Someone else may already have your person: another Geneanet tree, a WikiTree profile, a MyHeritage tree, the FamilySearch family tree. `gwt-trees` prepares those searches, one JSON line per person, site and surname variant. It never opens a site: a person, or an agent a person directs at a person's pace, opens each address or types each query, and the pages it saves come back to the toolkit (`gwt-geneanet compare`, `gwt-mh`, ...).

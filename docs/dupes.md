@@ -1,3 +1,8 @@
+---
+title: "Find duplicate people in a Gramps Web tree: gwt-dupes"
+description: "List pairs of people who may be one person entered twice, matched by name, birth year and a shared spouse, child or parent. It never merges."
+---
+
 # gwt-dupes: candidate duplicate people
 
 Offline and read-only. It reads a `gwt-check` dump and lists pairs of people who may be one person entered twice. It never merges or edits anything, prints ids only and skips people who may be alive.

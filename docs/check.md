@@ -1,3 +1,8 @@
+---
+title: "Find errors and duplicates in a Gramps Web tree: gwt-check"
+description: "Read a whole Gramps Web tree, or a saved dump, and report orphans, dangling links, likely duplicates, dates that clash and what a run changed."
+---
+
 # gwt-check
 
 `gwt-check` reads a whole Gramps Web tree and reports what is broken in it: orphans, dangling links, wrong birth and death pointers, repeated references, likely duplicates, dates that contradict each other, and what a run changed compared with an earlier copy. It never writes to the tree.

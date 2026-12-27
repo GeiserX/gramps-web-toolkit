@@ -1,3 +1,8 @@
+---
+title: "Extend a family tree back one more generation"
+description: "Work from the last proven couple of a branch: which acts can name their parents, and what must link those people to the tree before you add them."
+---
+
 # Working back from the tree tips
 
 A *punta* (tree tip) is the furthest proven couple of a branch: the tree holds them and their children, and no proven parents. Extending the branch one generation means finding who their parents were, and two kinds of acts can name them. This page is the queue discipline for that step; [gwt-siblings](siblings.md) covers the case where the direct person's own baptism cannot be read, and [the research method](spain-research-method.md) covers parish order and coverage.

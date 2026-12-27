@@ -1,3 +1,8 @@
+---
+title: "Lessons from running AI agents on genealogy research"
+description: "Real failures with rate limits, git, Gramps Web, sources, Spanish registries and agent runs, each with what happened, why, and the rule adopted."
+---
+
 # Hard-won lessons
 
 Each entry here is a failure that cost us time, data or an account, and the rule we adopted so it does not happen again. They come from about 30 research rounds run by AI agents against two Gramps Web trees and Spanish, French and Italian archives, in October 2026. How the pipeline fits together is in [pipeline.md](pipeline.md).
