@@ -1,0 +1,11 @@
+gwt_geneanet.py | (?P<year>\d{4})(?!\d) | (?P<year>\d{4}) | a five-digit year cannot become a four-digit date
+gwt_geneanet.py | date = datetime.date(int(year), num, int(day or 1)).isoformat() | date = f'{int(year):04d}-{num:02d}-{int(day or 1):02d}' | an impossible day stays raw
+gwt_geneanet.py | if _section(line) == 'sources' or _event_at(lines, i): | if _event_at(lines, i): | trimming the menu preserves a sources block before any event
+gwt_geneanet.py | m = m or re.search(r',\s*F\.?\s*(\d+[rv]?)\s*$', text, re.I) | pass | a final abbreviated folio belongs to the member citation
+../core/gwt_core/locales/es.toml | geneanet_date_join = ["de"] | geneanet_date_join = [] | a full Spanish date keeps its day and month
+../core/gwt_core/locales/es.toml | geneanet_sources = ["Fuentes"] | geneanet_sources = [] | event labels under the sources heading are citations
+../core/gwt_core/locales/es.toml | geneanet_tree_heading = ["Árbol genealógico"] | geneanet_tree_heading = [] | the tree heading ends the sources block
+../core/gwt_core/locales/es.toml | geneanet_tree_owner = ["Árbol de"] | geneanet_tree_owner = [] | a tree result names its owner
+../core/gwt_core/locales/es.toml | geneanet_archives = ["Archivos"] | geneanet_archives = [] | an archive result names its collection
+../core/gwt_core/locales/es.toml | geneanet_spouse = ["Cónyuge"] | geneanet_spouse = [] | the spouse stays separate from the person
+../core/gwt_core/locales/es.toml | "Entierro", "Fecha"] | "Entierro"] | a generic date stays separate from the owner and place

@@ -1,0 +1,4 @@
+gwt_books.py | if end < start: | if end <= start: | equal dates do not block the search
+gwt_books.py | if warning := chronology_issue(marks): | if False: | the queue and next withhold an image when dates go backwards
+gwt_books.py | if chronology_issue(marks): | if False: | a reversal gives no remaining zone
+gwt_books.py | if issue := chronology_issue(marks): | if False: | show reports the first reversal instead of a target window

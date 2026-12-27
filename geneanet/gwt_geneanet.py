@@ -564,16 +564,28 @@ _PARENTS = re.compile(r'^(?:son|daughter|child) of\s+(.+?)(?:\s+and\s+(.+))?$|^(
                       r'^hij[oa] de\s+(.+?)(?:\s+y\s+(.+))?$', re.I)
 
 
-_DATE = re.compile(r'(?:(?P<d1>\d{1,2})\s+(?P<m1>[^\W\d_]+)\.?,?\s+(?P<y1>\d{4})'
+def _labels(key):
+    return [word for code in ('en', 'fr', 'es') for word in rules.load_locale(code)['leads']['geneanet_' + key]]
+
+
+def _alternatives(key):
+    return '(?:' + '|'.join(map(re.escape, _labels(key))) + ')'
+
+
+_DATE_JOIN = _alternatives('date_join')
+_DATE = re.compile(r'(?:(?P<day>\d{1,2})\s+' + _DATE_JOIN + r'\s+(?P<month>[^\W\d_]+)\s+' + _DATE_JOIN +
+                   r'\s+(?P<year>\d{4})(?!\d)'
+                   r'|(?P<d1>\d{1,2})\s+(?P<m1>[^\W\d_]+)\.?,?\s+(?P<y1>\d{4})'
                    r'|(?P<m2>[^\W\d_]+)\.?\s+(?P<d2>\d{1,2}),?\s*(?P<y2>\d{4})'
-                   r'|(?P<m3>[^\W\d_]+)\.?,?\s+(?P<y3>\d{4})|(?P<y4>\d{4}))(?:\s*\([^)]*\))?')
+                   r'|(?P<m3>[^\W\d_]+)\.?,?\s+(?P<y3>\d{4})|(?P<y4>\d{4}))(?:\s*\([^)]*\))?', re.I)
 # "about 1711", "abt. 1711", "before March 3, 1700", "vers 1700", "hacia 1700": the date is approximate or a limit
 _QUALIFIER = re.compile(r'^(about|abt\.?|approximately|around|circa|ca\.?|c\.|before|bef\.?|after|aft\.?|estimated|est\.?|'
                         r'calculated|cal\.?|vers|avant|après|apres|environ|estimé|estimée|hacia|antes de|'
                         r'después de|despues de|aprox\.?)\s+', re.I)
 _BARE_EVENT = re.compile(r'^(' + '|'.join(sorted(map(re.escape, _TREE_EVENTS), key=len, reverse=True)) + r')\s*:?$', re.I)
 _SECTIONS = {'parents': 'parents', 'spouses and children': 'children', 'spouses': 'children', 'siblings': 'siblings',
-             'sources': 'sources', 'family tree': ''}
+             **{label.lower(): 'sources' for label in _labels('sources')}}
+_TREE_HEADINGS = tuple(label.lower() for label in _labels('tree_heading'))
 
 
 def _month(word):
@@ -586,8 +598,7 @@ def _month(word):
 
 
 def _is_section_line(line):
-    low = line.strip().lower()
-    return any(low == k or (k == 'family tree' and low.startswith(k)) for k in _SECTIONS)
+    return _section(line) is not None
 
 
 def _event_at(lines, i):
@@ -626,11 +637,11 @@ def _stacked_event(lines, i, name):
 
 def trim_menu(text):
     """A saved tree page starts with the site's menu and a few lines naming the person. Everything before the
-    first event (see `_event_at`) is dropped. (trimmed text, characters dropped)."""
+    first event or sources block is dropped. (trimmed text, characters dropped)."""
     lines = text.splitlines(keepends=True)
     pos = 0
     for i, line in enumerate(lines):
-        if _event_at(lines, i):
+        if _section(line) == 'sources' or _event_at(lines, i):
             return text[pos:], pos
         pos += len(line)
     return text, 0
@@ -652,13 +663,15 @@ def _read_date(text):
     rest = body[m.end():]
     if m.group('y4'):
         return m.group('y4'), raw, rest, qual
-    if m.group('d1'):
+    if m.group('day'):
+        day, mon, year = m.group('day', 'month', 'year')
+    elif m.group('d1'):
         day, mon, year = m.group('d1'), m.group('m1'), m.group('y1')
     elif m.group('d2'):
         day, mon, year = m.group('d2'), m.group('m2'), m.group('y2')
     else:
         day, mon, year = '', m.group('m3'), m.group('y3')
-    num = _month(mon)
+    num = rules.month(mon, 'es') if m.group('day') else _month(mon)
     if not num:
         return '', raw, rest, qual
     try:
@@ -678,6 +691,7 @@ def _source(line):
     (`Indexation fol 67v`), not an act anyone here has seen: `from_member_tree` says so."""
     kind, _, text = line.partition(':')
     m = re.search(r'\bfol(?:io)?\.?\s*(\w+)', text, re.I)
+    m = m or re.search(r',\s*F\.?\s*(\d+[rv]?)\s*$', text, re.I)
     return {'for': kind.strip(), 'text': text.strip(), 'folio': m.group(1) if m else '', 'from_member_tree': True}
 
 
@@ -703,11 +717,8 @@ def _event(name, text):
 
 
 def _section(line):
-    low = line.strip().lower()
-    for key, name in _SECTIONS.items():
-        if low == key or (key == 'family tree' and low.startswith(key)):
-            return name
-    return None
+    low = line.strip().lower().removesuffix(':').rstrip()
+    return '' if low.startswith(_TREE_HEADINGS) else _SECTIONS.get(low)
 
 
 _MENU_LINE = re.compile(r'^(edit individual|edit|browse using|contact the member|print|printable family tree|ancestry chart|descendancy chart|share|add a|modifier|editar)\b', re.I)
@@ -768,7 +779,7 @@ def _read_body(lines, rec):
 
 def parse_tree(text, url=''):
     """A saved tree-person page (text) -> {'kind': 'tree', name, events, parents, children, siblings, sources,
-    warnings}. The text before the first event is dropped. An event is `<Born|Baptized|Married|...> <date> -
+    warnings}. Text before the first event or sources block is dropped. An event is `<Born|Baptized|Married|...> <date> -
     <place>` (a date may start with about, before, after, circa...; `Married ..., <place>, to <spouse> with`) or
     the same on separate lines (`Birth` / `Feb., 1922` / `Murcia`). The Parents, Spouses and children, Siblings
     and Sources blocks are read as lists. An event whose date is not read is kept with its text and a warning."""
@@ -1047,12 +1058,10 @@ def export_rows(records, verdicts):
     return rows
 
 
-_RESULTS_EVENT_RE = re.compile(r'\b(' + '|'.join((
-    'Marriage', 'Birth', 'Death', 'Baptism', 'Burial', 'Date',
-    'Mariage', 'Naissance', 'D\xe9c\xe8s', 'Bapt\xeame', 'S\xe9pulture',
-    'Matrimonio', 'Nacimiento', 'Defunci\xf3n', 'Bautismo', 'Entierro')) + r')\s+(\d{4})\b\s*(.*)')
-_RESULTS_TREE_RE = re.compile(r'\bFamily tree of\s+')
-_RESULTS_ARCHIVES_RE = re.compile(r'\bArchives\s*:\s*')
+_RESULTS_EVENT_RE = re.compile(r'\b(' + _alternatives('events') + r')\s+(\d{4})\b\s*(.*)')
+_RESULTS_TREE_RE = re.compile(r'\b' + _alternatives('tree_owner') + r'\s+')
+_RESULTS_ARCHIVES_RE = re.compile(r'\b' + _alternatives('archives') + r'\s*:\s*')
+_RESULTS_SPOUSE_RE = re.compile(r'\s+' + _alternatives('spouse') + r'\s*:\s*(.*?)\s*$')
 
 
 def parse_results_line(line, found_by):
@@ -1074,7 +1083,7 @@ def parse_results_line(line, found_by):
         marker, row['source'], key = arch_m, 'archives', 'collection'
     else:
         row['raw'] = line
-        row['warnings'].append('no "Family tree of" or "Archives :" marker: not a results line')
+        row['warnings'].append('no family tree or archive marker: not a results line')
         return row
     rest = text[marker.end():]
     ev = _RESULTS_EVENT_RE.search(rest)
@@ -1101,7 +1110,7 @@ def parse_results_line(line, found_by):
     if rel_m:
         row['relationship'] = rel_m.group(1)
         person = person[:rel_m.start()]
-    sp_m = re.search(r'\s+Spouse\s*:\s*(.*?)\s*$', person)
+    sp_m = _RESULTS_SPOUSE_RE.search(person)
     if sp_m:
         row['spouse'] = sp_m.group(1)
         person = person[:sp_m.start()]

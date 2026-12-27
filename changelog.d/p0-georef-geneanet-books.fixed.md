@@ -1,0 +1,1 @@
+- `gwt-georef` checks the recorded province before it proposes coordinates for places with the same name. `gwt-geneanet` reads Spanish dates and search labels and keeps member citations separate from events. When dates go backwards, `gwt-books` and `gwt-book-queue` report the first conflicting pair of images and stop suggesting images.

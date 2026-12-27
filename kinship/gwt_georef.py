@@ -5,8 +5,9 @@ Several agents catalogue where each parish and village sits; they share one CSV.
 dump, lists every place with no coordinates, and matches each one against the register by name, without
 case or accents. It never invents a coordinate: a `propuesta` row only carries the latitude and longitude
 the register writes, with its quality (exacta or aproximada) and its source. When several rows give the same coordinates and one
-says aproximada, the proposal is aproximada: an approximate coordinate never comes out as an exact one. A name
-that matches rows with different coordinates is `ambiguo` and gets none; a name with no row is `sin-pista`. Offline and read-only:
+says aproximada, the proposal is aproximada: an approximate coordinate never comes out as an exact one. An explicit Province
+limits the matches to that province. Conflicting provinces, a province mismatch or different coordinates
+among the remaining rows give `ambiguo` with no coordinates; a name with no row is `sin-pista`. Offline and read-only:
 it writes nothing and never changes the tree; a person reviews every propuesta before it is loaded.
 
   gwt-georef --dump dump.json[.gz] [--registro georef.csv] [--json]
@@ -76,18 +77,51 @@ def tsv_field(value):
     return re.sub(r'[\t\r\n]', ' ', str(value))
 
 
+def province_names(place, by_handle):
+    """Collect named Provinces across all parent paths, even through places with coordinates."""
+    names, seen = set(), set()
+    pending = [place]
+    while pending:
+        current = pending.pop()
+        handle = current.get('handle')
+        if handle in seen:
+            continue
+        seen.add(handle)
+        kind = current.get('place_type') or current.get('type')
+        if isinstance(kind, dict):
+            kind = kind.get('string') or kind.get('value')
+        if kind == 'Province' and name_of(current):
+            names.add(fold(name_of(current)))
+        for link in current.get('placeref_list') or []:
+            ref = link.get('ref') if isinstance(link, dict) else None
+            if isinstance(ref, str) and ref in by_handle:
+                pending.append(by_handle[ref])
+    return names
+
+
+def ambiguous(place, found):
+    return dict(lugar=name_of(place), handle=place.get('handle', ''), lat='', lon='', calidad='',
+                fuente=';'.join(sorted({label_of(r) for r in found})), estado='ambiguo')
+
+
 def proposals(places, rows):
     """One row per place with no coordinates: propuesta, ambiguo or sin-pista."""
     out = []
+    by_handle = {p['handle']: p for p in places if isinstance(p.get('handle'), str) and p['handle']}
     for place in sorted(places, key=lambda p: fold(name_of(p))):
         name = name_of(place)
         if not name or has_coords(place):
             continue
         found = matches(rows, name)
+        if found and (provinces := province_names(place, by_handle)):
+            local = [r for r in found if fold(r.get('provincia')) in provinces]
+            if len(provinces) > 1 or not local:
+                out.append(ambiguous(place, found))
+                continue
+            found = local
         coords = {(r['lat'], r['lon']) for r in found}
         if len(coords) > 1:
-            out.append(dict(lugar=name, handle=place.get('handle', ''), lat='', lon='', calidad='',
-                            fuente=';'.join(sorted({label_of(r) for r in found})), estado='ambiguo'))
+            out.append(ambiguous(place, found))
         elif len(coords) == 1:
             row = found[0]
             calidad = 'aproximada' if any(fold(r.get('calidad')).startswith('aproximada') for r in found) else (row.get('calidad') or '').strip()

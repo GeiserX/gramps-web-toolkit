@@ -50,9 +50,13 @@ On FamilySearch an unindexed collection is a "Browse Images" collection, grouped
 
 Record what you have read manually and follow the conditions of the archive.
 
-## What it does not do
+## When dates go backwards
 
-It does not read the image for you, and it does not know whether the register is sorted by date. Baptisms are usually sorted; a register that mixes years will mislead the interpolation, and the landmarks will show that when the dates stop rising.
+You read the images. The tool checks the latest date you recorded for each image, in image order. Equal dates are fine. The tool cannot check the order of pages you have yet to read.
+
+`next` reports the first pair of images whose dates go backwards. It shows both image numbers and dates. It exits 1 without suggesting an image or a search zone. With `--target`, `show` and `status` still list or summarize the landmarks but give no search window. `gwt-book-queue` gives the same warning and prints `-` for the image (`null` in JSON).
+
+Check both readings. Use `add` to correct a date. If the register starts a new section, track each section under a separate book label.
 
 ## Which book and image for each missing act
 
