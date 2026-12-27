@@ -1,0 +1,13 @@
+gwt_book_gaps.py | covered = merge([span for b in group for span in unit_coverage(b)]) | covered = merge([(b['first_year'], b['last_year']) for b in group]) | a declared lacuna still counts as coverage
+gwt_book_gaps.py | for word in LACUNA_WORDS: | for word in (): | a remark is read without looking for a lacuna word
+gwt_book_gaps.py | hi = int(end) if len(end) == 4 else int(str(lo)[:4 - len(end)] + end) | hi = int(end) | an abbreviated end year is read as that year alone
+gwt_book_gaps.py | inside = (max(lo, first_year), min(hi, last_year)) | inside = (lo, hi) | a declared year outside the unit is taken as its lacuna
+gwt_book_gaps.py | if inside[0] <= inside[1]: | if True: | a declared year outside the unit is kept
+gwt_book_gaps.py | return merge(spans), mentioned, outside | return spans, mentioned, outside | the declared spans are not merged
+gwt_book_gaps.py | for stop in ('. ', '\n', '('): | for stop in (): | the whole remark after the lacuna word is read
+gwt_book_gaps.py | if lacunae: | if False: | a declared lacuna is not named with its copy
+gwt_book_gaps.py | elif mentioned and not outside: | elif False: | a remark that mentions years without a lacuna is not warned about
+gwt_book_gaps.py | if outside: | if False: | a declaration outside the unit is dropped without a warning
+gwt_book_gaps.py | if declared:  # a gap the unit itself declares is named after the copy that declares it | if False:  # a gap the unit itself declares is named after the copy that declares it | the declaring copy is not named in the text line
+gwt_book_gaps.py | row['remarques'] = row['remarques'] or row['remarks'] | row['remarques'] = row['remarques'] | an English remarks column is ignored
+gwt_book_gaps.py | for warning in item.get('warnings', ()): | for warning in (): | the warnings are not printed

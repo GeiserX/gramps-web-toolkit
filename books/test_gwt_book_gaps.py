@@ -455,3 +455,79 @@ def test_strict_coverage_ignores_incomplete_or_unknown_rows(capsys, parish, row)
 def test_legacy_listing_still_counts_a_row_without_a_book_id():
     rows = [('', 'Zorvalo', '1700', '1701', '1', 'baptisms')]
     assert G.report(G.read_sheet(sheet(rows)))[0]['covered'] == [[1700, 1701]]
+
+
+REMARK_HEADER = HEADER.rstrip('\n') + '\tremarques\n'
+
+
+def remark_books(rows):
+    return G.read_sheet(sheet(rows, header=REMARK_HEADER))
+
+
+def test_a_unit_that_declares_lacunae_does_not_claim_those_years():
+    """The years a unit's own remark declares missing are not coverage: the report shows them as a gap."""
+    books = remark_books([('Villazul DEMO-4E259/1', 'Villazul', '1680', '1746', '200', 'baptisms',
+                           'Lacunes 1681-98, 1711-1714, 1720, 1721, 1727-1736.')])
+    item = G.report(books)[0]
+    assert item['gaps'] == [[1681, 1698], [1711, 1714], [1720, 1721], [1727, 1736]]
+    assert item['covered'] == [[1680, 1680], [1699, 1710], [1715, 1719], [1722, 1726], [1737, 1746]]
+    assert item['declared_lacunae'] == [dict(book='Villazul DEMO-4E259/1', years=[
+        [1681, 1698], [1711, 1714], [1720, 1721], [1727, 1736]])]
+    assert 'declared missing by Villazul DEMO-4E259/1: 1681-1698, 1711-1714, 1720-1721, 1727-1736' in G.text(item)
+
+
+def test_a_declared_lacuna_another_unit_covers_is_not_a_gap():
+    """A declared lacuna is not a gap when another unit of the same place and kind covers those years."""
+    books = remark_books([
+        ('B1', 'Beniel', '1680', '1746', '200', 'baptisms', 'Lacunes 1681-1698'),
+        ('B2', 'Beniel', '1681', '1698', '40', 'baptisms', ''),
+    ])
+    item = G.report(books)[0]
+    assert item['gaps'] == []
+    assert item['declared_lacunae'] == [dict(book='B1', years=[[1681, 1698]])]
+
+
+def test_a_remark_that_mentions_years_without_a_lacuna_leaves_coverage_alone():
+    """The same field dates bindings and restorations: a year there is not a missing page."""
+    books = remark_books([('B1', 'Beniel', '1700', '1795', '300', 'baptisms', 'Reliure refaite en 1900')])
+    item = G.report(books)[0]
+    assert item['covered'] == [[1700, 1795]] and item['gaps'] == []
+    assert 'declared_lacunae' not in item
+    assert item['warnings'] == ['B1: the remark mentions years but declares no lacuna; coverage unchanged']
+
+
+def test_only_the_lacuna_sentence_is_read():
+    """A sentence after the lacuna is about something else, and an abbreviated end year stays in its century."""
+    books = remark_books([('B1', 'Beniel', '1740', '1760', '60', 'baptisms',
+                           'Lacunes 1746-50. Reliure de 1900.')])
+    item = G.report(books)[0]
+    assert item['gaps'] == [[1746, 1750]]
+    assert item['declared_lacunae'] == [dict(book='B1', years=[[1746, 1750]])]
+    assert 'warnings' not in item
+
+
+def test_a_declared_year_outside_the_unit_is_ignored_with_a_warning():
+    books = remark_books([('B1', 'Beniel', '1680', '1746', '200', 'baptisms', 'Lacunes 1681-1698, 1900')])
+    item = G.report(books)[0]
+    assert item['declared_lacunae'] == [dict(book='B1', years=[[1681, 1698]])]
+    assert item['warnings'] == ['B1: the remark declares 1900 outside 1680-1746; ignored']
+
+
+def test_the_cli_reports_a_declared_lacuna_as_a_gap_and_warns_on_stderr(capsys):
+    path = sheet([('B1', 'Beniel', '1700', '1795', '300', 'baptisms', 'Lacunes 1750-1760'),
+                  ('B2', 'Beniel', '1700', '1749', '300', 'baptisms', 'Reliure 1900')], header=REMARK_HEADER)
+    assert G.main(['--books', path]) == 1
+    out, err = capsys.readouterr()
+    assert 'gaps 1750-1760' in out
+    assert 'declared missing by B1: 1750-1760' in out
+    assert 'B2: the remark mentions years but declares no lacuna' in err
+
+
+def test_a_remarks_column_is_read_as_remarques():
+    """The coordinator's sheets name the field in French or in English; both carry the same declarations."""
+    header = HEADER.rstrip('\n') + '\tremarks\n'
+    books = G.read_sheet(sheet([('B1', 'Beniel', '1700', '1795', '300', 'baptisms', 'Missing 1750-1760')],
+                               header=header))
+    item = G.report(books)[0]
+    assert item['gaps'] == [[1750, 1760]]
+    assert item['declared_lacunae'] == [dict(book='B1', years=[[1750, 1760]])]

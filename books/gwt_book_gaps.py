@@ -11,7 +11,7 @@ cover and lists the gaps between them, inside --from and --to when given; --map 
 Standard library only. Exit 1 when the annual report lists a gap, 0 when there is none, 2 on bad input.
 Use --on with a named place, parish and kind for per-copy evidence, not an annual coverage claim.
 """
-import argparse, json, sys
+import argparse, json, re, sys
 from datetime import date
 
 import gwt_book_queue as Q
@@ -32,7 +32,8 @@ def tipo_column(header, lines):
 def sheet_row(header, cells, n, path):
     """One row of the sheet (book, place, first_year, last_year); a bad year names its line."""
     row = {name: cells[header.index(name)] if name in header and header.index(name) < len(cells) else ''
-           for name in ('book', 'place', 'first_year', 'last_year', 'parish')}
+           for name in ('book', 'place', 'first_year', 'last_year', 'parish', 'remarques', 'remarks')}
+    row['remarques'] = row['remarques'] or row['remarks']
     try:
         row.update(first_year=int(row['first_year']), last_year=int(row['last_year']))
     except ValueError:
@@ -44,7 +45,7 @@ def sheet_row(header, cells, n, path):
 
 
 REQUIRED_HEADER = ('book', 'place', 'first_year', 'last_year')
-COVERAGE_HEADER = REQUIRED_HEADER + ('tipo', 'kind', 'parish')
+COVERAGE_HEADER = REQUIRED_HEADER + ('tipo', 'kind', 'parish', 'remarques', 'remarks')
 
 
 def validate_header(header, path):
@@ -101,6 +102,54 @@ def gaps_between(covered, lo, hi):
     return out
 
 
+# A unit's own remark may declare that part of its years is missing. Only what follows one of these words
+# counts: the same field also dates bindings, restorations and marginal notes, and those years are not lacunae.
+LACUNA_WORDS = ('lacune', 'lacuna', 'manque', 'manquant', 'falta', 'faltan', 'hueco', 'missing')
+LACUNA_YEAR = re.compile(r'(?<!\d)(\d{4})\s*(?:[-\u2013\u2014]|a|\u00e0|au)\s*(\d{2,4})(?!\d)|(?<!\d)(\d{4})(?!\d)')
+
+
+def declared_lacunae(remark, first_year, last_year):
+    """The years one unit's remark declares missing, as spans inside that unit's own years: the spans, whether the
+    remark mentioned years at all, and the declared years that fell outside the unit and were left out.
+
+    A remark is free text, so this reads only the part after a lacuna word and stops at a sentence end, and it reads
+    an abbreviated end year (`1681-98`) as the same century. Years outside the unit's own span are not its lacunae."""
+    folded = Q.fold(remark or '')
+    start = len(folded)
+    for word in LACUNA_WORDS:
+        at = folded.find(word)
+        if at != -1:
+            start = min(start, at)
+    mentioned = bool(LACUNA_YEAR.search(folded))
+    tail = folded[start:]  # empty when the remark declares nothing: no lacuna word, no years to read
+    for stop in ('. ', '\n', '('):
+        at = tail.find(stop)
+        if at != -1:
+            tail = tail[:at]
+    spans, outside = [], []
+    for m in LACUNA_YEAR.finditer(tail):
+        if m.group(1):
+            lo, end = int(m.group(1)), m.group(2)
+            hi = int(end) if len(end) == 4 else int(str(lo)[:4 - len(end)] + end)
+        else:
+            lo = hi = int(m.group(3))
+        if hi < lo:
+            lo, hi = hi, lo
+        inside = (max(lo, first_year), min(hi, last_year))
+        if inside[0] <= inside[1]:
+            spans.append(inside)
+        else:
+            outside.append((lo, hi))
+    return merge(spans), mentioned, outside
+
+
+def unit_coverage(book):
+    """The years one unit covers: its own span, less the years its remark declares missing. The years a remark
+    declares are not coverage, so the annual report shows them as a gap instead of claiming the unit has them."""
+    lacunae, _, _ = declared_lacunae(book.get('remarques', ''), book['first_year'], book['last_year'])
+    return gaps_between(lacunae, book['first_year'], book['last_year'])
+
+
 REGISTER_ALIASES = {
     'bautismos': 'baptisms', 'entierros': 'burials', 'defunciones': 'deaths',
     'nacimientos': 'births', 'matrimonios': 'marriages',
@@ -130,14 +179,30 @@ def report(books, place=None, kind=None, lo=None, hi=None):
     out = []
     for _, group in sorted(groups(books, place, kind).items()):
         pl, kd = group[0]['place'], group[0]['kind']
-        covered = merge([(b['first_year'], b['last_year']) for b in group])
+        covered = merge([span for b in group for span in unit_coverage(b)])
         a = lo if lo is not None else covered[0][0]
         z = hi if hi is not None else covered[-1][1]
         if a > z:  # one bound given, the other taken from the books: the range can still come out backwards
             raise ValueError(f'{pl or "-"} {kd or "-"}: the range {a}-{z} is backwards (--from after the last book, '
                              f'or --to before the first)')
-        out.append(dict(place=pl, kind=kd, books=[b['book'] for b in group], covered=[list(c) for c in covered],
-                        gaps=[list(g) for g in gaps_between(covered, a, z)], range=[a, z]))
+        item = dict(place=pl, kind=kd, books=[b['book'] for b in group], covered=[list(c) for c in covered],
+                    gaps=[list(g) for g in gaps_between(covered, a, z)], range=[a, z])
+        declared, warnings = [], []
+        for b in group:
+            lacunae, mentioned, outside = declared_lacunae(b.get('remarques', ''), b['first_year'], b['last_year'])
+            if lacunae:
+                declared.append(dict(book=b['book'], years=[list(s) for s in lacunae]))
+            elif mentioned and not outside:
+                warnings.append(f"{b['book']}: the remark mentions years but declares no lacuna; coverage unchanged")
+            if outside:
+                warnings.append(f"{b['book']}: the remark declares "
+                                + ', '.join(f'{x}-{y}' if x != y else str(x) for x, y in outside)
+                                + f' outside {b["first_year"]}-{b["last_year"]}; ignored')
+        if declared:
+            item['declared_lacunae'] = declared
+        if warnings:
+            item['warnings'] = warnings
+        out.append(item)
     return out
 
 
@@ -177,7 +242,12 @@ def draw(item):
 def text(item):
     head = f"{item['place'] or '-'}\t{item['kind'] or '-'}\t{item['range'][0]}-{item['range'][1]}"
     gaps = ', '.join(f'{a}-{b}' if a != b else str(a) for a, b in item['gaps']) or 'none'
-    return f"{head}\tcovered {', '.join(f'{a}-{b}' for a, b in item['covered'])}\tgaps {gaps}"
+    line = f"{head}\tcovered {', '.join(f'{a}-{b}' for a, b in item['covered'])}\tgaps {gaps}"
+    declared = item.get('declared_lacunae') or []
+    if declared:  # a gap the unit itself declares is named after the copy that declares it
+        line += '\tdeclared missing by ' + '; '.join(
+            f"{d['book']}: " + ', '.join(f'{a}-{b}' if a != b else str(a) for a, b in d['years']) for d in declared)
+    return line
 
 
 def exact_day(value):
@@ -331,6 +401,9 @@ def main(argv=None):
         return 2
     if a.json:
         print(json.dumps(got, ensure_ascii=False, indent=1))
+    for item in got:
+        for warning in item.get('warnings', ()):
+            print(f'gwt-book-gaps: {warning}', file=sys.stderr)
     for item in ([] if a.json else got):
         if item.get('status') == 'unknown':
             if 'parish' in item:
