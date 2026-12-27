@@ -277,6 +277,13 @@ class ArchiveTest(unittest.TestCase):
             code,_,_,calls,g = cli(['manifest',MANIFEST],[response])
             self.assertEqual((code,len(calls),len(g.hits)),(3,1,1))
 
+    def test_a_challenge_the_gate_does_not_know_is_still_a_challenge(self):
+        # the fallback exists for a page gwt_gate does not recognise: without it the run would go on reading HTML
+        page = b'<html><a href="/.within.website/x/cmd/anubis/api/make-challenge">go on</a></html>'
+        with patch.object(a, 'challenge', return_value=False):
+            self.assertTrue(a._challenge(page, MANIFEST))
+            self.assertFalse(a._challenge(b'<html>a page of the archive</html>', MANIFEST))
+
     def test_missing_decoder_stops_before_manifest(self):
         with TemporaryDirectory() as root, patch.object(a, '_decoder', side_effect=a.Unavailable('extra crop')):
             code,_,err,calls,_=cli(['image',MANIFEST,'--vista','1','--salida',str(Path(root)/'out.jpg')],[],actual_decoder=True)

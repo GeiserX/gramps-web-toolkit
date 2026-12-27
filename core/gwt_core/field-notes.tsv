@@ -8,3 +8,7 @@ fs	Spanish marriage indexes are separate books with their own DGS, ordered by th
 restrict	a film marked restringido in the gwt-fsrestrict register does not open through the full-text search either: check the register before spending a session
 viewer	the "Enter Image number" field only navigates when the number is written with the input native setter and then blur plus Enter
 viewer	the Transcript panel gives the text of the whole item: fix the act with it before hunting the line on the image
+fs	the tile URLs need the "3:1:" prefix in the ARK; without it 0 of 64 tiles load. Level 11 (4x4) to locate, level 12 (8x8, 2056 px) to read
+fs	Santa Maria de Murcia keeps baptism indexes only for 1568-1585, 1681-1689, 1699-1709 and from 1830: between 1719 and 1740 there is none and the book has to be swept
+fs	a marriage index can index a different volume than its dates suggest: check which DGS each index covers before hunting the folio
+path	gwt_ad41.py and gwt-fetch find their siblings by themselves now; with an older copy, PYTHONPATH must name every subfolder of the repository or they fail with ModuleNotFoundError

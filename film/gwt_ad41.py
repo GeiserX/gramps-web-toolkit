@@ -14,6 +14,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+# The tool reads its siblings from a checkout: without them on the path, running it from anywhere but
+# its own folder fails with ModuleNotFoundError (gwt_fetch, gwt_gate). Ask for them here, so no PYTHONPATH.
+for _sibling in ('fetch', 'gate', 'core'):
+    _path = Path(__file__).resolve().parents[1] / _sibling
+    if _path.is_dir() and str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 from gwt_fetch.iiif_manifest import ordered_canvases
 from gwt_gate import Gate, Paused, challenge
 
