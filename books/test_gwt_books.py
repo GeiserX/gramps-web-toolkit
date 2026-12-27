@@ -378,3 +378,92 @@ def test_order_volumes_malformed_input_never_emits_an_order(tmp_path, capsys, ca
         start, end = end, start
     code, data, errors = run_seam(tmp_path, capsys, notes, start, end)
     assert code == 2 and data is None and 'gwt-books order-volumes:' in errors
+
+
+def book_log(rows):
+    import tempfile, os
+    p = os.path.join(tempfile.mkdtemp(), 'libros.tsv')
+    with open(p, 'w', encoding='utf-8') as fh:
+        fh.write('\t'.join(gb.COLUMNS) + '\n')
+        for book, image, date, acts, priest, seen in rows:
+            fh.write('\t'.join([book, str(image), date, '', seen, acts, priest]) + '\n')
+    return p
+
+
+HANDOVER = [('Bautismos 3', 40, '1789-01-10', 'baptisms', 'Vicente', '2026-12-20'),
+            ('Bautismos 3', 41, '1789-02-02', 'baptisms', '', '2026-12-20'),
+            ('Bautismos 3', 42, '1789-03-02', 'baptisms, burials', 'Vicente', '2026-12-26'),
+            ('Bautismos 3', 60, '1795-06-01', 'baptisms', '', '2026-12-26'),
+            ('Bautismos 4', 1, '1800-01-01', 'baptisms', '', '2026-12-26')]
+
+
+def test_read_so_far_names_the_last_view_and_the_next_one(capsys):
+    """A second reader resumes where the first stopped: the last view read, the next to open, and what to record."""
+    path = book_log(HANDOVER)
+    assert gb.main(['--log', path, 'read-so-far', '--book', 'Bautismos 3',
+                    '--from', '1789-01-10', '--to', '1789']) == 0
+    out, err = capsys.readouterr()
+    assert 'image\tdate\tacts\tpriest\trecorded' in out
+    assert '42\t1789-03-02\tbaptisms, burials\tVicente\t2026-12-26' in out
+    assert 'last view read: image 42 (1789-03-02, recorded 2026-12-26)' in out
+    assert 'next view to open: image 43 (no landmark yet' in out
+    assert 'resume needs: the date the image shows; the acts it holds, as read; the officiant named on it' in out
+    assert '40\t1789-01-10' in out
+    assert '60\t1795-06-01' not in out, 'a view outside the range is not part of this stretch'
+    assert err == ''
+
+
+def test_read_so_far_warns_when_the_range_reaches_past_the_log(capsys):
+    """The log covers part of the range: saying so keeps a partial stretch from being read as finished."""
+    path = book_log(HANDOVER)
+    assert gb.main(['--log', path, 'read-so-far', '--book', 'Bautismos 3', '--from', '1780', '--to', '1799']) == 0
+    out, err = capsys.readouterr()
+    assert 'last view read: image 60' in out
+    assert 'the range starts before the earliest view recorded (1789-01-10)' in err
+    assert 'the range ends after the latest view recorded (1795-06-01)' in err
+
+
+def test_read_so_far_json_carries_the_same_handover(capsys):
+    import json as J
+    path = book_log(HANDOVER)
+    assert gb.main(['--log', path, 'read-so-far', '--book', 'Bautismos 3', '--json']) == 0
+    got = J.loads(capsys.readouterr().out)
+    assert got['last_view'] == {'image': 60, 'date': '1795-06-01', 'recorded': '2026-12-26'}
+    assert got['next_image'] == 61
+    assert [v['image'] for v in got['views']] == [40, 41, 42, 60]
+    assert got['warnings'] == []
+
+
+def test_read_so_far_refuses_a_book_with_nothing_recorded(capsys):
+    path = book_log(HANDOVER)
+    assert gb.main(['--log', path, 'read-so-far', '--book', 'Bautismos 9']) == 1
+    assert capsys.readouterr().err.strip().endswith('there is nothing to hand over')
+
+
+def test_read_so_far_refuses_a_range_no_view_falls_in(capsys):
+    path = book_log(HANDOVER)
+    assert gb.main(['--log', path, 'read-so-far', '--book', 'Bautismos 3', '--from', '1700', '--to', '1701']) == 1
+    out, err = capsys.readouterr()
+    assert out == ''
+    assert 'the range cannot be resumed from this log' in err
+
+
+def test_read_so_far_refuses_a_backwards_range():
+    path = book_log(HANDOVER)
+    with pytest.raises(SystemExit):
+        gb.main(['--log', path, 'read-so-far', '--book', 'Bautismos 3', '--from', '1790', '--to', '1780'])
+
+
+def test_read_so_far_flags_views_out_of_image_order():
+    """Landmarks that go backwards in image order are a fault of the log, and a handover must not hide it."""
+    rows = [('Bautismos 3', 10, '1790-01-01', '', '', '2026-12-26'),
+            ('Bautismos 3', 11, '1788-01-01', '', '', '2026-12-26')]
+    got = gb.read_so_far(gb.views(gb.read_log(book_log(rows)), 'Bautismos 3'))
+    assert any('dates go backwards' in w for w in got['warnings'])
+
+
+def test_a_short_end_date_means_the_end_of_its_period():
+    """--to 1789 asks for the whole year: a range written by year or month does not stop on its first day."""
+    assert gb.parse_end('1789') == datetime.date(1789, 12, 31)
+    assert gb.parse_end('1789-02') == datetime.date(1789, 2, 28)
+    assert gb.parse_end('1789-02-03') == datetime.date(1789, 2, 3)

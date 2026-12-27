@@ -17,6 +17,8 @@ never talks to a site. A person opens the image, then types what it showed.
   gwt-books review-views JSON                                   review a possible folio discontinuity
   gwt-books books                                              every book in the log, one line each: how much
                                                                of it is indexed, to pick the next book to work
+  gwt-books read-so-far --book B [--from D1] [--to D2]         what one reader left for the next: the views in a
+                                                               range, the last one read, the image to open next
 
 Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS, else ./libros.tsv.
 Standard library only.
@@ -38,6 +40,17 @@ def parse_date(text):
         return datetime.date(int(m[1]), int(m[2] or 1), int(m[3] or 1))
     except ValueError:
         raise SystemExit(f'bad date {text!r}: use YYYY, YYYY-MM or YYYY-MM-DD')
+
+
+def parse_end(text):
+    """The last day of what a short date names: 1789 is 31 December 1789 and 1789-02 the last day of February, so a
+    range written by year or by month does not stop on its first day. Anything else is refused by parse_date."""
+    day = parse_date(text)
+    if len(text) == 4:
+        return datetime.date(day.year, 12, 31)
+    if len(text) == 7:
+        return datetime.date(day.year, day.month, calendar.monthrange(day.year, day.month)[1])
+    return day
 
 
 def log_path(args):
@@ -272,6 +285,71 @@ def cmd_books(args):
         priest = sum(1 for r in vs if r['priest'])
         print(f"{name}\t{len(vs)}\t{vs[0]['image']}..{vs[-1]['image']}\t{dates[0]}..{dates[-1]}\t{acts}\t{priest}")
     return 0
+
+
+def read_so_far(vrows, lo=None, hi=None):
+    """What a second reader needs to resume: the views whose date falls in the range, the last of them read, the
+    image to open next, and the warnings that keep the range from being read as finished when the log only covers
+    part of it. A view is a landmark a person recorded after opening the image, so the last one is the furthest
+    the first reader got, not the last date in the book."""
+    inside = [r for r in vrows
+              if (lo is None or parse_date(r['date']) >= lo) and (hi is None or parse_date(r['date']) <= hi)]
+    warnings = []
+    if vrows and lo is not None and lo < parse_date(vrows[0]['date']):
+        warnings.append(f'the range starts before the earliest view recorded ({parse_date(vrows[0]["date"])}): '
+                        'views before it are not in the log')
+    if vrows and hi is not None and hi > parse_date(vrows[-1]['date']):
+        warnings.append(f'the range ends after the latest view recorded ({parse_date(vrows[-1]["date"])}): '
+                        'views after it are not in the log')
+    if not inside:
+        return dict(views=[], last_view=None, next_image=None, warnings=warnings)
+    inside = sorted(inside, key=lambda r: int(r['image']))
+    marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in inside]
+    if issue := chronology_issue(marks):
+        warnings.append(issue)
+    last = inside[-1]
+    return dict(views=inside, last_view=last, next_image=int(last['image']) + 1, warnings=warnings)
+
+
+def cmd_read_so_far(args):
+    lo = parse_date(args.from_date) if args.from_date else None
+    hi = parse_end(args.to_date) if args.to_date else None
+    if lo and hi and lo > hi:
+        raise SystemExit('--from is after --to')
+    vrows = views(read_log(log_path(args)), args.book)
+    if not vrows:
+        print(f'{args.book}: no views recorded yet; there is nothing to hand over', file=sys.stderr)
+        return 1
+    got = read_so_far(vrows, lo, hi)
+    if not got['views']:
+        print(f"{args.book}: no view of the book shows a date inside {args.from_date or '-'}..{args.to_date or '-'}; "
+              'the range cannot be resumed from this log', file=sys.stderr)
+        for warning in got['warnings']:
+            print(f'gwt-books: {warning}', file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(dict(book=args.book, range=dict(**{'from': args.from_date}, to=args.to_date),
+                              views=[dict(image=int(r['image']), date=r['date'], acts=r['acts'],
+                                          priest=r['priest'], note=r['note'], recorded=r['seen'])
+                                     for r in got['views']],
+                              last_view=dict(image=int(got['last_view']['image']),
+                                             date=got['last_view']['date'], recorded=got['last_view']['seen']),
+                              next_image=got['next_image'], warnings=got['warnings'],
+                              resume_needs=RESUME_NEEDS), ensure_ascii=False, indent=1))
+    else:
+        print('image\tdate\tacts\tpriest\trecorded')
+        for r in got['views']:
+            print(f"{int(r['image'])}\t{r['date']}\t{r['acts']}\t{r['priest']}\t{r['seen']}")
+        last = got['last_view']
+        print(f"last view read: image {int(last['image'])} ({last['date']}, recorded {last['seen']})")
+        print(f"next view to open: image {got['next_image']} (no landmark yet: open it and record what it shows)")
+        print('resume needs: ' + '; '.join(RESUME_NEEDS))
+    for warning in got['warnings']:
+        print(f'gwt-books: {warning}', file=sys.stderr)
+    return 0
+
+
+RESUME_NEEDS = ('the date the image shows', 'the acts it holds, as read', 'the officiant named on it')
 
 
 def cmd_export(args):
@@ -562,6 +640,11 @@ def main(argv=None):
     t.add_argument('--target')
     t.add_argument('--total', type=positive)
     sub.add_parser('books', help='every book in the log, one line each: how much of it is indexed')
+    r = sub.add_parser('read-so-far', help='what one reader left for the next: views, last one read, next to open')
+    r.add_argument('--book', type=book_name, required=True)
+    r.add_argument('--from', dest='from_date', help='first date of the stretch, YYYY[-MM[-DD]]')
+    r.add_argument('--to', dest='to_date', help='last date of the stretch, YYYY[-MM[-DD]]')
+    r.add_argument('--json', action='store_true')
 
     e = sub.add_parser('export', help='the landmarks as CSV')
     e.add_argument('--book', type=book_name, required=True)
@@ -577,7 +660,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
             'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
-            'review-views': cmd_review_views, 'review-locator': cmd_review_locator}[args.cmd](args)
+            'review-views': cmd_review_views, 'review-locator': cmd_review_locator,
+            'read-so-far': cmd_read_so_far}[args.cmd](args)
 
 
 if __name__ == '__main__':
