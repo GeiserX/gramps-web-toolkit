@@ -277,6 +277,12 @@ gwt-mailcheck row --to archivo@example.org --subject "Solicitud de partida" --se
 
 `replies --sent SHEET --inbox INBOX` crosses the sent-mail sheet with an export of received mail (`de`/`from`, `asunto`/`subject`, `fecha`/`date`, `id`, `hilo`/`thread`) and prints, for each sent row with no `respuesta` yet, the sent id, recipient, subject, and the date and id of the answer. A lead must follow a unique send on a known later day, in the same thread (or using the sent id as thread), or from the recipient on the same subject. When the incoming thread is known to the sheet, a different explicit thread vetoes a subject-only lead without deciding an otherwise ambiguous match. Review both messages before filling `respuesta` to take the row out of `due`. A match is a lead to read, not proof that the archive answered the request. A sent-mail file must have a `destino`/`to` column and an inbox file a `de`/`from` column: the wrong kind of file is refused (exit 2), never read as "nothing sent". Two mails with no subject never match by subject, only by thread.
 
+`due` and `replies` count an identical exported row once only when both copies give the same nonempty sending
+account and message ID. Rows without either identifier stay separate. Conflicting copies of the same account and
+ID are reported on stderr and stay out of follow-up and reply leads until reconciled; a conflicting copy still
+competes with other rows for reply attribution. Distinct sends are never combined. This does not change `check`,
+`row` or the mandatory draft and pre-send checks.
+
 `render` fills an archive letter template only after the [mandatory archive check](#mandatory-archive-draft-and-pre-send-checks).
 `render TEMPLATE --fields` lists placeholders without rendering. The template has a first line `Asunto: ...`, a
 blank line, then the body. An unfilled, empty or unknown field is an error. The shipped templates are generic.

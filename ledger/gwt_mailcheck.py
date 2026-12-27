@@ -193,10 +193,40 @@ def parse_day(text):
     return None
 
 
+def sent_identity(mail):
+    """An exported ID is only comparable within an explicitly named sending account."""
+    account, message_id = (mail.get(field) for field in ('account', 'id'))
+    if all(isinstance(value, str) and value and value == value.strip() for value in (account, message_id)):
+        return account, message_id
+    return None
+
+
+def reconcile_sent_copies(sent):
+    """Keep one exact copy. Retain conflicting variants as ambiguity evidence."""
+    first, conflicts, rows = {}, set(), []
+    for mail in sent:
+        key = sent_identity(mail)
+        if key is not None:
+            if key in first:
+                if first[key] == mail:
+                    continue
+                conflicts.add(key)
+            else:
+                first[key] = mail
+        rows.append(mail)
+    for account, message_id in sorted(conflicts):
+        print(f'gwt-mailcheck: conflicting exports for account {account!r}, message {message_id!r}; '
+              'reconcile before using it', file=sys.stderr)
+    return rows, conflicts
+
+
 def due(sent, on, every=False):
     """Rows with a follow-up date up to `on` (any date with every) and no reply, oldest date first."""
+    sent, conflicts = reconcile_sent_copies(sent)
     rows = []
     for mail in sent:
+        if sent_identity(mail) in conflicts:
+            continue
         day = parse_day(mail.get('followup'))
         if day is None and str(mail.get('followup', '')).strip():  # never skipped without a word
             sys.stderr.write(f"gwt-mailcheck: {mail.get('id', '') or mail.get('to', '')}: follow-up date "
@@ -348,7 +378,8 @@ def same_conversation(sent, mail):
 
 
 def replies(sent, inbox):
-    """First unambiguous, later-day inbox lead per sent row; output stays in sent-sheet order."""
+    """First unambiguous, later-day inbox lead per sent message, in sent-sheet order."""
+    sent, conflicts = reconcile_sent_copies(sent)
     sent_days = [parse_day(mail.get('date')) for mail in sent]
     known_ids = {item for mail in sent for item in conversation_ids(mail)}
     found = {}
@@ -369,6 +400,8 @@ def replies(sent, inbox):
         if len(possible) != 1:
             continue
         i = possible[0]
+        if sent_identity(sent[i]) in conflicts:
+            continue
         # A known thread vetoes a contradictory subject-only lead; it never resolves an otherwise ambiguous match.
         if thread in known_ids and mail_identifier(sent[i].get('thread')) and thread not in conversation_ids(sent[i]):
             continue

@@ -1,0 +1,3 @@
+gwt_mailcheck.py |     if all(isinstance(value, str) and value and value == value.strip() for value in (account, message_id)): |     if False: | rows without a clean sending account and message ID are treated as the same message
+gwt_mailcheck.py |                 if first[key] == mail: |                 if False: | an identical copy of a sent row is counted twice
+gwt_mailcheck.py |                 conflicts.add(key) |                 pass | conflicting copies are not reported and stay in the lead lists

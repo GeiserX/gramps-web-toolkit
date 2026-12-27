@@ -146,6 +146,51 @@ class MailCheckTest(unittest.TestCase):
         self.assertIn('SUMMARY:Seguimiento: a@example.org - ' + 'Padr\u00f3n de 1910 ' * 7 + 'Padr\u00f3n de 1910', unfolded)
         self.assertNotIn('DESCRIPTION', unfolded)
 
+    def test_report_outputs_collapse_identical_copies_with_account_and_id(self):
+        row = {'account': 'example@example.test', 'id': 'Sent-X', 'to': TO, 'subject': 'Fictional request',
+               'thread': 'Thread-X', 'date': '2026-12-01', 'followup': '2026-12-14', 'reply': ''}
+        a = self.write('first.json', json.dumps([row]))
+        b = self.write('repeat.json', json.dumps([row]))
+        sent_files = ('--sent', a, '--sent', b)
+        due = run('due', *sent_files, '--on', '2026-12-14', '--ics')[1]
+        self.assertEqual(due.count('BEGIN:VEVENT'), 1)
+        self.assertIn('UID:Sent-X-followup@gwt-mailcheck', due)
+        inbox = self.write('inbox.json', json.dumps([{'from': TO, 'subject': row['subject'],
+                           'thread': row['thread'], 'date': '2026-12-13', 'id': 'In-X'}]))
+        _, out = run('replies', *sent_files, '--inbox', inbox)
+        self.assertEqual(out.splitlines(), [f"Sent-X\t{TO}\tFictional request\t2026-12-13\tIn-X"])
+
+    def test_conflicting_copies_hold_one_message_and_keep_unrelated_reminders(self):
+        row = {'account': 'example@example.test', 'id': 'Sent-X', 'to': TO, 'subject': 'Fictional request',
+               'thread': 'Thread-X', 'date': '2026-12-01', 'followup': '2026-12-14', 'reply': ''}
+        other = dict(row, id='Sent-Y', to='other@example.test', subject='Other request', thread='Thread-Y')
+        conflicting = dict(row, reply='2026-12-13', thread='Thread-Z', to='changed@example.test')
+        a = self.write('first.json', json.dumps([row, other]))
+        b = self.write('conflict.json', json.dumps([conflicting]))
+        inbox = self.write('inbox.json', json.dumps([{'from': TO, 'subject': row['subject'],
+                           'thread': row['thread'], 'date': '2026-12-13', 'id': 'In-X'}]))
+        for sent_files in (('--sent', a, '--sent', b), ('--sent', b, '--sent', a)):
+            for sub, extra in (('due', ('--on', '2026-12-14')), ('replies', ('--inbox', inbox))):
+                with redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO()) as out:
+                    code = M.main([sub, *sent_files, *extra])
+                self.assertEqual(code, 0)
+                self.assertIn("conflicting exports for account 'example@example.test', message 'Sent-X'", err.getvalue())
+                self.assertNotIn('Sent-X', out.getvalue())
+                if sub == 'due':
+                    self.assertIn('Sent-Y', out.getvalue())
+        self.assertEqual(self.check(TO, row['subject'], a, b)[0], 1)
+
+    def test_replies_never_consolidates_two_distinct_or_unscoped_sends(self):
+        row = {'account': 'example@example.test', 'id': 'Sent-X', 'to': TO, 'subject': 'Fictional request',
+               'thread': 'Thread-X', 'date': '2026-12-01', 'followup': '2026-12-14', 'reply': ''}
+        incoming = {'from': TO, 'subject': row['subject'], 'thread': row['thread'], 'date': '2026-12-13', 'id': 'In-X'}
+        for copies in ([row, dict(row, id='Sent-Y')], [row, dict(row, account='other@example.test')],
+                       [dict(row, account=''), dict(row, account='')],
+                       [dict(row, id=''), dict(row, id='')]):
+            with self.subTest(copies=copies):
+                self.assertEqual(M.replies(copies, [incoming]), [])
+                self.assertEqual(len(M.due(copies, datetime.date(2026, 12, 14))), 2)
+
     def test_due_group_and_ics_together_are_an_error(self):
         sheet = self.write('envios.csv', self.SHEET)
         self.assertEqual(run('due', '--sent', sheet, '--group', '--ics')[0], 2)
