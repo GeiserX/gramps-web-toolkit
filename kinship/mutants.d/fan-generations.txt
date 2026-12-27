@@ -1,0 +1,3 @@
+gwt_fan.py | rings = max(1, min(deepest, DEFAULT_GEN)) | rings = DEFAULT_GEN | without the option the tree's own depth is drawn
+gwt_fan.py |         rings = rings_to_draw(sosa, args.generations) |         rings = max(1, min(deepest, DEFAULT_GEN)) | the generations asked for are the generations drawn
+gwt_fan.py |     return max(1, deepest, generations) |     return max(1, deepest) | an explicit number pads with empty rings

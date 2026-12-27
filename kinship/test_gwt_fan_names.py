@@ -151,7 +151,7 @@ class Names(unittest.TestCase):
         for extra, named in (((), True), (('--names-from', '99'), False)):
             _, svg, _ = self.run_fan(data, *extra)
             self.assertEqual('Pol6 ' in svg, named)
-            self.run_fan(data, '--mobile', '--generations', '8', *extra)
+            self.run_fan(data, '--mobile', '--generations', '7', *extra)   # 7 rings: the tree's own depth, so a label still fits
             with open(os.path.join(self.dir.name, 'fan-1.svg'), encoding='utf-8') as fh:
                 self.assertEqual('Pol6 ' in fh.read(), named)
 

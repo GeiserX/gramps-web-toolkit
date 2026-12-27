@@ -25,8 +25,8 @@ gwt_fan.py | if mobile: | if False: | the phone legend is shorter
 gwt_fan.py | if x + w > width and x > fs: | if False: | the legend wraps at the canvas width
 gwt_fan.py | if not mobile: | if True: | the per-ring row is only for the large chart
 gwt_fan.py | 'nuevo' if n in new else | status if n in new else | the table marks new ancestors
-gwt_fan.py | if not 1 <= args.generations <= MAX_GEN: | if not 1 <= args.generations: | more than 20 rings is refused
-gwt_fan.py | if not 1 <= args.generations <= MAX_GEN: | if not 0 <= args.generations <= MAX_GEN: | zero rings is refused
+gwt_fan.py | if args.generations is not None and not 1 <= args.generations <= MAX_GEN: | if not 1 <= args.generations: | more than 20 rings is refused
+gwt_fan.py | if args.generations is not None and not 1 <= args.generations <= MAX_GEN: | if not 0 <= args.generations <= MAX_GEN: | zero rings is refused
 gwt_fan.py | if args.root not in tree.people: | if False: | an unknown root is refused
 gwt_fan.py | if args.mobile and rings > MOBILE_RINGS: | if args.mobile: | up to six rings stay one image
 gwt_fan.py | if args.mobile and rings > MOBILE_RINGS: | if args.mobile and rings >= MOBILE_RINGS: | exactly six rings stay one image

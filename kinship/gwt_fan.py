@@ -29,6 +29,7 @@ import gwt_siblings as sib
 from gwt_consulta import name_of
 
 MAX_GEN = 20
+DEFAULT_GEN = 12          # rings drawn when --generations is not given: the tree's own depth, up to this
 MAX_DRAWN = 40000        # a sector count above this makes an unreadable and huge file
 BRANCH_HUES = (212, 168, 276, 336)   # blue, green, violet, rose: the four grandparent lines
 AMBER = '#f59e0b'
@@ -286,6 +287,13 @@ def sector_path(cx, cy, r0, r1, a0, a1, digits=1):
     big = 1 if (a1 - a0) > 180 else 0
     return (f'M{x0:.{digits}f},{y0:.{digits}f} A{r1:.{digits}f},{r1:.{digits}f} 0 {big} 1 {x1:.{digits}f},{y1:.{digits}f} '
             f'L{x2:.{digits}f},{y2:.{digits}f} A{r0:.{digits}f},{r0:.{digits}f} 0 {big} 0 {x3:.{digits}f},{y3:.{digits}f} Z')
+
+
+def rings_to_draw(sosa, generations):
+    """How many rings to draw: every generation the tree has, and the empty rings asked for beyond it. A fan that
+    stops at the last generation with people is not what --generations N asked for, and it does not say so."""
+    deepest = max(n.bit_length() - 1 for n in sosa) if len(sosa) > 1 else 1
+    return max(1, deepest, generations)
 
 
 def geometry(rings, mobile, quarter):
@@ -621,7 +629,8 @@ def main(argv=None):
     ap.add_argument('--dump', required=True, help='a gwt-check dump (JSON, gzipped or not)')
     ap.add_argument('--root', required=True, help='tree id of the person in the centre')
     ap.add_argument('--out', required=True, help='SVG file to write')
-    ap.add_argument('--generations', type=int, default=12, help=f'rings to draw, 1 to {MAX_GEN} (default 12)')
+    ap.add_argument('--generations', type=int, default=None,
+                    help=f'rings to draw, 1 to {MAX_GEN} (default: the tree\'s own depth, up to {DEFAULT_GEN}); an explicit number draws that many, the outer ones empty when the tree is shallower')
     ap.add_argument('--new', help='text file of tree ids or Sosa numbers to draw in amber')
     ap.add_argument('--states', help='TSV of tip states (sosa, estado, motivo...): GUARDADA, PEDIDA, BLOQUEADA, CERRADA POR ACCESO, HIPOTESIS, LIMITE DE ARCHIVO')
     ap.add_argument('--theme', choices=('dark', 'light'), default='dark')
@@ -640,9 +649,11 @@ def main(argv=None):
         args.root_label = ' '.join(args.root_label.split())
         if not args.root_label or len(args.root_label) > 60:
             ap.error('--root-label needs a nonempty label of at most 60 characters')
-    if not 1 <= args.generations <= MAX_GEN:
+    if args.generations is not None and not 1 <= args.generations <= MAX_GEN:
         print(f'gwt-fan: --generations must be between 1 and {MAX_GEN}', file=sys.stderr)
         return 2
+    if args.auto and args.generations is not None:
+        print('gwt-fan: warning: --auto replaces --generations, which is ignored', file=sys.stderr)
     if args.names_from < 1:
         print('gwt-fan: --names-from must be 1 or more', file=sys.stderr)
         return 2
@@ -674,7 +685,7 @@ def main(argv=None):
     if args.root not in tree.people:
         print(f'gwt-fan: {args.root} is not in the dump', file=sys.stderr)
         return 2
-    sosa = ancestors(tree, args.root, args.generations)
+    sosa = ancestors(tree, args.root, args.generations or DEFAULT_GEN)
     try:
         states, unplaced = load_states(args.states) if args.states else ({}, [])
     except (OSError, SystemExit) as e:
@@ -699,16 +710,22 @@ def main(argv=None):
     except OSError as e:
         print(f'gwt-fan: cannot read --new: {e}', file=sys.stderr)
         return 2
-    rings = max(n.bit_length() - 1 for n in sosa) if len(sosa) > 1 else 1
-    rings = max(1, min(rings, args.generations))
+    deepest = max(n.bit_length() - 1 for n in sosa) if len(sosa) > 1 else 1
+    if args.auto:
+        rings = max(1, min(deepest + 1, MAX_GEN)) if len(sosa) > 1 else 1
+    elif args.generations is None:
+        rings = max(1, min(deepest, DEFAULT_GEN))
+    else:
+        rings = rings_to_draw(sosa, args.generations)
+    if not args.auto and rings > deepest:
+        print(f'gwt-fan: the tree has {deepest} generations; rings {deepest + 1} to {rings} are drawn empty',
+              file=sys.stderr)
     if args.auto and sosa:
         deep = max(n.bit_length() - 1 for n in sosa)
         empty = 0 if deep >= MAX_GEN else 2 * sum(1 for n in sosa if n.bit_length() - 1 == deep)
         print(f'gwt-fan: --auto read {deep} generations; the extra ring has {empty} empty cells', file=sys.stderr)
-    if args.auto and len(sosa) > 1:
-        rings = min(rings + 1, MAX_GEN)
     if args.compact and not args.auto:
-        rings = args.generations
+        rings = args.generations or DEFAULT_GEN
     label = cell_info(tree, args.root)[0][0]
     written, stats = [], {'cut': 0}
     if args.mobile and rings > MOBILE_RINGS:
