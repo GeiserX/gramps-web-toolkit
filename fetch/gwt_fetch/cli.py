@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import sys
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 from . import boe, catalogo_fuentes, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants, viewmap
 
@@ -16,6 +19,18 @@ def _max_images(text: str) -> int:
 
 from .net import Client
 from .store import Store
+
+def redact(text: str) -> str:
+    """An error message without the Europeana key. The key travels in the request address (`wskey=`), and an HTTP or
+    connection error names that address, so the value is cut out by its parameter and by its own text. A value
+    shorter than six characters is no key, and replacing it would only garble the message."""
+    text = re.sub(r"(?i)(wskey=)[^&\s'\")]+", r"\1***", str(text))
+    key = os.environ.get("EUROPEANA_KEY", "").strip()
+    if len(key) >= 6:
+        for spelling in (key, quote(key, safe=""), quote_plus(key)):
+            text = text.replace(spelling, "***")
+    return text
+
 
 RAWSTORE_HELP = "move each downloaded binary to the gwt-rawstore bucket once it confirms it, and delete the local copy"
 
@@ -307,8 +322,8 @@ def main(argv=None, bucket=None) -> int:
         return rc
     except KeyboardInterrupt:
         return 130
-    except Exception as e:  # network and parse errors: one line, non-zero exit
-        print(f"gwt-fetch: {e.__class__.__name__}: {e}", file=sys.stderr)
+    except Exception as e:  # network and parse errors: one line, non-zero exit, never the key in the address
+        print(f"gwt-fetch: {e.__class__.__name__}: {redact(str(e))}", file=sys.stderr)
         return 2
 
 
