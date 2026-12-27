@@ -34,17 +34,23 @@ class Canvas:
 # ---------------------------------------------------------------- viewer URL -> manifest
 
 ANTENATI = "https://antenati.cultura.gov.it/"
+AD41 = "https://www.archives41.fr/"  # the archive's own viewer, never a page of another site
 
 
 def portal_referer(url: str) -> str | None:
     """The Referer a portal's WAF wants, whatever page the URL came from; None when any will do.
 
     Antenati's manifest server (dam-antenati) and image server (iiif-antenati) answer 403 unless
-    the Referer is the portal itself; the manifest URL as Referer is refused too.
+    the Referer is the portal itself; the manifest URL as Referer is refused too. Archives du
+    Loir-et-Cher (archives41) answers 403 to a request whose Referer is the manifest URL and 200 with
+    its own viewer as Referer. A Referer says where the request comes from; it never pretends to be
+    another client, so the toolkit keeps its own User-Agent here.
     """
     host = urlsplit(url).hostname or ""
     if host in ("dam-antenati.cultura.gov.it", "iiif-antenati.cultura.gov.it"):
         return ANTENATI
+    if host in ("www.archives41.fr", "archives41.fr"):
+        return AD41
     return None
 
 

@@ -66,6 +66,33 @@ def test_antenati_manifest_url_gets_the_portal_referer():
         ("https://m/1.json", "https://v.example/x?manifest=https%3A%2F%2Fm%2F1.json")
 
 
+def test_ad41_manifest_gets_the_archive_viewer_as_referer():
+    """Archives du Loir-et-Cher refuses the manifest URL as Referer; its own viewer is the one it accepts."""
+    manifest = "https://www.archives41.fr/ark:/57457/vtaFAKE0001/manifest"
+    assert iiif.resolve(manifest, None) == (manifest, "https://www.archives41.fr/")
+    bare = "https://archives41.fr/ark:/57457/vtaFAKE0001/manifest"
+    assert iiif.resolve(bare, None) == (bare, "https://www.archives41.fr/")
+    viewer = "https://www.archives41.fr/ark:/57457/vtaFAKE0001/1e/1"
+    assert iiif.resolve(viewer, None) == (viewer, "https://www.archives41.fr/")
+    # a manifest of another archive keeps the URL as its Referer
+    assert iiif.resolve("https://m.example/2.json", None) == ("https://m.example/2.json",) * 2
+
+
+def test_the_ad41_referer_is_the_one_sent_with_the_manifest_request():
+    sent = {}
+
+    class Recorder(RefererClient):
+        def get(self, url, **kwargs):
+            sent.update(kwargs)
+            return super().get(url, **kwargs)
+
+    manifest = "https://www.archives41.fr/ark:/57457/vtaFAKE0001/manifest"
+    routes = {manifest: Resp(json.dumps(V2).encode(), "application/json")}
+    iiif._read_manifest(Recorder(routes), manifest, iiif.portal_referer(manifest))
+    assert sent["referer"] == "https://www.archives41.fr/"
+    assert sent["headers"] == {"Accept": "application/json, application/ld+json"}
+
+
 def test_antenati_manifest_fetches_through_the_waf(tmp_path):
     c = RefererClient(antenati_routes())
     rc = iiif.run(ns(url=MANIFEST, out=str(tmp_path), pages="1"), c)

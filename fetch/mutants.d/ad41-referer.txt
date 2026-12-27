@@ -1,0 +1,2 @@
+gwt_fetch/iiif.py |     if host in ("www.archives41.fr", "archives41.fr"): |     if False: | the Loir-et-Cher archive gets its own viewer as Referer
+gwt_fetch/iiif.py |         return AD41 |         return None | the archive's viewer is what the reader sends
