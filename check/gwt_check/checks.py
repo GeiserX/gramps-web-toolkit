@@ -207,16 +207,32 @@ def norm(s: str) -> str:
     return " ".join(s.split())
 
 
+def _birth_bound(date: dict) -> int | None:
+    """The latest year a birth can fall in: the end of a range or span, the year itself for the rest, 0 when
+    undated, and None for «after Y», «from Y» or a range with no end, which have no latest year."""
+    values = date.get("dateval") or []
+    first = values[2] if len(values) >= 3 else 0
+    if date.get("modifier") in (2, 7) and first:  # after, from
+        return None
+    if date.get("modifier") in (4, 5):  # range, span
+        if len(values) < 7 or not values[6]:
+            return None if first else 0
+        return max(first or 0, values[6])
+    return first or 0
+
+
 def possibly_living(p: dict, events: dict, this_year: int, *, undated: bool = True) -> bool:
     """No death or burial of their own, and a birth or baptism of their own less than LIVING_YEARS ago. A person
-    with no dated birth or baptism counts only when `undated` is true. Their own events only: a godparent at a
-    2001 baptism was not born in 2001."""
+    with no dated birth or baptism counts only when `undated` is true. A birth with no latest year («after Y»,
+    «from Y», a range with no end) cannot show an old birth, so the person counts as possibly living. Their own
+    events only: a godparent at a 2001 baptism was not born in 2001."""
     own = [events.get(r.get("ref")) for r in p.get("event_ref_list", []) if r.get("role") == "Primary"]
     if any(e and e.get("type") in ("Death", "Burial") for e in own):
         return False
-    years = [((e.get("date") or {}).get("dateval") or [0, 0, 0])[2] for e in own
-             if e and e.get("type") in ("Birth", "Baptism")]
-    years = [y for y in years if y]
+    bounds = [_birth_bound(e.get("date") or {}) for e in own if e and e.get("type") in ("Birth", "Baptism")]
+    if None in bounds:
+        return True
+    years = [y for y in bounds if y]
     if not years:
         return undated
     return min(years) >= this_year - LIVING_YEARS

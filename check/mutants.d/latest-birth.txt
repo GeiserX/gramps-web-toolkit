@@ -1,0 +1,3 @@
+gwt_check/checks.py | if date.get("modifier") in (2, 7) and first: | if False: | a birth with no latest year cannot prove an old birth
+gwt_check/checks.py | if None in bounds: | if False: | a birth with no latest year counts as possibly living
+gwt_check/checks.py | return max(first or 0, values[6]) | return first or 0 | a range or span birth is read by its end, not its start

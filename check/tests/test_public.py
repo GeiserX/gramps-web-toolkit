@@ -275,3 +275,27 @@ def test_a_clean_comparison_says_nothing_found(tmp_path, capsys):
     owner, guest = _pair()
     assert main(["public", _write(tmp_path, "o.json", owner), _write(tmp_path, "g.json", guest)]) == 0
     assert "nothing found" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("modifier,end,visible", [
+    (4, 1966, True), (5, 1966, True), (4, 1905, False), (4, 0, True), (2, 0, True), (7, 0, True),
+])
+def test_living_uses_the_latest_possible_birth_year(modifier, end, visible):
+    owner, guest = _pair()
+    _set_own(owner, "I0001", [("Birth", 1900)])
+    person = next(o for o in owner["people"] if o["gramps_id"] == "I0001")
+    event = next(e for e in owner["events"] if e["handle"] == person["event_ref_list"][0]["ref"])
+    event["date"] = {"modifier": modifier, "dateval": [0, 0, 1900, False, 0, 0, end, False]}
+    assert ("I0001" in _living(_rep(owner, guest))) == visible
+
+
+def test_a_birth_with_no_latest_year_counts_even_with_an_older_birth_event():
+    owner, guest = _pair()
+    _set_own(owner, "I0001", [("Birth", 1700), ("Baptism", 1900)])
+    person = next(o for o in owner["people"] if o["gramps_id"] == "I0001")
+    events = [next(e for e in owner["events"] if e["handle"] == r["ref"]) for r in person["event_ref_list"]]
+    baptism = next(e for e in events if e["type"] == "Baptism")
+    baptism["date"] = {"modifier": 7, "dateval": [0, 0, 1900, False]}  # «from 1900»: no latest year
+    assert "I0001" in _living(_rep(owner, guest))
+    baptism["date"] = {"modifier": 4, "dateval": [0, 0, 1880, False, 0, 0, 1890, False]}  # a bounded old baptism
+    assert "I0001" not in _living(_rep(owner, guest))
