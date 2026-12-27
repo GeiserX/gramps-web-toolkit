@@ -47,10 +47,30 @@ class CheckHintsTest(unittest.TestCase):
         self.assertEqual(err, '')
         self.assertEqual(len(out.strip().splitlines()), 2)
 
-    def test_two_curators_are_both_named(self):
+    def test_two_curators_are_counted_and_both_named(self):
         # the shape of a marriage that names a curator for each of the two people being married
         code, out, err = run('check', self.cards('asistida de su curateur Julien Brineda y el novio de su tutrice Almarzo'))
-        self.assertIn('pista menor-con-curador: el acta nombra curateur, tutrice', err)
+        self.assertIn('pista menor-con-curador: el acta nombra 2 curadores o tutores (curateur, tutrice)', err)
+
+    def test_the_act_says_whose_curator_it_is(self):
+        code, out, err = run('check', self.cards('en presence de Brineda cousin et curateur de la future et de Almarzo curateur'))
+        self.assertIn('2 curadores o tutores (curateur), uno de ellos de la futura', err)
+        self.assertIn('pista parentesco-del-curador: el acta ya lo dice: cousin', err)
+
+    def test_a_word_that_only_holds_a_kinship_is_not_a_kinship(self):
+        # 'compere' holds 'pere' and 'portion' holds 'tio': a whole word is what the act says
+        code, out, err = run('check', self.cards('son compere et curateur, la portion de la future'))
+        self.assertIn('pista parentesco-del-curador: nombra el parentesco', err)
+        self.assertNotIn('el acta ya lo dice', err)
+
+    def test_one_curator_is_not_counted_as_two(self):
+        code, out, err = run('check', self.cards('un curateur: Brineda'))
+        self.assertIn('el acta nombra curateur: la persona', err)
+        self.assertNotIn('2 curadores', err)
+
+    def test_without_a_kinship_word_the_lead_still_says_what_to_look_for(self):
+        code, out, err = run('check', self.cards('un curateur: Brineda'))
+        self.assertIn('pista parentesco-del-curador: nombra el parentesco del curador', err)
 
     def test_a_marriage_under_any_of_its_names_is_a_marriage(self):
         for kind in ('boda', 'matrimonio', 'mariage', 'marriage', 'casamiento'):

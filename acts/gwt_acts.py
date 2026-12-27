@@ -430,6 +430,13 @@ def _erratum_main(argv):
 
 CURATOR_WORDS = ('curateur', 'curatrice', 'curatelle', 'tuteur', 'tutrice', 'tutelle', 'curador', 'curadora',
                  'curatela', 'tutor', 'tutela')
+KINSHIP_WORDS = ('cousin', 'cousine', 'oncle', 'tante', 'neveu', 'niece', 'frere', 'soeur', 'beau-frere',
+                 'tio', 'tia', 'sobrino', 'sobrina', 'hermano', 'hermana', 'primo', 'prima', 'abuelo', 'abuela',
+                 'ayeul', 'grand-pere', 'grand-mere', 'pere', 'mere', 'beau-pere', 'belle-mere')
+# a whole word only: 'tio' sits inside 'portion' and 'pere' inside 'compere', and a false kinship would be a wrong claim
+KINSHIP = re.compile(r'(?<![^\W_])(?:' + '|'.join(KINSHIP_WORDS) + r')(?![^\W_])')
+MARRIAGE_PARTY = (('de la future', 'de la futura', 'de la novia', 'de la esposa', "de l'epouse", 'de l epouse'),
+                  ('du futur', 'del novio', 'del esposo', "de l'epoux", 'de l epoux'))
 MARRIAGE_TYPES = ('boda', 'bodas', 'mariage', 'marriage', 'matrimonio', 'casamiento')
 MAJORITY = {'fr': 25, 'es': 25}   # Francia, antiguo regimen, y Espana: 25 anos; en Espana ademas curador ad litem
 MARRIAGE_AGE = 12                  # edad minima legal para casarse en las dos epocas; por debajo no se busca
@@ -441,16 +448,53 @@ def _folded(text):
     return ''.join(c for c in flat if not unicodedata.combining(c))
 
 
-def curator_words(card):
-    """The curator or guardian words a card carries, in the order they appear in its text: the sign that the person
-    in the act may have been a minor, which is a lead and never a fact."""
-    text = _folded(' '.join(str(card.get(k) or '') for k in ('notes', 'text', 'detail', 'filiation')))
+def _card_text(card):
+    """The free text of a card, folded, where the words of the act are looked for."""
+    return _folded(' '.join(str(card.get(k) or '') for k in ('notes', 'text', 'detail', 'filiation')))
+
+
+def curator_mentions(card):
+    """Every place the act names a curator or a guardian, as (position, word): a marriage can name two, one for each
+    person being married, and saying how many there are is part of the lead."""
+    text = _card_text(card)
     found = []
     for word in CURATOR_WORDS:
         at = text.find(word)
-        if at >= 0:
+        while at >= 0:
             found.append((at, word))
-    return [w for _, w in sorted(found)]
+            at = text.find(word, at + len(word))
+    return sorted(found)
+
+
+def curator_words(card):
+    """The curator or guardian words a card carries, in the order they appear in its text: the sign that the person
+    in the act may have been a minor, which is a lead and never a fact."""
+    seen = []
+    for _, word in curator_mentions(card):
+        if word not in seen:
+            seen.append(word)
+    return seen
+
+
+def kinship_words(card):
+    """The kinship words the act itself uses. When one is there the lead is already answered: the act says how the
+    curator is related, and a reader needs no second search for it."""
+    text = _card_text(card)
+    found = []
+    for match in KINSHIP.finditer(text):
+        if match.group(0) not in found:
+            found.append(match.group(0))
+    return found
+
+
+def marriage_parties(card):
+    """Whose curator the act says it is, as the parties it names: 'la futura', 'el novio', both, or none."""
+    text = _card_text(card)
+    out = []
+    for side, names in zip(('la futura', 'el novio'), MARRIAGE_PARTY):
+        if any(name in text for name in names):
+            out.append(side)
+    return out
 
 
 def hints(card, majority=25, country='fr'):
@@ -462,8 +506,15 @@ def hints(card, majority=25, country='fr'):
         return []
     who = ' '.join(x for x in (card.get('given'), card.get('surname')) if x) or '-'
     when = card.get('date_iso') or card.get('date') or '-'
+    mentions = len(curator_mentions(card))
+    parties = marriage_parties(card)
+    named = ', '.join(words)
+    if mentions > 1:
+        named = f'{mentions} curadores o tutores ({named})'
+        if parties:
+            named += ', uno de ellos de ' + ' y otro de '.join(parties)
     out = [(card.get('card') or '-', who, when, 'menor-con-curador',
-            'el acta nombra ' + ', '.join(words) + ': la persona puede ser menor de edad, no se afirma')]
+            'el acta nombra ' + named + ': la persona puede ser menor de edad, no se afirma')]
     year = None
     iso = str(card.get('date_iso') or '')
     if len(iso) >= 4 and iso[:4].isdigit():
@@ -479,7 +530,8 @@ def hints(card, majority=25, country='fr'):
             (card.get('card') or '-', who, when, 'contrato-matrimonial',
              'busca el contrato matrimonial ante notario del mismo ano o del anterior'),
             (card.get('card') or '-', who, when, 'parentesco-del-curador',
-             'nombra el parentesco del curador: si es tio o primo, el padre probablemente ha muerto')]
+             'el acta ya lo dice: ' + ', '.join(kinship_words(card)) if kinship_words(card)
+             else 'nombra el parentesco del curador: si es tio o primo, el padre probablemente ha muerto')]
     return out
 
 

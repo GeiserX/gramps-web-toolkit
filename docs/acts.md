@@ -25,12 +25,12 @@ A marriage that names a **curator or guardian** (`curateur`, `curatelle`, `tuteu
 
 | lead | what it proposes |
 |---|---|
-| `menor-con-curador` | the act names a curator: the person may be a minor, this is not asserted |
+| `menor-con-curador` | the act names a curator: the person may be a minor, this is not asserted. Two mentions are counted as two, and when the act says whose curator it is (`curateur de la future`) the lead says so |
 | `ventana-bautismo` | the baptism falls between the marriage minus the age of majority and the marriage minus 12, the youngest age at which the Church married; only when the card carries `date_iso` |
 | `entierro-padre-madre` | look for the burials of the parents before the marriage; **probable, not certain**, because a minor may be emancipated and a missing burial proves nothing |
 | `acta-tutela-curatela` | the guardianship record of the local court, which usually names the guardian and says why |
 | `contrato-matrimonial` | the marriage contract before a notary, of the same year or the one before |
-| `parentesco-del-curador` | the curator's kinship to the person: an uncle or a cousin usually means the father has died |
+| `parentesco-del-curador` | the curator's kinship to the person: an uncle or a cousin usually means the father has died. When the act itself says it (`cousin et curateur`, `son oncle`, `su tio`), the lead says the act already gives it and names the word, so nothing more is searched for it |
 
 The age of majority comes from `--country`: 25 in France under the ancien regime and 25 in Spain, where the curator ad litem also exists for a minor's court acts. `--majority N` sets another age for another time or country; below 12 the command refuses (exit 2), because the window would make no sense.
 

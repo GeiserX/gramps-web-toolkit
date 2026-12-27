@@ -1,0 +1,4 @@
+gwt_acts.py |     if mentions > 1: |     if mentions > 99: | two curators are counted as two
+gwt_acts.py |         if parties: |         if False: | the act says whose curator it is
+gwt_acts.py |              'el acta ya lo dice: ' + ', '.join(kinship_words(card)) if kinship_words(card) |              'el acta ya lo dice: ' + ', '.join(kinship_words(card)) if False | the kinship the act gives is reported as already said
+gwt_acts.py |         if match.group(0) not in found: |         if False: | a kinship word in the act is found
