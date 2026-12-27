@@ -6,6 +6,8 @@ import io
 import json
 from pathlib import Path
 
+import unicodedata
+
 import pytest
 
 from gwt_fetch import boe, digibib, europeana, gazeta, geo, iiif, murcia, names
@@ -410,6 +412,35 @@ def test_names_context_wants_the_given_name_next_to_the_full_surname():
     assert "Juan Éjemplo Uno" in names.context(text, ["Ejemplo Uno"], "Juan")
     assert names.context("Ana Ejemplo Uno.", ["Ejemplo Uno"], "Juan").startswith("(given name not adjacent)")
     assert names.context("Nada.", ["Ejemplo Uno"], "Juan") == ""
+
+
+def test_names_context_matches_mixed_unicode_forms_and_keeps_the_ocr_spelling():
+    original = "Préface. Nuviá Zélto. Fin."
+    for source_form in ("NFC", "NFD"):
+        text = unicodedata.normalize(source_form, original)
+        for query_form in ("NFC", "NFD"):
+            giv = unicodedata.normalize(query_form, "Nuviá")
+            sur = unicodedata.normalize(query_form, "Zélto")
+            assert names.context(text, [sur], giv) == text
+        assert names.context(text, ["Zelto"], "Nuvia") == text
+
+
+def test_names_context_on_a_decomposed_mark_checks_the_whole_word():
+    for form in ("NFC", "NFD"):
+        text = unicodedata.normalize(form, "Nuvia Zeltóx.")
+        assert names.context(text, ["Zelto"], "Nuvia") == ""
+
+
+def test_names_context_preserves_final_combining_mark_and_distinguishes_enye():
+    original = "Préface. Zéltoñ, Nuviá. Fin."
+    for form in ("NFC", "NFD"):
+        text = unicodedata.normalize(form, original)
+        assert names.context(text, ["Zelton"], "Nuvia") == ""
+        assert names.context(text, ["Zeltoñ"], "Nuvia", width=0) == unicodedata.normalize(
+            form, "Zéltoñ, Nuviá")
+        assert names.context(text, ["Zelton\u0303"], "Nuvia", width=0) == unicodedata.normalize(
+            form, "Zéltoñ, Nuviá")
+    assert names.context("Nuviá Zelton.", ["Zeltoñ"], "Nuvia") == ""
 
 
 def test_names_context_accepts_the_second_order_with_separators():
