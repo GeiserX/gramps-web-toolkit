@@ -7,9 +7,30 @@ only when the index does not answer."""
 import argparse
 import datetime
 import json
+import os
 import sys
 import unicodedata
 import gwt_books as B
+def _usage():
+    # the notes live in gwt_core, which is not installed: from a checkout the folders are on the path, or the
+    # tool runs from its own folder, so look for the sibling core before giving up
+    try:
+        from gwt_core import usage
+        return usage
+    except ImportError:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sibling = os.path.join(here, 'core')
+        if os.path.isdir(os.path.join(sibling, 'gwt_core')) and sibling not in sys.path:
+            sys.path.insert(0, sibling)
+            try:
+                from gwt_core import usage
+                return usage
+            except ImportError:
+                pass
+        return None
+
+
+usage = _usage()
 
 COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo')
 KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
@@ -181,6 +202,13 @@ def run(args):
         for r in rows:
             print('\t'.join(str(r[k] if r[k] is not None else '-') for k in
                             ('person', 'generation', 'missing', 'year', 'book', 'kind', 'image', 'why')))
+    if usage is not None:
+        log = B.read_log(args.log or 'libros.tsv')
+        for book in unreliable:
+            outside = [image for image, day, _ in B.landmarks(log, book['book'])
+                       if day.year < book['first_year'] or day.year > book['last_year']]
+            usage.catalogue(book['book'], f"{book['first_year']}-{book['last_year']}",
+                            f"{book['read_years'][0]}-{book['read_years'][-1]}", outside, book.get('url', ''))
     for book in unreliable:
         print(f"gwt-book-queue: {book['book']}: its log shows {book['read_years'][0]}-{book['read_years'][-1]} "
               f"and the sheet says {book['first_year']}-{book['last_year']}: the sheet years are not a limit for it",

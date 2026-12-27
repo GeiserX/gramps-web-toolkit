@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -180,6 +181,21 @@ class Folios(unittest.TestCase):
             fh.write('B1\t290\t1744-12-01\tzorvalo\t2026-12-20\n')
         lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log).splitlines()
         self.assertEqual(len(lines), 1, 'the sheet still decides, and 1760 is outside its span and margin')
+
+    def test_a_contradicted_book_leaves_the_catalogue_notice_without_any_name(self):
+        import os
+        state = tempfile.mkdtemp(prefix='gwt-state-')
+        miss, sheet, log = self.files([person('P1', 1750)], ['B1\t\t1743\t1746\t294\t'])
+        with open(log, 'a', encoding='utf-8') as fh:
+            fh.write('B1\t290\t1750-12-01\tzorvalo\t2026-12-20\n')
+        said = StringIO()
+        with mock.patch.dict(os.environ, {'GWT_STATE_DIR': state}), redirect_stderr(said):
+            self.run_folios('--missing', miss, '--books', sheet, '--log', log)
+        rows = open(os.path.join(state, 'catalogue.tsv'), encoding='utf-8').read().splitlines()
+        self.assertEqual(len(rows), 1)
+        cells = rows[0].split('\t')
+        self.assertEqual(cells[1:6], ['span', 'B1', '1743-1746', '1750-1750', '290'])
+        self.assertNotIn('P1', rows[0], 'the notice carries no family data')
 
     def test_the_default_table_is_still_one_row_per_person(self):
         miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770)], ['B1\t\t1700\t1800\t640\t'])

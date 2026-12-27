@@ -1,0 +1,3 @@
+# gwt_core.usage: the notes never change what a command does, and a failure is noted. file | exact text | replacement | why
+gwt_core/usage.py |     except OSError:  # a state directory that cannot be written never changes what the command does |     except ZeroDivisionError:  # a state directory that cannot be written never changes what the command does | a state directory that cannot be written is swallowed
+gwt_core/usage.py |         if value is not None and not (isinstance(value, SystemExit) and not value.code): |         if False: | a command that failed is noted
