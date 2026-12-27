@@ -1,0 +1,7 @@
+gwt_check/client.py | if target and _origin(req) != _origin(target): | if False: | a redirect to another origin carries the token
+gwt_check/client.py | target.remove_header("Authorization") | pass | the token is not removed from a redirect to another origin
+gwt_check/client.py | return min(86400, max(0, delay)) | return max(0, delay) | a wait is never more than a day
+gwt_check/client.py | return min(86400, max(0, delay)) | return min(86400, delay) | a wait already past asks for a negative wait
+gwt_check/client.py | if value.isascii() and value.isdecimal(): | if False: | a wait in seconds is read as a date
+gwt_check/client.py | if not isinstance(value, str) or not value or len(value) > 128: | if not isinstance(value, str) or not value: | a very long header is parsed as a wait
+gwt_check/client.py | except (ValueError, TypeError, OverflowError, OSError): | except (TypeError,): | a header that is not a date raises instead of falling back

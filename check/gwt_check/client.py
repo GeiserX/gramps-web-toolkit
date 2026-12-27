@@ -11,6 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 
 from . import version
 from .tree import TYPES
@@ -40,6 +42,58 @@ TRIES = 6
 def backoff(attempt: int) -> float:
     """5, 10, 20, 40, then 60 s at most between tries."""
     return min(60.0, 5.0 * 2 ** (attempt - 1))
+
+
+def _retry_after(headers, default):
+    """The wait a 429 asks for: seconds, or the date it names, never negative and never more than a day. Anything
+    that is not one of those is no instruction, and the caller's own backoff stands."""
+    value = next((v for k, v in headers.items() if k.lower() == "retry-after"), "")
+    if not isinstance(value, str) or not value or len(value) > 128:
+        return default
+    value = value.strip()
+    try:
+        if value.isascii() and value.isdecimal():
+            delay = int(value)
+        else:
+            when = parsedate_to_datetime(value)
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            delay = when.timestamp() - time.time()
+    except (ValueError, TypeError, OverflowError, OSError):
+        return default
+    return min(86400, max(0, delay))
+
+
+def _origin(request):
+    """Scheme, host and port of a request, compared on the URLs: a proxy can change request.host."""
+    parts = urllib.parse.urlsplit(request.full_url)
+    port = parts.port
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, parts.hostname, port
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect without carrying the access token to another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if target and _origin(req) != _origin(target):
+            target.remove_header("Authorization")
+        return target
+
+
+_GUARD_INSTALLED = False
+
+
+def _install_redirect_guard():
+    """Make the module's own urlopen drop the token on a cross-origin redirect. Installed once, and only when no
+    opener is passed in, so a caller (or a test) that replaces urllib.request.urlopen keeps working: the client
+    still holds that function and never goes behind its back to a private opener."""
+    global _GUARD_INSTALLED
+    if not _GUARD_INSTALLED:
+        urllib.request.install_opener(urllib.request.build_opener(_Redirect()))
+        _GUARD_INSTALLED = True
 
 
 def api_base(url: str) -> str:
@@ -72,6 +126,8 @@ class Client:
         # a persistent Gramps Web access token of scope "sync": exchanged for a JWT instead of the password
         self._sync_token = token
         self.expected_tree = tree
+        if opener is None:
+            _install_redirect_guard()
         self.open = opener or urllib.request.urlopen
         self.sleep = sleep
         self.token: str | None = None
@@ -109,7 +165,7 @@ class Client:
             if status != 429:
                 break
             # logins are rate-limited: wait as told, never retry in a burst
-            self.sleep(float(headers.get("Retry-After") or 10 * attempt))
+            self.sleep(_retry_after(headers, 10 * attempt))
         if status != 200:
             raise ApiError(f"login failed: HTTP {status}")
         self.token = json.loads(data)["access_token"]
@@ -148,7 +204,7 @@ class Client:
             if status == 429 or status >= 500:
                 last = f"HTTP {status}"
                 if attempt < TRIES:
-                    self.sleep(float(headers.get("Retry-After") or backoff(attempt)))
+                    self.sleep(_retry_after(headers, backoff(attempt)))
                 continue
             raise ApiError(f"GET {path}: HTTP {status}")
         raise ApiError(f"GET {path}: gave up after {TRIES} tries, last {last}")

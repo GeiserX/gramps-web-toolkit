@@ -1,0 +1,1 @@
+`gwt-check` respeta el `Retry-After` de un 429 tambien cuando viene como fecha HTTP (espera lo que falta, nunca menos de cero ni mas de un dia) y, si el valor no es una espera, usa su propio retroceso en vez de reventar; ademas deja de arrastrar la cabecera `Authorization` en una redireccion a otro origen.
