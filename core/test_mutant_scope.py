@@ -293,3 +293,39 @@ def test_a_changed_package_init_brings_the_rows_of_its_importers(repo, no_pytest
     git(repo, "branch", "-f", "main")
     commit(repo, {"one/lib/__init__.py": "VALUE = 1\nOTHER = 2\n"})
     assert run(capsys, "--base", "main")[0] == ["one/mutants.d/pkg.txt:1", "one/mutants.d/pkg.txt:2"]
+
+
+def test_a_pytest_config_that_has_its_own_mutant_still_brings_every_row_of_its_package(repo, capsys):
+    commit(repo, {
+        "one/conftest.py": "KEEP = 1\n",
+        "one/mutants.d/cfg.txt": "conftest.py | KEEP = 1 | KEEP = 2 | w\n",
+        "one/test_cfg.py": "import conftest\ndef test_cfg():\n    assert conftest.KEEP == 1\n",
+    })
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/conftest.py": "KEEP = 1\ncollect_ignore = ['test_alpha.py']\n"})
+    ran, out = run(capsys, "--base", "main", code=1)
+    assert ran == ["one/mutants.d/cfg.txt:1", "one/mutants.txt:1", "one/mutants.txt:2"] and "SURVIVED one/mutants.txt:1" in out
+
+
+def test_removing_root_pyproject_pytest_table_brings_every_row(repo, no_pytest, capsys):
+    commit(repo, {"pyproject.toml": '[project]\nname = "demo"\n[tool.pytest.ini_options]\naddopts = "-q"\n'})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"pyproject.toml": '[project]\nname = "demo"\n'})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2", "two/mutants.txt:1", "two/mutants.txt:2"]
+
+
+@pytest.mark.parametrize("raw", [b"[tool.pytest\nbroken = \n", b"\xff\xfeinvalid utf-8"])
+def test_malformed_or_non_utf8_root_pyproject_fails_safe_and_brings_every_row(repo, no_pytest, capsys, raw):
+    (repo / "pyproject.toml").write_bytes(raw)
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2", "two/mutants.txt:1", "two/mutants.txt:2"]
+
+
+def test_latin1_source_and_test_files_do_not_crash_selection(repo, no_pytest, capsys):
+    (repo / "one/test_note.py").write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nimport beta\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "latin1 test")
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/test_alpha.py": TEST.format("alpha") + "\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1"]
+    (repo / "one/latin.py").write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nimport alpha\n")
+    assert runner._importers("one", {"one/alpha.py", "one/latin.py"}, {"one/alpha.py": True}) == {"one/latin.py"}

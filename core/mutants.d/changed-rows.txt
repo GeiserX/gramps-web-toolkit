@@ -9,9 +9,12 @@
 ../.github/scripts/run_tests.py | return new.union(near) | return new.union(sorted(near)[:600]) | a large change runs every row near it, not a part of them
 ../.github/scripts/run_tests.py | changed = {path: status != "A" | changed = {path: status == "D" | added lines can switch a test off, so any edit of a test brings back the rows it guards
 ../.github/scripts/run_tests.py | for path, old in own.items() if old and re. | for path, old in own.items() if re. | a new test file brings back no rows
-../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((False or Path(path).name in PYTEST_CONFIG) | an edited helper or fixture brings every row of its package
-../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((old or False) | a new conftest.py or pytest config brings every row of its package
-../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((True) | a new data file brings back no rows
+../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((Path(path).name in PYTEST_CONFIG or (False and path not in known)) | an edited helper or fixture brings every row of its package
+../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((False or (old and path not in known)) | a new conftest.py or pytest config brings every row of its package
+../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((old or Path(path).name in PYTEST_CONFIG) and path not in known | a pytest config that has its own mutant still brings every row of its package
+../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((True) | a new data file brings back no rows
+../.github/scripts/run_tests.py | prev = _pytest_toml(_git("show", f"{fork}:{path}")) if old else None | prev = None | removing a root pyproject.toml pytest table brings every row
+../.github/scripts/run_tests.py | return object() | return None | malformed or non-utf8 root pyproject.toml fails safe and brings every row
 ../.github/scripts/run_tests.py | PYTEST_CONFIG = {"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "pyproject.toml"} | PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"} | new pytest 9 and hidden pytest config files bring every row of their package
 ../.github/scripts/run_tests.py | affected = targets if root_cfg else | affected = targets if False else | a root pytest config brings every row in the repository
 ../.github/scripts/run_tests.py | if cur != prev: | if False: | a root pyproject.toml pytest table change brings every row in the repository

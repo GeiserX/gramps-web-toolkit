@@ -223,11 +223,12 @@ def _module_name(path):
     return p.parent.name if p.name == "__init__.py" else p.stem
 
 
-def _pytest_toml(text):
+def _pytest_toml(data):
     """The [tool.pytest] table of a pyproject.toml, or a fresh sentinel if the file cannot be parsed."""
     try:
+        text = data.decode("utf-8") if isinstance(data, bytes) else data
         return tomllib.loads(text).get("tool", {}).get("pytest")
-    except (tomllib.TOMLDecodeError, AttributeError):
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError):
         return object()
 
 
@@ -238,7 +239,7 @@ def _root_pytest_changed(changed, fork):
             continue
         if path != "pyproject.toml":
             return True
-        cur = _pytest_toml((ROOT / path).read_text()) if (ROOT / path).exists() else None
+        cur = _pytest_toml((ROOT / path).read_bytes()) if (ROOT / path).exists() else None
         prev = _pytest_toml(_git("show", f"{fork}:{path}")) if old else None
         if cur != prev:
             return True
@@ -256,7 +257,7 @@ def _less_guarded(name, targets, changed, fork):
     own = {path: old for path, old in changed.items() if path.startswith(f"{name}/")}
     edited = {path for path, old in own.items() if old and re.fullmatch(r"test_.*\.py", Path(path).name)}
     known = targets.union(edited)
-    if any((old or Path(path).name in PYTEST_CONFIG) and path not in known
+    if any((Path(path).name in PYTEST_CONFIG or (old and path not in known))
            and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) for path, old in own.items()):
         return targets
     if not edited:
