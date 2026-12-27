@@ -1,0 +1,1 @@
+`gwt-spanish-poller` ya no convierte un `sede_days: 0` (o un valor escrito mal) en 180 en silencio: lo ausente toma el valor por defecto y lo que la persona escribio se valida tal cual, asi que un 0 o una palabra se rechazan con el error de dias.

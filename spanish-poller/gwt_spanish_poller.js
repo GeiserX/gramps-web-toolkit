@@ -58,8 +58,10 @@ function loadConfig(file) {
     if (a.kind === 'pkcs12' && !a.pfx) throw new Error(`config ${p.id}: auth.pfx is required for pkcs12`);
     p.sede = p.sede !== false;
     p.sede_role = p.sede_role || 'Solicitante';
-    p.sede_days = Number(p.sede_days) || 180;
-    p.sede_slice_days = Math.min(Number(p.sede_slice_days) || 30, 366);
+    // absent or empty takes the default; anything else the person wrote is read as it is, so a 0 or a word is refused
+    // below instead of quietly becoming the default
+    p.sede_days = [undefined, null, ''].includes(p.sede_days) ? 180 : Number(p.sede_days);
+    p.sede_slice_days = [undefined, null, ''].includes(p.sede_slice_days) ? 30 : Math.min(Number(p.sede_slice_days), 366);
     if (![p.sede_days, p.sede_slice_days].every(n => Number.isSafeInteger(n) && n > 0))
       throw new Error('config: sede_days and sede_slice_days must be positive whole days');
     if (!/^(Solicitante|Inscrito|Ambos)$/.test(p.sede_role)) throw new Error(`config ${p.id}: sede_role must be Solicitante, Inscrito or Ambos`);

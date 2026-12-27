@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseCases, parseDehuRows, dehuLoadState, diff, senderAllowed, isoDate, summarize } = require('../gwt_spanish_poller.js');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { parseCases, parseDehuRows, dehuLoadState, diff, senderAllowed, isoDate, summarize, loadConfig } = require('../gwt_spanish_poller.js');
 
 const CASE = (id, status, created = '19-10-2026') => ({ id, procedure: 'Certificado de nacimiento (general)', status, created, applicant: 'A', subject: 'B' });
 
@@ -507,4 +510,23 @@ test('dehuLogin: a Playwright timeout of a page load is tried again, any other e
 
 test('fakeLogin gives the real clock back', () => {
   assert.strictEqual(Date.now, REAL_NOW);
+});
+
+function configWith(extra) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gwt-poller-'));
+  const file = path.join(dir, 'config.json');
+  fs.writeFileSync(file, JSON.stringify({
+    state_dir: path.join(dir, 'state'),
+    people: [{ id: 'zorvalo', auth: { kind: 'chrome', chrome: '/tmp/quirell-profile' }, ...extra }],
+  }));
+  return file;
+}
+
+test('sede_days: 0 is refused instead of quietly becoming 180', () => {
+  assert.throws(() => loadConfig(configWith({ sede_days: 0 })), /positive whole days/);
+  assert.throws(() => loadConfig(configWith({ sede_days: 'soon' })), /positive whole days/);
+  assert.throws(() => loadConfig(configWith({ sede_slice_days: 0 })), /positive whole days/);
+  assert.strictEqual(loadConfig(configWith({})).people[0].sede_days, 180, 'absent still takes the default');
+  assert.strictEqual(loadConfig(configWith({ sede_days: 45 })).people[0].sede_days, 45);
+  assert.strictEqual(loadConfig(configWith({ sede_slice_days: 500 })).people[0].sede_slice_days, 366);
 });
