@@ -1,0 +1,3 @@
+# gwt-books: say what the log knows, never that the book ends where the log stops. file | exact text | replacement | why
+gwt_books.py | f'give --total with the number of images in the book, or mark an image later than {lo[0]}') | f'the book has no image after {lo[0]}') | the log does not know how long the book is
+gwt_books.py |     if last is None:  # the book's size is not known, so the zone is not bounded either |     if False:  # the book's size is not known, so the zone is not bounded either | an unbounded zone is not written as image N to image None

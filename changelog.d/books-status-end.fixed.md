@@ -1,0 +1,1 @@
+`gwt-books status` y `next` ya no dicen que el libro acaba donde acaba el registro: con marcas solo anteriores al objetivo dicen hasta donde llega el registro y piden `--total`, y la zona pendiente se lee como «desde la imagen N en adelante» cuando el tamano del libro no se conoce.

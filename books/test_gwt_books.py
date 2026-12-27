@@ -133,7 +133,9 @@ def test_one_sided_landmarks_print_the_remaining_zone_to_the_end_or_the_start(tm
     gb.main(['--log', log, 'next', '--book', 'B', '--target', '1950', '--total', '400'])
     assert 'remaining zone: image 101 to image 400 (300 images)' in capsys.readouterr().out
     assert gb.main(['--log', log, 'next', '--book', 'B', '--target', '1950']) == 1
-    assert 'remaining zone: image 101 to the end of the book' in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert 'remaining zone: image 101 onwards' in out and 'give --total to bound it' in out
+    assert 'the book has no image after 100' not in out, 'the log cannot say the book ends at its last landmark'
     gb.main(['--log', log, 'next', '--book', 'B', '--target', '1800'])
     assert 'remaining zone: image 1 to image 99 (99 images)' in capsys.readouterr().out
 
@@ -195,7 +197,9 @@ def test_an_empty_zone_is_said_plainly_never_as_the_end_of_the_book_or_an_invert
     assert z == (101, 100, 0) and 'none' in gb.zone_line(z) and '101 to 100' not in gb.zone_line(z)
     z = gb.zone(marks((10, '1900-01-01')), D(1950, 1, 1), 10)
     assert 'none' in gb.zone_line(z)
-    assert 'to the end of the book' in gb.zone_line(gb.zone(marks((10, '1900-01-01')), D(1950, 1, 1)))
+    open_ended = gb.zone_line(gb.zone(marks((10, '1900-01-01')), D(1950, 1, 1)))
+    assert 'image 11 onwards' in open_ended and 'give --total to bound it' in open_ended
+    assert 'end of the book' not in open_ended, 'the log does not know how long the book is'
 
 
 def test_export_never_writes_through_a_preexisting_temporary_name(tmp_path, monkeypatch):
@@ -549,3 +553,12 @@ def test_merge_reads_a_short_date_as_the_same_day(tmp_path):
     assert gb.main(['merge', book_log(first), book_log(second), '--out', str(out)]) == 0
     rows = gb.read_log(str(out))
     assert len(rows) == 1 and rows[0]['seen'] == '2026-12-20'
+
+
+def test_a_known_total_names_the_last_image_instead_of_the_end_of_the_book(tmp_path, capsys):
+    log = str(tmp_path / 'b.tsv')
+    gb.main(['--log', log, 'add', '--book', 'B', '--image', '400', '--date', '1900'])
+    capsys.readouterr()
+    gb.main(['--log', log, 'next', '--book', 'B', '--target', '1950', '--total', '400'])
+    out = capsys.readouterr().out
+    assert 'image 400 is the last one of the book (--total 400)' in out

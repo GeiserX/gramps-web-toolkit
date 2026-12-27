@@ -114,8 +114,12 @@ def _between(lo, hi, target):
 def _one_side(lo, hi, total):
     """Landmarks on one side of the target only: move toward the unexplored end."""
     if lo:
-        if not total or lo[0] >= total:
-            return None, f'every landmark is earlier than the target and the book has no image after {lo[0]}'
+        if not total:
+            return None, (f'every landmark is earlier than the target and the log stops at image {lo[0]}: '
+                          f'give --total with the number of images in the book, or mark an image later than {lo[0]}')
+        if lo[0] >= total:
+            return None, (f'every landmark is earlier than the target and image {lo[0]} is the last one of the '
+                          f'book (--total {total})')
         return min(lo[0] + max((total - lo[0]) // 2, 1), total), 'all landmarks are earlier than the target: look later'
     if hi[0] <= 1:
         return None, 'every landmark is later than the target and image 1 is already seen'
@@ -208,8 +212,10 @@ def zone_line(z):
     first, last, count = z
     if count == 0:
         return 'remaining zone: none, no image is left to review between the landmarks'
-    end = 'the end of the book' if last is None else f'image {last}'
-    return f'remaining zone: image {first} to {end}' + ('' if count is None else f' ({count} images)')
+    if last is None:  # the book's size is not known, so the zone is not bounded either
+        return (f'remaining zone: image {first} onwards (how many images the book has is not known: '
+                'give --total to bound it)')
+    return f'remaining zone: image {first} to image {last}' + ('' if count is None else f' ({count} images)')
 
 
 def check_total(marks, total):
