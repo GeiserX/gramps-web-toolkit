@@ -62,6 +62,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("manifest", help="exact manifest URL copied from the official viewer")
     s.add_argument("--vista", type=int, required=True, help="one-based position in the manifest")
 
+    s = sub.add_parser("ad37-units", help="write the whole view list of an AD37 unit; no image download",
+                       allow_abbrev=False)
+    s.add_argument("ark", help="the 12 letters and digits of the unit's ark")
+    s.add_argument("--out", required=True, help="folder for base.json and the range files gwt-ad37 units reads")
+
     s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL")
     s.add_argument("url", nargs="?", help="manifest URL or viewer URL (omit with --image-base)")
     s.add_argument("--image-base", metavar="URL",
@@ -281,6 +286,9 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "ad37-iiif":
         from . import iiif_ad37
         return iiif_ad37.run(args.manifest, args.vista)
+    if args.cmd == "ad37-units":
+        from . import ad37_units
+        return ad37_units.run(args.ark, args.out)
     if args.cmd == "murcia" and args.action == "cite":
         from . import murcia_cite
         return murcia_cite.run(args)

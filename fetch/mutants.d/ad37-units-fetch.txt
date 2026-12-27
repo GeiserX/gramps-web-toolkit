@@ -1,0 +1,5 @@
+gwt_fetch/ad37_units.py |         start, end = written, min(written + CHUNK - 1, total - 1) |         start, end = written, min(written + CHUNK - 1, total) | a range never asks past the last view
+gwt_fetch/ad37_units.py |         if got != end - start + 1: |         if False: | a short range stops the run
+gwt_fetch/ad37_units.py |     while written < total: |     while written < CHUNK: | the ranges continue until the count is covered
+gwt_fetch/ad37_units.py |         return len(document['media']) |         return CHUNK | the views are counted as the answer carries them
+gwt_fetch/ad37_units.py |     if not isinstance(total, int) or isinstance(total, bool) or total < 1: |     if not isinstance(total, int): | a count that is not a positive number is refused
