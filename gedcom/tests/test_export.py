@@ -336,6 +336,52 @@ def test_long_name_and_place_stay_within_the_line():
     assert all((len(l) - len(l.rstrip("@"))) % 2 == 0 for l in name_lines)
 
 
+def test_a_value_cut_to_fit_is_named_in_the_report():
+    # every value that has to stay on one line is cut at 120 characters; a cut nobody hears about is lost data
+    data = snap(Person=[person("p1", "I1", "Almarzo" + "x" * 130, "Brineda" + "y" * 130, sex=0, events=["e1"])],
+                Event=[event("e1", "E1", "Birth", 1890, place="pl1", modifier=MOD_TEXTONLY, text="Quirell " + "z" * 130)],
+                Place=[{"handle": "pl1", "gramps_id": "P1", "name": {"value": "Zorvalo" + "w" * 130},
+                        "placeref_list": [], "private": False}])
+    lines, rep = build(data, this_year=YEAR)
+    assert rep["text_truncated"] == [{"gramps_id": "E1", "field": "date text"},
+                                     {"gramps_id": "E1", "field": "place"},
+                                     {"gramps_id": "I1", "field": "first name"},
+                                     {"gramps_id": "I1", "field": "surname"}]
+    out = "\n".join(lines)
+    assert "2 PLAC Zorvalo" + "w" * 113 + "\n" in out          # 120 characters kept, the rest cut and reported
+    assert "1 NAME Almarzo" + "x" * 113 + " /Brineda" + "y" * 113 + "/" in out
+    assert "2 DATE (Quirell " + "z" * 112 + ")" in out
+
+
+def test_a_date_text_that_is_never_written_is_not_reported_as_cut():
+    # an exact date ignores its text, so nothing of that text was lost: only a cut value the file had to keep counts
+    ev = event("e1", "E1", "Birth", 1890, text="Quirell " + "z" * 130)
+    _, rep = build(snap(Person=[person("p1", "I1", "Ana", "Vega", sex=0, events=["e1"])], Event=[ev]),
+                   this_year=YEAR)
+    assert rep["text_truncated"] == []
+
+
+def test_a_page_or_description_of_only_spaces_is_not_written():
+    ev = event("e1", "E1", "Death", 1970)
+    ev["description"] = "   "
+    ev["citation_list"] = ["c1"]
+    data = snap(Person=[person("p1", "I1", "Ana", "Vega", sex=0, events=["e1"])],
+                Event=[ev], Citation=[_cite("c1", "C1", "s1", "  ")],
+                Source=[source("s1", "S1", "Civil register")])
+    lines, _ = build(data, this_year=YEAR)
+    out = "\n".join(lines)
+    assert "2 SOUR @S1@" in out                 # the citation stays: only its empty page goes
+    assert "3 PAGE" not in out                  # a PAGE of only spaces reimports as an empty page
+    assert "2 NOTE" not in out                  # so does an event description of only spaces
+    assert all(l.rstrip() == l for l in lines)  # and no line ends in whitespace left behind
+
+
+def test_a_second_build_starts_with_no_cuts():
+    build(snap(Person=[person("p1", "I1", "Villazul" + "x" * 130, "Brineda")]), this_year=YEAR)
+    _, rep = build(snap(Person=[person("p1", "I1", "Ana", "Vega")]), this_year=YEAR)
+    assert rep["text_truncated"] == []
+
+
 def test_xrefs_never_collide_across_kinds():
     # a person and a source sharing a handle must still get different XREFs
     ev = event("e1", "E1", "Death", 1970)
@@ -426,6 +472,16 @@ def test_dict_shaped_types_and_roles_read_like_possibly_living():
     out = export(snap(Person=[p], Event=[e1, e2]), this_year=YEAR)
     assert "1 DEAT\n2 DATE 1970" in out
     assert "1 EVEN\n2 TYPE Village fair\n2 DATE 1950" in out
+
+
+def test_the_summary_line_counts_the_texts_cut(tmp_path, capsys):
+    import gzip as _gz
+    data = snap(Person=[person("p1", "I1", "Almarzo" + "x" * 130, "Brineda", events=["e1"])],
+                Event=[event("e1", "E1", "Death", 1970)])
+    f = tmp_path / "t.json.gz"
+    f.write_bytes(_gz.compress(json.dumps(data).encode()))
+    assert main(["export", str(f), "--out", str(tmp_path / "a.ged")]) == 0
+    assert "texts cut to fit: 1" in capsys.readouterr().out
 
 
 def test_a_broken_tree_file_is_exit_2_never_a_traceback(tmp_path, capsys):

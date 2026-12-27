@@ -1,0 +1,1 @@
+- El exportador GEDCOM ya no recorta nombres, lugares ni frases de fecha en silencio: lo que no cabe en el campo se corta a 120 caracteres y el informe lo lista en `text_truncated` con el ID de Gramps y el campo. Un PAGE o una descripción de solo espacios tampoco se escriben, porque volvían vacíos al reimportar.

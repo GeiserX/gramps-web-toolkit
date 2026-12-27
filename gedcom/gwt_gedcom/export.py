@@ -24,6 +24,9 @@ Free text is not anonymized: a note, citation page, event description or source 
 person may still name a living one. The report's `text_naming_living` lists, by Gramps ID, every exported text
 that holds a possibly living person's first name and surname, so a share can be read before it goes out.
 
+A value that has to fit one field (a name piece, a place name, a date phrase) is cut at 120 characters; the
+report's `text_truncated` lists, by Gramps ID and field, every value it cut, so nothing is lost silently.
+
 The export never invents: a date Gramps keeps as text only is written as a GEDCOM date phrase, never guessed.
 Media are not written (a GEDCOM points at files that stay on the server), and event roles other than Primary
 (Family on a family's events) are not written either: they belong to the other person's own record. A date in
@@ -92,12 +95,20 @@ def _esc(text: str) -> str:
     return text.replace("@", "@@")
 
 
-def _inline(text, limit: int = 120) -> str:
+_TRUNCATED: list = []  # (record id, field) of every value cut to fit, for the report's text_truncated
+
+
+def _inline(text, limit: int = 120, where: tuple | None = None) -> str:
     """A one-line value (a name piece, a place, a date phrase): newlines cannot inject a record, and the
-    result fits GEDCOM's name and place lengths without splitting an @@ pair."""
-    flat = _esc(_BREAKS.sub(" ", str(text)).replace("\n", " ").strip())[:limit]
+    result fits GEDCOM's name and place lengths without splitting an @@ pair. A value that does not fit is
+    cut, and `where` (record id, field) records the cut, so the report can name what was lost."""
+    whole = _esc(_BREAKS.sub(" ", str(text)).replace("\n", " ").strip())
+    flat = whole[:limit]
     run = len(flat) - len(flat.rstrip("@"))
-    return flat[:-1] if run % 2 == 1 else flat
+    flat = flat[:-1] if run % 2 == 1 else flat
+    if where is not None and len(whole) > limit and where not in _TRUNCATED:
+        _TRUNCATED.append(where)
+    return flat
 
 
 def _cap(line: str, limit: int = 255) -> str:
@@ -145,22 +156,26 @@ def _note_text(note: dict) -> str:
     return (t.get("string") if isinstance(t, dict) else t) or ""
 
 
-def _date(date: dict | None) -> str | None:
+def _date(date: dict | None, where: tuple | None = None) -> str | None:
     """A Gramps date dict as a GEDCOM date value, or None when there is nothing to say. A text-only date, or
     one in a calendar GEDCOM 5.5.1 has no escape for, is a phrase in parentheses, never guessed."""
     if not date:
         return None
     mod = date.get("modifier", MOD_NONE)
-    text = _inline(date.get("text") or "")
+
+    def _phrase() -> str | None:
+        # called only where the phrase is what gets written: a text the date never falls back to lost nothing
+        t = _inline(date.get("text") or "", where=where)
+        return f"({t})" if t else None
+
     if mod == MOD_TEXTONLY:
-        return f"({text})" if text else None
+        return _phrase()
     val = date.get("dateval") or []
     cal = date.get("calendar", CAL_GREGORIAN)
-    phrase = f"({text})" if text else None
     if len(val) < 3 or val[2] <= 0 or cal not in (CAL_GREGORIAN, CAL_JULIAN, CAL_FRENCH, CAL_HEBREW):
-        return phrase
+        return _phrase()
     if mod not in (MOD_NONE, MOD_BEFORE, MOD_AFTER, MOD_ABOUT, MOD_RANGE, MOD_SPAN, MOD_FROM, MOD_TO):
-        return phrase  # a modifier this writer does not know is never written as an exact date
+        return _phrase()  # a modifier this writer does not know is never written as an exact date
     months = {CAL_FRENCH: _FRENCH_MONTHS, CAL_HEBREW: _HEBREW_MONTHS}.get(cal, _MONTHS)
     esc = {CAL_GREGORIAN: "", CAL_JULIAN: "@#DJULIAN@ ", CAL_FRENCH: "@#DFRENCH R@ ", CAL_HEBREW: "@#DHEBREW@ "}[cal]
 
@@ -173,7 +188,7 @@ def _date(date: dict | None) -> str | None:
     first = ymd(val[0:3])
     if mod == MOD_RANGE:
         if len(val) < 7 or val[6] <= 0:
-            return phrase  # a range with no end is not a date GEDCOM can say
+            return _phrase()  # a range with no end is not a date GEDCOM can say
         return f"{esc}BET {first} AND {ymd(val[4:7])}"
     if mod == MOD_SPAN:
         second = ymd(val[4:7]) if len(val) >= 7 and val[6] > 0 else ""
@@ -186,7 +201,7 @@ def _date(date: dict | None) -> str | None:
     return f"{esc}{word + ' ' if word else ''}{first}"
 
 
-def _place(places: dict, h: str | None) -> str:
+def _place(places: dict, h: str | None, where: tuple | None = None) -> str:
     """'Town, Province, Country' following enclosure, stopping at a cycle or a private place."""
     out, seen = [], set()
     while h and h not in seen and h in places:
@@ -197,7 +212,7 @@ def _place(places: dict, h: str | None) -> str:
         n = p.get("name")
         name = (n.get("value") if isinstance(n, dict) else n) or p.get("title") or ""
         if name:
-            out.append(_inline(name))
+            out.append(_inline(name, where=where))
         refs = p.get("placeref_list") or []
         h = refs[0].get("ref") if refs else None
     return ", ".join(out)
@@ -251,6 +266,7 @@ def _naming_living(texts: list, living_people: list) -> dict:
 
 def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int | None = None):
     """(lines, report) of the GEDCOM file for a tree file's data (see load())."""
+    _TRUNCATED.clear()  # this build's cuts, never a previous build's
     objs = data["objects"]
     people = _by_handle(objs, "people", "Person")
     families = _by_handle(objs, "families", "Family")
@@ -263,7 +279,7 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
     ix = Index(data)
     living = {h for h, p in people.items() if possibly_living(p, ix, this_year=this_year)[0]}
     report = {"living": [], "excluded_private": {}, "dropped_empty_families": 0, "dates_left_out": 0,
-              "text_naming_living": {}}
+              "text_naming_living": {}, "text_truncated": []}
 
     def kept_person(h):
         p = people.get(h)
@@ -343,14 +359,16 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
             out.append(f"{level} SOUR {xref[('S', sh)]}")
             if sh not in used_sources:
                 used_sources.append(sh)
-            if c.get("page"):
-                _text(out, level + 1, "PAGE", c["page"])
-                texts.append(("citations", c.get("gramps_id") or rh, c["page"]))
+            page = (c.get("page") or "").strip()  # a PAGE of only spaces would come back empty on reimport
+            if page:
+                _text(out, level + 1, "PAGE", page)
+                texts.append(("citations", c.get("gramps_id") or rh, page))
             if c.get("confidence"):
                 out.append(f"{level + 1} QUAY {c['confidence']}")
             add_notes(level + 1, c.get("note_list"))
 
     def add_events(owner, skip: bool):
+        owner_id = owner.get("gramps_id") or ""
         for r in owner.get("event_ref_list") or []:
             # read role and type the way possibly_living does; a family's own events carry the role Family
             if _s(r.get("role")) not in ("", "Primary", "Family") or _private(r):
@@ -366,18 +384,20 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
                 out.append("1 EVEN")
                 if etype:
                     _text(out, 2, "TYPE", etype)
-            d = _date(e.get("date"))
+            e_id = e.get("gramps_id") or owner_id
+            d = _date(e.get("date"), where=(e_id, "date text"))
             if d:
                 out.append(f"2 DATE {d}")
             elif (e.get("date") or {}).get("dateval") and any((e.get("date") or {}).get("dateval")[:3]):
                 report["dates_left_out"] += 1
             if e.get("place"):
-                name = _place(places, e["place"])
+                name = _place(places, e["place"], where=(e_id, "place"))
                 if name:
                     out.append(f"2 PLAC {name}")  # _place escaped each piece already
-            if e.get("description"):
-                _text(out, 2, "NOTE", e["description"])
-                texts.append(("events", e.get("gramps_id") or r.get("ref"), e["description"]))
+            desc = (e.get("description") or "").strip()  # only spaces would come back as an empty NOTE
+            if desc:
+                _text(out, 2, "NOTE", desc)
+                texts.append(("events", e.get("gramps_id") or r.get("ref"), desc))
             add_notes(2, e.get("note_list"))
             add_citations(2, e.get("citation_list"))
 
@@ -399,10 +419,12 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
                 surs = " ".join(" ".join(w for w in (s.get("prefix") or "", s.get("surname") or "") if w).strip()
                                 for s in n.get("surname_list") or [])
                 surs = surs.replace("/", " ")  # a slash ends the surname for every reader
-                first_name = _inline((n.get("first_name") or "").replace("/", " "))
-                line = f"1 NAME {first_name} /{_inline(surs)}/" if first_name else f"1 NAME /{_inline(surs)}/"
+                pid = p.get("gramps_id") or h
+                sur = _inline(surs, where=(pid, "surname"))
+                first_name = _inline((n.get("first_name") or "").replace("/", " "), where=(pid, "first name"))
+                line = f"1 NAME {first_name} /{sur}/" if first_name else f"1 NAME /{sur}/"
                 if n.get("suffix"):
-                    line += f" {_inline(n['suffix'].replace('/', ' '))}"
+                    line += f" {_inline(n['suffix'].replace('/', ' '), where=(pid, 'suffix'))}"
                 out.append(line)
         sex = {0: "F", 1: "M"}.get(p.get("gender"))
         if sex:
@@ -451,6 +473,7 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
     out.append(f"1 NAME {_inline(submitter)}")
     out.append("0 TRLR")
 
+    report["text_truncated"] = [{"gramps_id": g, "field": f} for g, f in sorted(_TRUNCATED)]
     report.update(people=len(kept_people), families=len(kept_fams), sources=len(used_sources),
                   notes=len(used_notes))
     return [_cap(l) for l in out], report
