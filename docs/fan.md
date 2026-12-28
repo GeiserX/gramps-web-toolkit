@@ -53,6 +53,7 @@ Possibly living people are never named: their cell shows only the id, in the ima
 | `--dumped-at YYYY-MM-DD` | the date to stamp, instead of the one in the dump |
 | `--against FILE` | an earlier fan SVG, `--table` or `--tips` file: warns on stderr when its mark is not this dump's |
 | `--states FILE` | a TSV of tip states (`sosa`, `estado` and the reason in the other columns): paints the state of each tip in its cell and in a thick ring just outside it, and counts every state in the legend. A state goes on a tip (a person with no parents); anything else is not painted, and stderr ends with one summary: how many painted, how many not, and each Sosa with the reason. A range such as `852-855` paints every Sosa number in it. An unknown state stops the run instead of painting something doubtful. See the state table below |
+| `--states-from-dump` | reads each tip's state from the dump itself, with no separate table: the private state note of the person (the format below), its `Fecha de cierre` and any `Reapertura` that replaces it, and when there is no note, the tip's own birth or baptism citation: `Acta propia leída` when that citation carries a source, `Enlace sin evaluar` when it carries none or the person has no event, `Falta su propia acta` when the tree cites nothing. A row of `--states` still wins over the dump |
 | `--no-ids` | no cell writes the tree id: name and years only |
 | `--private` | a private export for the owner alone: living people are named too. Without it the usual rule stands and a possibly living person shows only the id |
 

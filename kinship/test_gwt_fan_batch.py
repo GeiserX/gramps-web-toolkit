@@ -62,8 +62,8 @@ class Batch(Base):
         path = self.states('sosa\testado\n9\tHIPOTESIS\n4\tGUARDADA\n8\tGUARDADA\n99\tPEDIDA\n\tPEDIDA\n')
         code, err = self.quiet('--states', path)
         self.assertEqual(code, 0)
-        self.assertIn('--states: 1 painted, 4 not painted', err)
-        for line in ("Sosa 4: has parents", "Sosa 9: is a gap", "Sosa 99: is not in the chart", "'': names no Sosa number"):
+        self.assertIn('--states: 2 painted, 3 not painted', err)   # Sosa 9 is the empty slot above a tip with one parent
+        for line in ("Sosa 4: has parents", "Sosa 99: is not in the chart", "'': names no Sosa number"):
             self.assertIn(line, err)
 
     def test_a_dump_without_a_date_takes_the_file_date_or_the_given_one(self):
