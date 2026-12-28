@@ -1,0 +1,1 @@
+`gwt-book-queue --ready` dice la generación de cada persona a la que sirve el folio: una columna `generacion` nueva, con un número por persona y en el mismo orden que la columna `persona`, y un guion cuando la persona llega sin generación. Quien abre la vista sabe así si está leyendo para la generación 4 o para la 9 sin volver al informe que encargó la cola.

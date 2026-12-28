@@ -182,23 +182,31 @@ def folio_rows(rows):
         folio = seen.get(key)
         if folio is None:
             folio = seen[key] = dict(book=r['book'], image=r['image'], kind=r['kind'], why=r['why'],
-                                     people=[], missing=[], years=[])
+                                     people=[], missing=[], years=[], generations={})
             out.append(folio)
         if r['person'] not in folio['people']:
             folio['people'].append(r['person'])
+        folio['generations'].setdefault(r['person'], r.get('generation'))
         for act in r['missing'].split('+'):
             if act and act not in folio['missing']:
                 folio['missing'].append(act)
         if r['year'] not in folio['years']:
             folio['years'].append(r['year'])
     for folio in out:
+        folio['generacion'] = ','.join(generation_label(folio['generations'].get(p)) for p in folio['people'])
         folio['people'] = ','.join(folio['people'])
         folio['missing'] = '+'.join(folio['missing'])
         folio['years'] = ','.join(str(year) for year in folio['years'])
     return out
 
 
-READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista', 'fiable')
+READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista', 'fiable', 'generacion')
+
+
+def generation_label(value):
+    """La generación de una persona tal como la cola la dice: un número, o un guion cuando no la trae. Va en la
+    misma fila que el folio para que quien lo abre sepa de qué generación es cada persona a la que sirve."""
+    return '-' if value in (None, '') else str(value)
 
 
 def last_views(log):
@@ -252,7 +260,8 @@ def ready_rows(rows, books, last=None, solo_pendientes=False):
                     'coleccion': collection,
                     'vista': folio['image'] if folio['image'] is not None else '-',
                     'ultima_vista': last.get(folio['book'], '-'),
-                    'fiable': 'no' if book.get('unreliable') else 'si'})
+                    'fiable': 'no' if book.get('unreliable') else 'si',
+                    'generacion': folio.get('generacion') or '-'})
     return out
 
 
