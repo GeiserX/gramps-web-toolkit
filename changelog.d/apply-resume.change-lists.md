@@ -1,1 +1,0 @@
-- `gwt-apply` accepts server-computed date fields and empty spouse handles, recovers interrupted spouse notes and recognises edits followed by merges or deletions. An explicit log can confirm unchanged removals in a corrected list. Resuming checks linked siblings and automatic family merges, and a reused single-parent family refuses a second distinct marriage.
