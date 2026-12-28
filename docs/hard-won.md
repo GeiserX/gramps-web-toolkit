@@ -585,10 +585,10 @@ a hit as something to check, not as a finding.
 
 ### 70. A name seen through the paper is not a reading
 
-**What happened.** In a Villazul unit, "Pierre Zorvalo and Catherine Gadro" was
-read off the neighbouring leaf showing through the page. The act on that face
-belonged to another couple, and withdrawing it took with it the 1662 date, the
-narrowed range for the baptism and the guess at the father's generation.
+**What happened.** In one unit, "Zorvalo and Quirell" was read off the
+neighbouring leaf showing through the page. The act on that face belonged to
+another couple, and withdrawing it took with it a date, the narrowed range for a
+baptism and the guess at a father's generation.
 
 **Why.** A leaf that shows the next one through it returns names, dates and even
 another act's formula, and it can invent a whole couple that is not on that face.

@@ -11,7 +11,7 @@ un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que 
 que decida quien lo lleva.
 
 Origen de cada bloque: las tandas del coordinador y del escritor de Gramps (17), veinte de una revision propia del
-codigo y de lo que salio mal esa tarde, y las de los lectores de Murcia (10), FamilySearch (11), Almarzo (10)
+codigo y de lo que salio mal esa tarde, y las de los lectores de Marvera (10), FamilySearch (11), Almarzo (10)
 y Lumbre/Quirell (7) y Villazul (5, sin la que ya estaba en la lista). Las de Claude son las de la revision
 propia, marcadas aqui como tales.
 
@@ -133,7 +133,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 15. Falta avisar cuando la fecha de apertura y la del cuerpo del acta no son la misma
 
-**Que pasa.** El indice puede decir un mes y el acta otro (Murcia 1735: indice diciembre, acta noviembre). Se guardo bien porque el escritor razono; con prisa se guarda mal.
+**Que pasa.** El indice puede decir un mes y el acta otro (Marvera 1735: indice diciembre, acta noviembre). Se guardo bien porque el escritor razono; con prisa se guarda mal.
 
 **Como comprobarlo.** Una tarjeta con las dos fechas: nada lo comprueba.
 
@@ -421,7 +421,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 51. Falta un modulo AD41 equivalente a `gwt-ad37`
 
-**Que pasa.** Construccion de la URL IIIF, las dos cajas de la doble pagina y la resolucion maxima de cada cote se montaron a mano para 209/3 y 209/4.
+**Que pasa.** Construccion de la URL IIIF, las dos cajas de la doble pagina y la resolucion maxima de cada cote se montaron a mano para DEMO-209/3 y DEMO-209/4.
 
 **Como comprobarlo.** Pedir las dos cajas de una doble pagina de AD41: no hay comando.
 
@@ -437,7 +437,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 53. El registro de libros no guarda la direccion de las vistas por cote
 
-**Que pasa.** 209/3 y 209/4 van descendentes y 209/2 ascendente, y eso no se guarda en ningun sitio.
+**Que pasa.** DEMO-209/3 y DEMO-209/4 van descendentes y DEMO-209/2 ascendente, y eso no se guarda en ningun sitio.
 
 **Como comprobarlo.** Mirar el registro de un libro leido en dos cotes.
 
@@ -461,7 +461,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 56. Las listas anuales del cura no se tratan como fuente de pistas
 
-**Que pasa.** Solo ahi se vio el hogar Michel Villazul x Francoise Almarzo. Deberian indexarse aparte, marcadas como pista y nunca como prueba.
+**Que pasa.** Solo ahi se vio el hogar Zorvalo x Almarzo. Deberian indexarse aparte, marcadas como pista y nunca como prueba.
 
 **Como comprobarlo.** Una lista anual: se lee a ojo y no queda registrada como pista.
 
@@ -469,7 +469,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 57. No se registra la resolucion maxima que sirve cada visor
 
-**Que pasa.** 209/1 solo sirve unos 600 px; pedir 1500 devuelve "This url return nothing". Ojo: el servicio sí sirve nativo por región (`x,y,w,h/full/0`), así que la conclusión de "no pasa de X px" hay que comprobarla con una petición de región bien formada antes de darla por buena.
+**Que pasa.** DEMO-209/1 solo sirve unos 600 px; pedir 1500 devuelve "This url return nothing". Ojo: el servicio sí sirve nativo por región (`x,y,w,h/full/0`), así que la conclusión de "no pasa de X px" hay que comprobarla con una petición de región bien formada antes de darla por buena.
 
 **Como comprobarlo.** Pedir 1500 px a una unidad que no los tiene.
 
@@ -559,13 +559,13 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Que pasa.** La carpeta lleva la unidad a **tres** digitos (`..._259_006`) y el sufijo de vue a **cuatro** (`_0010`); `_259_06` con sufijo de tres digitos da 404.
 
-**Como comprobarlo.** Montar a mano una URL de 259/6 vista 10 con dos digitos en la unidad.
+**Como comprobarlo.** Montar a mano una URL de DEMO-259/6 vista 10 con dos digitos en la unidad.
 
 **Coste.** S
 
 ## 69. Falta sondear cuantas vues tiene una unidad sin ir una a una hasta el 404
 
-**Que pasa.** Hoy se cuenta a mano (259/6 = 16, 259/7 = 25): falta un sondeo que diga el total sin pedir vista por vista.
+**Que pasa.** Hoy se cuenta a mano (DEMO-259/6 = 16, DEMO-259/7 = 25): falta un sondeo que diga el total sin pedir vista por vista.
 
 **Como comprobarlo.** Contar las vistas de una unidad: se pide una a una hasta el 404.
 
@@ -581,7 +581,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 71. Falta registrar la orientacion por vue
 
-**Que pasa.** Hay hojas sueltas y unidades enteras encuadernadas al reves (259/6 v0014L y v0016; 259/5, 259/16 y 259/18 enteras). Sin eso, una pagina al reves se clasifica como blanca.
+**Que pasa.** Hay hojas sueltas y unidades enteras encuadernadas al reves (DEMO-259/6 v0014L y v0016; DEMO-259/5, DEMO-259/16 y DEMO-259/18 enteras). Sin eso, una pagina al reves se clasifica como blanca.
 
 **Como comprobarlo.** Una vista al reves: se clasifica como blanca.
 
@@ -641,7 +641,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 77. Revisar toda conclusión apoyada en "ilegible a la resolución máxima"
 
-**Que pasa.** El servicio de imagen de AD41 sí sirve nativo por región (`.../<x>,<y>,<w>,<h>/full/0/default.jpg`, verificado en 209/003); los 404 de una tanda eran peticiones mal formadas, no un servidor que no da más. Cualquier acta que se dio por ilegible "a la resolución máxima" puede estar sin leer por una dirección mal construida: las dos actas enmendadas de 259/5, v0120 y v0124 son las primeras que hay que repetir con una petición de región bien formada.
+**Que pasa.** El servicio de imagen de AD41 sí sirve nativo por región (`.../<x>,<y>,<w>,<h>/full/0/default.jpg`, verificado en DEMO-209/003); los 404 de una tanda eran peticiones mal formadas, no un servidor que no da más. Cualquier acta que se dio por ilegible "a la resolución máxima" puede estar sin leer por una dirección mal construida: las dos actas enmendadas de DEMO-259/5, v0120 y v0124 son las primeras que hay que repetir con una petición de región bien formada.
 
 **Cómo comprobarlo.** Pedir la región del acta con `gwt-ad41 image URL --vista N --recorte X,Y,ANCHO,ALTO` y leerla al 1:1; si sigue sin leerse, queda el motivo real escrito.
 
@@ -659,11 +659,11 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 79. `gwt-ad41` exige el ARK del manifiesto, y esas unidades no tienen manifiesto
 
-**Qué pasa.** `gwt-ad41` pide el enlace `/manifest` de la unidad. Para Villazul 259/3 (bautismos 1621-1650) y 259/4 (matrimonios desde 1642) ese manifiesto **no existe**: las dos formas que se probaron contestan 404, y lo que sí responde es la Image API (`info.json` da 200 con 2688x1978 y 2607x1726). Perseguir el ARK de presentación es un callejón sin salida; la ruta IIIF directa por región funciona mientras tanto.
+**Qué pasa.** `gwt-ad41` pide el enlace `/manifest` de la unidad. Para Villazul DEMO-259/3 (bautismos 1621-1650) y DEMO-259/4 (matrimonios desde 1642) ese manifiesto **no existe**: las dos formas que se probaron contestan 404, y lo que sí responde es la Image API (`info.json` da 200 con 2688x1978 y 2607x1726). Perseguir el ARK de presentación es un callejón sin salida; la ruta IIIF directa por región funciona mientras tanto.
 
-**Qué haría falta.** Que `gwt-ad41` acepte la dirección `info.json` de la unidad como entrada, que es de donde salen las medidas, y que sepa contar las vistas **por sondeo**: pedir vistas sucesivas hasta el 404 (en 259/3, v0139 da 404, así que son 138 vistas), reconociendo ese 404 como la imagen de error de 256x256 y sin guardarla nunca como página. Es la pareja que necesita el lector: `info.json` para las medidas y sondeo para el final del libro.
+**Qué haría falta.** Que `gwt-ad41` acepte la dirección `info.json` de la unidad como entrada, que es de donde salen las medidas, y que sepa contar las vistas **por sondeo**: pedir vistas sucesivas hasta el 404 (en DEMO-259/3, v0139 da 404, así que son 138 vistas), reconociendo ese 404 como la imagen de error de 256x256 y sin guardarla nunca como página. Es la pareja que necesita el lector: `info.json` para las medidas y sondeo para el final del libro.
 
-**Cómo comprobarlo.** `gwt-ad41 manifest` con el enlace de cada uno de los dos libros: hoy no hay enlace que pasar. Después, la sonda tiene que dar 138 vistas para 259/3 y cuadrar con lo que el lector ve en el visor.
+**Cómo comprobarlo.** `gwt-ad41 manifest` con el enlace de cada uno de los dos libros: hoy no hay enlace que pasar. Después, la sonda tiene que dar 138 vistas para DEMO-259/3 y cuadrar con lo que el lector ve en el visor.
 
 **Coste.** M
 
@@ -685,7 +685,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 82. Los píxeles por centímetro de una unidad no se saben hasta sufrirla
 
-**Qué pasa.** En 259/5 cada página viene a 0,58x: los nombres se localizan pero no se certifican, y el año del bloque v0130-v0133 quedó sin certificar en parte por eso. La resolución real de la unidad debería saberse antes de empezar a leer, no después de una noche.
+**Qué pasa.** En DEMO-259/5 cada página viene a 0,58x: los nombres se localizan pero no se certifican, y el año del bloque v0130-v0133 quedó sin certificar en parte por eso. La resolución real de la unidad debería saberse antes de empezar a leer, no después de una noche.
 
 **Qué haría falta.** Que la unidad traiga, junto a sus medidas, los píxeles por centímetro de papel y el factor respecto al original, para decidir de entrada si una unidad se puede certificar o solo localizar.
 
