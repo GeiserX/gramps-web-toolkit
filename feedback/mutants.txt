@@ -1,7 +1,7 @@
 # Mutation rows for the friction log (format: file | old | new | why).
 gwt_feedback.py |     if any(row['id'] == note['id'] for row in existing): |     if False: | the same note is not written twice by the same agent
-gwt_feedback.py |         if note['id'] in seen: |         if False: | a note the page already carries is not repeated
-gwt_feedback.py |     seen = set(_MARKER_RE.findall(page_text)) |     seen = set() | the markers already in the page are what stops a repeat
+gwt_feedback.py |         if note['id'] in seen or _already_on_page(note, on_page): |         if False: | a note the page already carries is not repeated
+gwt_feedback.py |     return any(command in block and got in block for block in blocks) |     return any(command in block for block in blocks) | the command alone is not the entry
 gwt_feedback.py |     if bad: |     if False: | an unreadable line stops the dump before it touches the page
 gwt_feedback.py |     return max(found) + 1 if found else 1 |     return len(found) + 1 | the numbering follows the last number on the page
 gwt_feedback.py |     name = re.sub(r'[^A-Za-z0-9._-]+', '-', _clean(agent)).strip('.-') or DEFAULT_AGENT |     name = _clean(agent) | an agent name never walks out of the store

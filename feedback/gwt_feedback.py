@@ -5,7 +5,8 @@ propio fichero (`<almacén>/<agente>.jsonl`), así dos agentes que trabajan a la
 vuelca las notas a la página del backlog sin duplicar: cada entrada que escribe lleva un marcador
 `<!-- feedback:<id> -->`, y una nota cuyo marcador ya está en la página no se repite, la haya volcado quien
 la haya volcado. El id es la huella del contenido, así que dos agentes que anotan la misma fricción con las
-mismas palabras producen una sola entrada.
+mismas palabras producen una sola entrada. Una entrada escrita a mano en la página no lleva marcador: se
+reconoce por su texto (el comando y lo que pasó, juntos en la misma entrada) y tampoco se repite.
 
 Offline, biblioteca estándar, nunca toca la red.
 """
@@ -222,6 +223,27 @@ def section(note, number):
     )
 
 
+def _flat(text):
+    """El texto comparable de una entrada: sin espaciado de más, sin acentos de formato ni mayúsculas."""
+    return _clean(text).casefold().replace('`', '').replace('*', '')
+
+
+def _page_blocks(page_text):
+    """Las entradas que la página ya tiene, como texto comparable, sin su número de cabecera."""
+    return [_flat(part) for part in re.split(r'^## ', page_text, flags=re.MULTILINE)[1:]]
+
+
+def _already_on_page(note, blocks):
+    """Si una entrada de la página, escrita a mano o volcada antes, ya cuenta esta misma fricción.
+
+    Se pide el comando y lo que pasó en la misma entrada: el comando solo lo comparten muchas notas del
+    mismo programa, y el relato solo puede aparecer en otra entrada por casualidad.
+    """
+    command = _flat(note['command'])
+    got = _flat(note['got'])
+    return any(command in block and got in block for block in blocks)
+
+
 def next_number(page_text):
     """El número que sigue al último `## N.` de la página, para no repetir la numeración."""
     found = [int(match) for match in _HEADING_RE.findall(page_text)]
@@ -231,14 +253,17 @@ def next_number(page_text):
 def merge(page_text, notes):
     """Añade a la página las notas que no están ya. Devuelve el texto nuevo, las añadidas y las saltadas."""
     seen = set(_MARKER_RE.findall(page_text))
+    on_page = _page_blocks(page_text)
     number = next_number(page_text)
     added, skipped, blocks = [], [], []
     for note in notes:
-        if note['id'] in seen:
+        if note['id'] in seen or _already_on_page(note, on_page):
             skipped.append(note)
             continue
         seen.add(note['id'])
-        blocks.append(section(note, number))
+        block = section(note, number)
+        blocks.append(block)
+        on_page.append(_flat(block))
         added.append(note)
         number += 1
     text = page_text.rstrip('\n')

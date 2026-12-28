@@ -108,6 +108,42 @@ def test_merge_skips_a_note_another_page_run_already_wrote():
     assert text == page.rstrip('\n') + '\n'
 
 
+def test_merge_recognises_an_entry_written_by_hand_without_a_marker():
+    row = nota()
+    page = ('# Backlog\n\n## 4. `gwt-fetch ad37-units demo-ark --out /tmp/x`: la lista de vistas\n\n'
+            '**Qué pasa.**  403 con el cuerpo vacío\n\n**Coste.** S\n')
+    text, added, skipped = fb.merge(page, [row])
+    assert (added, skipped) == ([], [row])
+    assert text == page.rstrip('\n') + '\n'
+
+
+def test_merge_still_honours_the_marker_of_an_entry_edited_by_hand():
+    row = nota()
+    page = '# Backlog\n\n' + fb.section(row, 3).replace('403 con el cuerpo vacío', '403, y el fichero no se escribe')
+    text, added, skipped = fb.merge(page, [row])
+    assert (added, skipped) == ([], [row])
+    assert text == page.rstrip('\n') + '\n'
+
+
+def test_merge_still_writes_a_note_whose_command_is_on_the_page_but_not_its_story():
+    row = nota()
+    page = ('# Backlog\n\n## 4. `gwt-fetch ad37-units demo-ark --out /tmp/x`: la lista de vistas\n\n'
+            '**Qué pasa.** 404 y el fichero no se escribe\n')
+    text, added, skipped = fb.merge(page, [row])
+    assert (len(added), skipped) == (1, [])
+    assert fb.MARKER % row['id'] in text
+
+
+def test_merge_recognises_the_same_hand_written_entry_twice_without_growing_the_page():
+    row = nota()
+    page = ('# Backlog\n\n## 4. `gwt-fetch ad37-units demo-ark --out /tmp/x`: la lista de vistas\n\n'
+            '**Qué pasa.** 403 con el cuerpo vacío\n')
+    once, _, _ = fb.merge(page, [row])
+    twice, added, skipped = fb.merge(once, [row])
+    assert (added, skipped) == ([], [row])
+    assert twice == once
+
+
 def test_dump_writes_new_notes_and_leaves_the_page_alone_when_nothing_is_new(tmp_path, capsys):
     store = tmp_path / 'store'
     page = tmp_path / 'backlog.md'
