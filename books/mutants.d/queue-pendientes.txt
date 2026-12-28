@@ -1,0 +1,7 @@
+# gwt-book-queue: la lista de folios listos deja fuera lo que el registro ya da por leído. file | exact text | replacement | why
+gwt_book_queue.py | if isinstance(image, int) and isinstance(book_last, int) and image <= book_last: | if False: | a folio already read comes back to the list as if it were pending
+gwt_book_queue.py | if isinstance(image, int) and isinstance(book_last, int) and image <= book_last: | if isinstance(image, int) and isinstance(book_last, int) and image < book_last: | the folio the log last read comes back to the list
+gwt_book_queue.py |     if solo_pendientes: |     if False: | the default list keeps the folios already read
+gwt_book_queue.py |             ready = ready[:limite] |             ready = ready | the cap on the next folios does nothing
+gwt_book_queue.py |         if skipped and not desde_ultima: |         if False: | the notice that folios were left out is silent
+gwt_book_queue.py |             skipped += 1 |             skipped += 2 | the count of left-out folios is wrong

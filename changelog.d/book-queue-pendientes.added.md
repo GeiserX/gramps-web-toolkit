@@ -1,0 +1,1 @@
+`gwt-book-queue --ready` lista solo los folios que quedan por abrir: el que no pasa de la última imagen leída en su libro ya lo abrió alguien y no vuelve a la cola, con el número de folios saltados dicho por stderr; `--desde-ultima` los enseña y `--limite N` deja solo los N siguientes.

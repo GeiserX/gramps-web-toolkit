@@ -170,6 +170,44 @@ class Folios(unittest.TestCase):
         got = Q.last_views([dict(book='B1', image='10'), dict(book='B1', image='7'), dict(book='B2', image='3')])
         self.assertEqual(got, {'B1': 10, 'B2': 3})
 
+    def test_ready_leaves_out_the_folios_the_log_says_are_already_read(self):
+        # la lista es lo que queda por abrir: lo que ya abrió el lector anterior no vuelve a la cola
+        miss, sheet, log = self.files([person('P1', 1705), person('P2', 1795)],
+                                      ['B1\t\t1700\t1800\t640\t'],
+                                      ['B1\t50\t1750\t-\t\n', 'B1\t420\t1765\t-\t\n'])
+        err = StringIO()
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready'])
+        vistas = [int(line.split('\t')[5]) for line in out.getvalue().splitlines()[1:] if line.split('\t')[5] != '-']
+        self.assertTrue(all(v > 420 for v in vistas), 'ningún folio que no pase de la última vista leída')
+        self.assertIn('1 folio(s) ya leídos no van en la lista', err.getvalue())
+        otra = StringIO()
+        with redirect_stdout(otra), redirect_stderr(err):
+            Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--desde-ultima'])
+        todas = [int(line.split('\t')[5]) for line in otra.getvalue().splitlines()[1:] if line.split('\t')[5] != '-']
+        self.assertTrue(any(v <= 420 for v in todas), '--desde-ultima las enseña todas')
+
+    def test_ready_can_be_limited_to_the_next_folios(self):
+        # tres libros sin lecturas previas: cada uno da su folio, porque sin puntos de referencia la vista es la misma
+        miss, sheet, log = self.files([person('P1', 1770)],
+                                      ['B1\t\t1700\t1800\t640\t', 'B2\t\t1700\t1800\t300\t', 'B3\t\t1700\t1800\t120\t'])
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready', '--limite', '1').splitlines()
+        self.assertEqual(len(lines), 2, 'la cabecera y un folio')
+        todas = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()
+        self.assertEqual(len(todas), 4, 'sin tope, los tres libros')
+        err = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(err):
+            self.assertEqual(Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--limite', '0']), 2)
+        self.assertIn('--limite', err.getvalue())
+
+    def test_pending_folios_counts_what_it_leaves_out(self):
+        views = [dict(book='B1', image=10), dict(book='B1', image=50), dict(book='B1', image=90),
+                 dict(book='B2', image=5), dict(book='B3', image=None)]
+        kept, skipped = Q.pending_folios(views, {'B1': 50, 'B2': 0})
+        self.assertEqual([(f['book'], f['image']) for f in kept], [('B1', 90), ('B2', 5), ('B3', None)])
+        self.assertEqual(skipped, 2)
+
     def test_ready_orders_books_by_the_queue_and_views_inside_a_book(self):
         rows = [dict(book='B1', image=300, kind='image', person='P2', missing='birth', year=1790, why='w'),
                 dict(book='B2', image=10, kind='image', person='P1', missing='death', year=1760, why='w'),

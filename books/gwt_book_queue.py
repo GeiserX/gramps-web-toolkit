@@ -216,13 +216,28 @@ def last_views(log):
     return out
 
 
-def ready_rows(rows, books, last=None):
+def pending_folios(views, last):
+    """(los folios que quedan por abrir, cuántos ya están leídos). Un folio con imagen que no pasa de la última
+    vista leída en ese libro ya lo abrió alguien: repetirlo es trabajo perdido y ruido en la lista del siguiente."""
+    kept, skipped = [], 0
+    for folio in views:
+        image, book_last = folio.get('image'), last.get(folio.get('book'))
+        if isinstance(image, int) and isinstance(book_last, int) and image <= book_last:
+            skipped += 1
+            continue
+        kept.append(folio)
+    return kept, skipped
+
+
+def ready_rows(rows, books, last=None, solo_pendientes=False):
     """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
     the collection and the view. The next view to open comes first inside each book, and the books keep the order
     the queue gave them. `books` is the sheet, by book label, for the parish and the collection."""
     by_book = {b['book']: b for b in books}
     last = last or {}
     views = folio_rows(rows)
+    if solo_pendientes:
+        views, _ = pending_folios(views, last)
     order = []
     for folio in views:
         if folio['book'] not in order:
@@ -259,8 +274,21 @@ def run(args):
                          ensure_ascii=False, indent=2))
         return 0
     if args.ready:
+        desde_ultima = getattr(args, 'desde_ultima', False) is True
+        limite = getattr(args, 'limite', None)
+        last = last_views(log)
+        _, skipped = pending_folios(folio_rows(rows), last)
+        ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima)
+        if isinstance(limite, int):
+            if limite < 1:
+                print('gwt-book-queue: --limite tiene que ser 1 o más', file=sys.stderr)
+                return 2
+            ready = ready[:limite]
+        if skipped and not desde_ultima:
+            print(f'gwt-book-queue: {skipped} folio(s) ya leídos no van en la lista; --desde-ultima los enseña',
+                  file=sys.stderr)
         print('\t'.join(READY))
-        for row in ready_rows(rows, books, last_views(log)):
+        for row in ready:
             print('\t'.join(str(row[k]) for k in READY))
     elif args.folios:
         print('book\timage\tkind\tpeople\tmissing\tyears\twhy')
@@ -296,6 +324,10 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
     p.add_argument('--folios', action='store_true',
                    help='one row per book and image, with the people it serves, instead of one per person')
+    p.add_argument('--desde-ultima', action='store_true',
+                   help='con --ready, incluye también los folios que el registro ya da por leídos; por defecto la '
+                        'lista es solo lo que queda por abrir')
+    p.add_argument('--limite', type=int, help='con --ready, solo los N primeros folios que quedan por abrir')
     p.add_argument('--ready', action='store_true',
                    help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
                         'the next view first')
