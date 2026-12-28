@@ -597,6 +597,26 @@ def unrecorded(seen, total):
     return out
 
 
+def view_states(rows, total=None):
+    """Cada vista de un libro en uno de tres estados: `leida` (hay acta), `no leida` (se abrio y no habia acta: su
+    nota dice lo que se leyo) y `sin abrir` (no hay registro). Las dos primeras van con su fecha y su nota, que es
+    donde el lector apunto las caras que leyo; las que faltan van contadas y en tramos, para no llenar la pagina."""
+    states = {}
+    for r in rows:
+        try:
+            image = int(r['image'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        act = (r.get('acts') or '').strip()
+        states[image] = dict(image=image, state='leida' if act else 'no leida', date=r.get('date') or '-',
+                             note=(r.get('note') or '').strip() or '-', acts=act or '-')
+    out = [states[n] for n in sorted(states)]
+    top = total or (max(states) if states else 0)
+    out.append(dict(image=None, state='sin abrir', date='-', note='-', acts='-',
+                    missing=[n for n in range(1, top + 1) if n not in states], total=top))
+    return out
+
+
 def cmd_relevo(args):
     """One page per book for whoever picks it up."""
     log = log_path(args)
@@ -615,6 +635,15 @@ def cmd_relevo(args):
     top = total or max(seen, default=0)
     gaps = ', '.join(unrecorded(seen, top)) or 'none'
     print(f'Images with no landmark (1-{top}{"" if total else ", book size not recorded"}): {gaps}')
+    if getattr(args, 'estados', False):
+        print('\n## Estado de las vistas\nvista\testado\tfecha\tnota')
+        for row in view_states(vrows, top):
+            if row['state'] == 'sin abrir':
+                falta = row['missing']
+                print(f"-\tsin abrir\t-\t{len(falta)} de {row['total']}: "
+                      + (', '.join(f'{n}' for n in falta[:20]) + ('...' if len(falta) > 20 else '') if falta else 'ninguna'))
+                continue
+            print(f"{row['image']}\t{row['state']}\t{row['date']}\t{row['note']}")
     gaps_declared = book_gaps(getattr(args, 'books', None)).get(args.book, '')
     for title, rows in (('Ranges the collection does not have', [gaps_declared] if gaps_declared else []),
                         ('Declared missing years', read_notes(log, args.book, 'missing')),
@@ -1141,6 +1170,8 @@ def main(argv=None):
     rl.add_argument('--book', type=book_name, required=True)
     rl.add_argument('--total', type=positive)
     rl.add_argument('--books', help='the catalogue sheet: its `gaps` column names the ranges the collection lacks')
+    rl.add_argument('--estados', action='store_true',
+                    help='la lista de vistas con su estado: leida, no leida (con la nota, donde estan las caras) y sin abrir')
     ix = sub.add_parser('indices', help='what indices a parish has, by period, from a versioned TSV')
     ix.add_argument('--parish', required=True)
     ix.add_argument('--year', type=int)

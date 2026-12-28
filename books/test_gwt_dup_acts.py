@@ -147,3 +147,27 @@ class PortalsTest(unittest.TestCase):
         self.assertEqual(lines[0], 'date\tplace\tbooks\tportals\tviews\tacts\tverdict')
         self.assertIn('FamiliaSearch,Geneanet', lines[1])
         self.assertIn('one original, several portals', lines[1])
+
+
+def test_view_states_says_read_not_read_and_not_opened():
+    # tres estados por vista: leida (hay acta), no leida (se abrio y no habia acta, con su nota) y sin abrir
+    rows = [row('DEMO-1', 1, '1750-01-02', 'bautismos'), row('DEMO-1', 3, '1750-02-02', note='sin acta: leidas v0120 y v0124')]
+    states = B.view_states(rows, total=5)
+    assert [(s['image'], s['state']) for s in states[:2]] == [(1, 'leida'), (3, 'no leida')]
+    assert states[1]['note'] == 'sin acta: leidas v0120 y v0124'
+    assert states[-1]['state'] == 'sin abrir' and states[-1]['missing'] == [2, 4, 5]
+
+
+def test_the_handover_page_lists_the_states_and_the_note_of_each_negative(tmp_path):
+    log = tmp_path / 'l.tsv'
+    log.write_text('book\timage\tdate\tnote\tseen\tacts\tpriest\n'
+                   'DEMO-1\t1\t1750-01-02\t\t2026-12-20\tbautismos\t\n'
+                   'DEMO-1\t3\t1750-02-02\tsin acta: leidas v0120 y v0124\t2026-12-20\t\t\n', encoding='utf-8')
+    out = StringIO()
+    with redirect_stdout(out):
+        B.main(['relevo', '--book', 'DEMO-1', '--log', str(log), '--total', '5', '--estados'])
+    text = out.getvalue()
+    assert '## Estado de las vistas' in text
+    assert '1\tleida\t1750-01-02\t-' in text
+    assert '3\tno leida\t1750-02-02\tsin acta: leidas v0120 y v0124' in text
+    assert '2 de 5' in text or 'sin abrir' in text
