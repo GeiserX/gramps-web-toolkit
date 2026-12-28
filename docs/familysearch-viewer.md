@@ -103,6 +103,14 @@ place the index's numbering against the images. If the two disagree, follow the 
 not the index. An index number without that witness is a lead, never a locator: it can send you to a
 neighbouring act that looks close enough to be taken for the one you wanted.
 
+## When the normal way into a book fails
+
+User-reported, not verified here: opening `/ark:/61903/3:1:<group>?i=N` (N is 0-based) and reading the `a[href*="image/index"]` links of the group page works on books where the usual route does not. It is a way to reach pages the viewer already allows, not a way past a restriction.
+
+## The automatic "Image Index" is a lead, never data
+
+The index beside an image is a machine or volunteer reading. It gets surnames and years wrong (user-reported: another surname than the act's, and a year ten off). Use it to find the image; take every name and date from the act itself, and record nothing that was only in the index.
+
 ## Rights and publication
 
 FamilySearch's [image-rights guidance](https://www.familysearch.org/en/help/helpcenter/article/do-i-have-a-legal-right-to-use-images-i-find-on-familysearch)

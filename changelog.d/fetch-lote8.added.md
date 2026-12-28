@@ -1,0 +1,4 @@
+- `gwt-ad41 info` and `count`: size, pixels per cm and number of views of a unit with no manifest.
+- `gwt-film images-js --region`; `images-save` reads a result wrapped by a background job.
+- `gwt-access set --max-px`: the widest image a viewer serves.
+- Docs: another way into a FamilySearch book, and the Image Index is not data.

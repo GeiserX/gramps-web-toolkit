@@ -544,6 +544,9 @@ def cmd_images_js(args):
         raise ValueError('--pause is at least 3 seconds: the archive serves one image at a time')
     if args.width < 100 or args.width > 4000:
         raise ValueError('--width is between 100 and 4000')
+    region = args.region or 'full'
+    if args.region and ('{region}' not in args.url_template or not re.fullmatch(r'(pct:)?[0-9.]+(,[0-9.]+){3}', region)):
+        raise ValueError('--region is x,y,w,h or pct:x,y,w,h, and --url-template needs {region} for it')
     refs = read_map(args.map)
     want = list(args.image or [])
     if args.range:
@@ -561,14 +564,36 @@ def cmd_images_js(args):
     for n in want:
         if not SAFE_REF.fullmatch(refs[n]):
             raise ValueError(f'image {n}: the reference has a character that does not belong in an address')
-        items.append({'image': n, 'url': args.url_template.replace('{ref}', refs[n]).replace('{w}', str(args.width))})
+        items.append({'image': n, 'url': args.url_template.replace('{ref}', refs[n]).replace('{w}', str(args.width)).replace('{region}', region)})
     print(images_script(items, args.pause))
     return 0
 
 
+WRAPPERS = ('structured', 'structuredContent', 'content', 'result', 'text')
+
+
+def images_result(data, depth=0):
+    """The object with `images`, also when a background job hands it back as a JSON string inside `content`."""
+    if depth > 6:
+        return None
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            return None
+    if isinstance(data, dict) and isinstance(data.get('images'), dict):
+        return data
+    inner = data if isinstance(data, list) else [data.get(k) for k in WRAPPERS] if isinstance(data, dict) else []
+    for item in inner:
+        found = images_result(item, depth + 1)
+        if found is not None:
+            return found
+    return None
+
+
 def cmd_images_save(args):
     with open(args.result, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        data = json.load(fh)
+        data = images_result(json.load(fh))
     images = data.get('images') if isinstance(data, dict) else None
     if not isinstance(images, dict):
         raise ValueError('not an images result: want a JSON object with an images object')
@@ -792,6 +817,7 @@ def main(argv=None):
     j.add_argument('--image', type=parse_image, nargs='+')
     j.add_argument('--range', help='images A-B, both included')
     j.add_argument('--url-template', required=True, help="https address with {ref} (and {w}); you own the host and path")
+    j.add_argument('--region', help="the {region} value: x,y,w,h or pct:x,y,w,h (what the server takes)")
     j.add_argument('--width', type=int, default=2000, help='the {w} value (default 2000)')
     j.add_argument('--pause', type=float, default=5, help='seconds between images (default 5, at least 3)')
     j.set_defaults(fn=cmd_images_js)

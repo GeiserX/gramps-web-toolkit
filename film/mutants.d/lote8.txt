@@ -1,0 +1,5 @@
+gwt_ad41.py |     return None if size == ERROR_IMAGE else size |     return size | the error picture is not a view
+gwt_ad41.py |         exc.bounds = (low, high) |         pass | an interrupted count says where to go on
+gwt_ad41.py |         if not INFO.fullmatch(a.info): |         if False: | only the archive's info.json is asked
+gwt_film.py |     inner = data if isinstance(data, list) else [data.get(k) for k in WRAPPERS] if isinstance(data, dict) else [] |     inner = [] | a wrapped background result is read
+gwt_film.py |     if args.region and ('{region}' not in args.url_template or not re.fullmatch(r'(pct:)?[0-9.]+(,[0-9.]+){3}', region)): |     if False: | a region needs its slot

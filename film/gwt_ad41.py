@@ -39,6 +39,8 @@ ERROR_IMAGE = (256, 256)  # el JPEG con el que el visor contesta un 404
 PIXEL_LIMIT = 4_000_000
 OUT_WIDTH = 1600
 LANE = 'ad41-iiif'
+INFO = re.compile(re.escape(HOST) + r'/iiif/(?:[A-Za-z0-9_-]+/){1,12}[A-Za-z0-9_-]+_[0-9]{4}\.[Jj][Pp][Ee]?[Gg]/info\.json\Z')
+INFO_LIMIT = 64 * 1024
 
 
 class Invalid(ValueError):
@@ -46,6 +48,10 @@ class Invalid(ValueError):
 
 
 class Unavailable(RuntimeError):
+    pass
+
+
+class Missing(Unavailable):
     pass
 
 
@@ -238,7 +244,8 @@ def _read(opener, gate, url, accept, limit):
                     exc.headers.get_content_type() == 'text/html' and _challenge(exc.read(65536), url)):
                 gate.hit(LANE, f'AD41 HTTP {exc.code}', retry_after=exc.headers.get('Retry-After'),
                          server_date=exc.headers.get('Date'))
-            raise Unavailable(f'AD41 devolvió HTTP {exc.code}; sin reintento ni alternativa') from None
+            raise (Missing if exc.code == 404 else Unavailable)(
+                f'AD41 devolvió HTTP {exc.code}; sin reintento ni alternativa') from None
     except (URLError, TimeoutError):
         raise Unavailable('AD41 no respondió; no se reintentó') from None
 
@@ -279,6 +286,95 @@ def _save_new(path, data):
             os.unlink(scratch)
 
 
+def info_size(raw):
+    """(width, height) of an Image API info.json; None for the 256x256 error picture."""
+    doc = _object(json.loads(raw))
+    size = (_count(doc.get('width'), 30000), _count(doc.get('height'), 30000))
+    return None if size == ERROR_IMAGE else size
+
+
+def view_url(info_url, view):
+    return re.sub(r'_[0-9]{4}(\.[A-Za-z]+/info\.json)\Z', lambda m: f'_{view:04d}{m[1]}', info_url)
+
+
+def count_views(exists, low=0, high=None):
+    """(last view seen, first view missing) by doubling and then halving; views are numbered without gaps.
+    `exists` may raise: the bounds reached are then in the exception's `bounds`."""
+    try:
+        while high is None:
+            probe = min(max(64, low * 2), 9999)
+            if exists(probe):
+                if probe == 9999:
+                    return probe, None
+                low = probe
+            else:
+                high = probe
+        while high - low > 1:
+            mid = (low + high) // 2
+            if exists(mid):
+                low = mid
+            else:
+                high = mid
+    except (Unavailable, Paused) as exc:
+        exc.bounds = (low, high)
+        raise
+    return low, high
+
+
+def _gate(max_wait=12):
+    state = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'gwt-gate' / 'archives41.fr'
+    return Gate(str(state), start=3, floor=3, per_hour=30, burst=2, cooldown=12, max_wait=max_wait)
+
+
+def probe(a, opener, gate):
+    try:
+        if not INFO.fullmatch(a.info):
+            raise Invalid('info')
+        if a.cmd == 'info' and a.ancho_cm is not None and not 1 <= a.ancho_cm <= 200:
+            raise Invalid('ancho')
+        if a.cmd == 'count' and not (0 <= a.desde <= 9999 and (a.hasta is None or a.desde < a.hasta <= 9999)):
+            raise Invalid('limites')
+        opener = opener or build_opener(ProxyHandler({}), NoRedirect)
+        # counting waits out the same pace instead of giving up after the first two probes
+        gate = gate or _gate(600 if a.cmd == 'count' else 12)
+
+        def size_of(url):
+            return info_size(_read(opener, gate, url, 'application/json', INFO_LIMIT))
+
+        if a.cmd == 'info':
+            size = size_of(a.info)
+            if size is None:
+                raise Unavailable('es la imagen de error de 256x256, no una vista')
+            result = {'archivo': ARCHIVE, 'info': a.info, 'dimensiones_imagen': list(size)}
+            if a.ancho_cm:
+                result['pixeles_por_cm'] = round(size[0] / a.ancho_cm, 1)
+        else:
+            def exists(view):
+                try:
+                    return size_of(view_url(a.info, view)) is not None
+                except Missing:
+                    return False
+
+            last, _ = count_views(exists, a.desde, a.hasta)
+            if not last:
+                raise Unavailable('no existe ni la vista 1')
+            result = {'archivo': ARCHIVE, 'total_vistas': last}
+    except (Invalid, ValueError, UnicodeError, RecursionError):
+        print('gwt-ad41: entrada o info.json no admitidos', file=sys.stderr)
+        return 2
+    except (Unavailable, Paused) as exc:
+        print(f'gwt-ad41: {exc}' if isinstance(exc, Unavailable) else 'gwt-ad41: sitio en pausa', file=sys.stderr)
+        if a.cmd == 'count' and hasattr(exc, 'bounds'):
+            low, high = exc.bounds
+            print(f'gwt-ad41: para seguir: --desde {low}' + (f' --hasta {high}' if high else ''), file=sys.stderr)
+        return 3
+    except OSError:
+        print('gwt-ad41: no se pudo leer el estado local', file=sys.stderr)
+        return 4
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None, *, opener=None, gate=None):
     p = argparse.ArgumentParser(prog='gwt-ad41', description=__doc__, allow_abbrev=False)
     s = p.add_subparsers(dest='cmd', required=True)
@@ -292,6 +388,15 @@ def main(argv=None, *, opener=None, gate=None):
         if name == 'image':
             q.add_argument('--salida', type=Path, required=True, help='nuevo archivo .jpg, nunca se sobrescribe')
             q.add_argument('--recorte', help='x,y,ancho,alto en los píxeles del recurso, no del lienzo')
+    for name, desc in [('info', 'medidas de una vista desde su info.json'),
+                       ('count', 'contar las vistas de una unidad sin manifiesto, por sondeo')]:
+        q = s.add_parser(name, help=desc, allow_abbrev=False)
+        q.add_argument('info', help='URL HTTPS .../<unidad>_NNNN.jpg/info.json')
+        if name == 'info':
+            q.add_argument('--ancho-cm', type=float, help='ancho en cm del papel que ocupa la imagen: da píxeles/cm')
+        else:
+            q.add_argument('--desde', type=int, default=0, help='última vista que se sabe que existe')
+            q.add_argument('--hasta', type=int, help='primera vista que se sabe que falta')
     q = s.add_parser('url', help='construir la dirección de imagen desde cota y vista, sin red', allow_abbrev=False)
     q.add_argument('--fondo', choices=sorted(FONDS), default='e-depot')
     q.add_argument('--comuna', required=True, help='carpeta de la comuna tal como va en la ruta del archivo')
@@ -305,6 +410,8 @@ def main(argv=None, *, opener=None, gate=None):
             print(f'gwt-ad41: {exc}', file=sys.stderr)
             return 2
         return 0
+    if a.cmd in ('info', 'count'):
+        return probe(a, opener, gate)
     try:
         if not MANIFEST.fullmatch(a.manifest):
             raise Invalid('se requiere la URL HTTPS /manifest del visor oficial AD41')
@@ -315,8 +422,7 @@ def main(argv=None, *, opener=None, gate=None):
         if opener is None:
             opener = build_opener(ProxyHandler({}), NoRedirect)
         if gate is None:
-            state = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'gwt-gate' / 'archives41.fr'
-            gate = Gate(str(state), start=3, floor=3, per_hour=30, burst=2, cooldown=12, max_wait=12)
+            gate = _gate()
         pages = parse_manifest(_read(opener, gate, a.manifest, 'application/json', MANIFEST_LIMIT), a.manifest)
         if a.cmd == 'manifest':
             result = {'archivo': ARCHIVE, 'manifiesto': a.manifest, 'total_vistas': len(pages)}

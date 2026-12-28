@@ -31,7 +31,7 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-COLS = ("archive", "kind", "viewer", "captcha", "download", "index", "writes", "url", "checked", "note", "alias")
+COLS = ("archive", "kind", "viewer", "captcha", "download", "index", "writes", "url", "checked", "note", "alias", "max_px")
 CHOICES = {"kind": ("departmental", "municipal", "parish", "national", "other"),
            "viewer": ("js", "pdf", "images", "index-only", "none", "unknown"),
            "captcha": ("yes", "no", "unknown"), "download": ("yes", "no", "unknown"),
@@ -274,6 +274,7 @@ def parse_arguments(argv):
     s.add_argument("--url", default=None)
     s.add_argument("--note", default=None)
     s.add_argument("--alias", default=None, help="another name for the same archive; several with |")
+    s.add_argument("--max-px", type=int, help="widest image the viewer serves, checked with a well-formed request")
     sh = sub.add_parser("show")
     sh.add_argument("archive")
     ls = sub.add_parser("list")
@@ -817,8 +818,8 @@ def set_command(p, a, rows):
     key = a.archive.strip().lower()
     if not key:
         p.error("archive is empty")
-    r = rows.setdefault(key, {c: "unknown" for c in COLS} | {"archive": a.archive.strip(), "url": "", "note": "", "alias": ""})
-    for k in list(CHOICES) + ["url", "note", "alias"]:
+    r = rows.setdefault(key, {c: "unknown" for c in COLS} | {"archive": a.archive.strip(), "url": "", "note": "", "alias": "", "max_px": "unknown"})
+    for k in list(CHOICES) + ["url", "note", "alias", "max_px"]:
         if getattr(a, k) is not None:
             r[k] = " ".join(str(getattr(a, k)).split())  # no tabs or newlines in a TSV cell
     r["checked"] = datetime.date.today().isoformat()

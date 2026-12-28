@@ -463,6 +463,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (PR_REF): documentado en `familysearch-viewer.md`. No verificado aqui contra el sitio.
+
 ## 49. El "Image Index" automatico se cuela como dato si uno se fia
 
 **Que pasa.** Transcribio "Franco" donde el acta dice Sarrias, y 1827 donde dice 1837. La doc tiene que decirlo explicitamente.
@@ -470,6 +472,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Comparar el indice automatico con el acta.
 
 **Coste.** S
+
+**Cerrada** (PR_REF): dicho explicitamente en `familysearch-viewer.md`.
 
 ## 50. No hay donde apuntar un entregable prometido con su estado
 
@@ -543,6 +547,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (PR_REF): `gwt-access set --max-px N`, y la doc pide probar una region antes de anotar el limite.
+
 ## 58. `gwt-act-packet` pide un TSV con formato distinto al del barrido del lector
 
 **Que pasa.** Falta un conversor del barrido al TSV del paquete.
@@ -571,6 +577,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Abierta** (PR_REF): `gwt-film images-js` lee hasta 40 imagenes por tanda en la pestana con sesion. Una orden que descargue sola desde un `<ark>` no se ha hecho; la decide Marco (igual que en la 40).
+
 ## 61. No hay recorte a resolucion nativa
 
 **Que pasa.** Se hizo con un script de canvas a medida: falta una orden de recorte por vista (`--ark --n --region fx,fy,fw,fh --scale`).
@@ -578,6 +586,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Recortar una vista a nativa: script a mano.
 
 **Coste.** M
+
+**Cerrada** (PR_REF): `gwt-film images-js --region` (en la pestana) y `gwt-ad41 image --recorte`.
 
 ## 62. No hay inventario de unidades por parroquia
 
@@ -624,6 +634,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Leer la respuesta del trabajo en segundo plano.
 
 **Coste.** S
+
+**Cerrada** (PR_REF): `gwt-film images-save` desenvuelve la respuesta del trabajo en segundo plano.
 
 ## 67. El estado HIPOTESIS no tiene color en la leyenda de `gwt-fan`
 
@@ -765,6 +777,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (PR_REF): `gwt-ad41 info` y `count` con la direccion `info.json`. No probado contra el archivo.
+
 ## 80. Falta una sonda de unidades: `gwt-fetch iiif` descarga pero no dice si una unidad existe
 
 **Qué pasa.** El mapa de las cuarenta unidades de un fondo (treinta digitalizadas, y de la 027 a la 036 contestando 404) se hizo a mano contra el `info.json` IIIF, con control negativo inventado (probar la 099 y la 999 para comprobar que la sonda distingue). `gwt-fetch iiif` descarga lo que le dan, pero no responde a la pregunta «¿existe esta unidad?».
@@ -792,6 +806,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Que la unidad traiga, junto a sus medidas, los píxeles por centímetro de papel y el factor respecto al original, para decidir de entrada si una unidad se puede certificar o solo localizar.
 
 **Coste.** S
+
+**Cerrada** (PR_REF): `gwt-ad41 info --ancho-cm` da pixeles por cm; el ancho del papel lo pone quien lee y no hay umbral automatico.
 
 ## 83. El aumento efectivo de un recorte no lo dice ninguna herramienta
 

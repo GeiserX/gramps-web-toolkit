@@ -9,6 +9,7 @@ A small map of how each archive can be read, so no lane rediscovers it. One TSV 
 
 ```bash
 gwt-access --map access.tsv set "AD41" --kind departmental --viewer js --captcha no --index yes
+gwt-access --map access.tsv set "AD41" --max-px 2700
 gwt-access --map access.tsv show AD41
 gwt-access --map access.tsv list --captcha no
 gwt-access --map access.tsv plan "AD41,AD37,Boulogne"
@@ -36,3 +37,7 @@ The read-only [`coverage` report](access-coverage.md) maps supplied parish/year 
 ```
 
 Catalogue, archive, fund and evidence keys are opaque. Preserve the exact shelfmark, including its case and leading zeros. A row must come from a direct comparison of the two editions of the same fund; the command does not follow a chain of references through intermediate editions. `same-unit` supports a reference to check. `split-unit` may show two or more known parts to review and does not select one. An applicable unattested row gives `insufficient`; contradictory checked rows give `ambiguous` without choosing. A result says nothing about what is covered or accessible, or whether anyone read an original. Exit 0 with JSON, or 2 for invalid input with no JSON.
+
+## The widest image a viewer serves
+
+`set --max-px N` records it. Before writing that a viewer "stops at N pixels", try a well-formed region request (IIIF `x,y,w,h/full/0`): a full-page request may answer with an error while regions come at native size.
