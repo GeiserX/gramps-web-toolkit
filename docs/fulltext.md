@@ -250,3 +250,19 @@ Each output line is the image ARK, the date range, the act type and the place, o
 ## How far a negative reaches (`cobertura`)
 
 `gwt-fulltext cobertura RESULTS.json [...] --total N` (or `--arkmap FILE`) reads saved results answers or sweep results and says how many images of the group appear in them, and `ruido`: the words present in at least 80 % of those images (`--ruido` changes the share; at least 3 images), such as the priest's surname. An image that is not in the answer has not been shown to lack the name.
+
+## `gwt-fulltext parecido`
+
+`gwt-fulltext parecido lectura-a.txt lectura-b.txt` compares two readings of the same act word by word (case, accents, punctuation and end-of-line hyphens ignored) and prints only the differences: `distinto`, `solo-A` or `solo-B`, then both words and the two words before. Exit 1 when they differ.
+
+## `gwt-fulltext bloqueo`
+
+The search can throttle quietly: empty answers and no 429. Keep a TSV with `time`, `query`, `hits` for your calls; `gwt-fulltext bloqueo calls.tsv --ledger ledger.tsv` lists the empty answers that follow a burst (six calls in 180 seconds by default) and turns the ledger's `none` rows of those searches into `suspect`, with the time. Nothing is erased: the old row is voided. Rerun a `suspect` search through `gwt-gate`. Exit 1 when something is suspect.
+
+## `gwt-fulltext indice-renglon`
+
+For a volume whose index numbers entries or lines instead of margin folios: give two or more verified `NUMBER:IMAGE` anchors and the number the index shows. `gwt-fulltext indice-renglon --anchor 1:10 --anchor 101:15 --entrada 61` answers the image, the convention of the book (`folio` up to 2.5 numbers per image, else `renglon`) and `extrapolado` outside the anchors. Open the image to confirm.
+
+## `gwt-fulltext nombres`
+
+Before writing a name down: `gwt-fulltext nombres dump.json --name Nadal` (a `gwt-check` dump; `--tipo nombre` for given names) says whether the tree holds it and warns of dangerous lookalikes, one letter apart (Nadal/Naval) or with the same consonants (Tebar/Tovar). Exit 1 on a warning.

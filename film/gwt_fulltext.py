@@ -22,6 +22,7 @@ a name found in a different spelling is listed as "check on the image", never as
 multi-word phrase in the whole transcript and marks each hit whose words are joined by a line break or a wide
 gap as doubtful: the OCR can join the last word of one column with the first of the next into a false phrase.
 """
+import collections
 import argparse
 import csv
 import datetime
@@ -1082,6 +1083,191 @@ def cmd_nuevo(args):
     return 0
 
 
+def _sibling(folder, module):
+    """Import a tool of another folder: installed it is on sys.path, from a clone it is next door."""
+    here = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', folder)
+    if os.path.isdir(here) and here not in sys.path:
+        sys.path.append(here)
+    return __import__(module)
+
+
+def reading_words(text):
+    """(folded, as written) words of a transcript; a word cut by a hyphen at a line end is joined."""
+    text = re.sub(r'(\w)-[ \t]*\r?\n[ \t]*(\w)', r'\1\2', text)
+    return [(plain(w), w) for w in re.findall(r'\w+', text)]
+
+
+def discrepancies(first, second):
+    """[(kind, words of A, words of B, the two words before)] between two readings, case and accents ignored."""
+    a, b = reading_words(first), reading_words(second)
+    matcher = difflib.SequenceMatcher(None, [w[0] for w in a], [w[0] for w in b], autojunk=False)
+    kinds = {'replace': 'distinto', 'delete': 'solo-A', 'insert': 'solo-B'}
+    return [(kinds[op], ' '.join(w[1] for w in a[i:j]), ' '.join(w[1] for w in b[k:m]),
+             ' '.join(w[1] for w in a[max(0, i - 2):i]))
+            for op, i, j, k, m in matcher.get_opcodes() if op != 'equal']
+
+
+def cmd_parecido(args):
+    texts = []
+    for path in (args.first, args.second):
+        with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+            texts.append(fh.read())
+        if not reading_words(texts[-1]):
+            raise ValueError(path + ': no words, so there is nothing to compare')
+    found = discrepancies(*texts)
+    for kind, a, b, before in found:
+        print(f'{kind}\t{a or "-"}\t{b or "-"}\t{before or "-"}')
+    return 1 if found else 0
+
+
+def silent_blocks(calls, burst=6, window=180, cooldown=300):
+    """The empty answers that may be a silent throttle. `calls` is [(time, query, hits)]. It starts at an empty
+    answer that is the `burst`th call or later within `window` seconds, and goes on over the empty answers that
+    follow within `cooldown` seconds of the last one, until an answer with hits."""
+    out, recent, last = [], [], None
+    for when, query, hits in sorted(calls, key=lambda c: c[0]):
+        recent = [t for t in recent if (when - t).total_seconds() < window] + [when]
+        if hits:
+            last = None
+        elif len(recent) >= burst or (last and (when - last).total_seconds() <= cooldown):
+            out.append((when, query))
+            last = when
+    return out
+
+
+def read_calls(path):
+    calls = []
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
+        rows = list(csv.DictReader(fh, delimiter='\t'))
+    for row in rows:
+        try:
+            when = datetime.datetime.fromisoformat(row['time'].strip())
+            calls.append((when.astimezone().replace(tzinfo=None) if when.tzinfo else when,
+                          row['query'].strip(), int(row['hits'])))
+        except (KeyError, ValueError, AttributeError, TypeError):
+            raise ValueError(f'{path}: a row needs an ISO time, a query and a number of hits') from None
+    return calls
+
+
+def mark_suspect(path, suspects):
+    """Turn the ledger's `none` rows of these searches into `suspect`: a void row and a new one, nothing erased."""
+    ledger = _sibling('ledger', 'gwt_ledger')
+    when = {(ledger.normalize(q), t.date().isoformat()): t for t, q in suspects}
+    rows = ledger.live(ledger.read_rows(path))
+    incoming = []
+    for r in rows:
+        at = when.get((ledger.normalize(r['query']), r['date']))
+        if r['result'] not in ('none', 'unproven') or at is None:
+            continue
+        base = {c: r[c] for c in ledger.COLUMNS}
+        incoming.append(dict(base, result=ledger.VOID, next_date='', control='',
+                             evidence=f'voids {r["id"]}; empty answer after a burst'))
+        incoming.append(dict(base, result='suspect', control='',
+                             evidence=f'empty after a burst at {at.strftime("%H:%M:%S")}; {r["evidence"]}'.rstrip('; ')))
+    if incoming:
+        ledger.add_rows(path, incoming)
+    return len(incoming) // 2
+
+
+def cmd_bloqueo(args):
+    if args.burst < 2 or args.window <= 0 or args.cooldown < 0:
+        raise ValueError('--burst is 2 or more, --window above 0, --cooldown 0 or more')
+    suspects = silent_blocks(read_calls(args.calls), args.burst, args.window, args.cooldown)
+    for when, query in suspects:
+        print(f'{when.isoformat()}\tsuspect\t{query}')
+    if args.ledger:
+        if not os.path.exists(args.ledger):
+            raise ValueError('no such ledger: ' + args.ledger)
+        print(f'gwt-fulltext: {mark_suspect(args.ledger, suspects)} ledger row(s) marked suspect', file=sys.stderr)
+    return 1 if suspects else 0
+
+
+def index_anchor(text):
+    m = re.fullmatch(r'\s*(\d+):(\d+)\s*', text)
+    if not m or not int(m.group(1)) or not int(m.group(2)):
+        raise ValueError('--anchor is INDEXNUMBER:IMAGE, both 1 or more: ' + text)
+    return int(m.group(1)), int(m.group(2))
+
+
+def line_index(anchors, number):
+    """(image, numbers per image, convention, extrapolated) from verified (index number, image) anchors.
+    Up to 2.5 numbers per image the index counts folios (margin), above that entries or lines."""
+    marks = sorted(set(anchors))
+    if len({n for n, _ in marks}) != len(marks):
+        raise ValueError('the same index number has two images')
+    if len({i for _, i in marks}) < 2:
+        raise ValueError('need two anchors on different images')
+    if [i for _, i in marks] != sorted(i for _, i in marks):
+        raise ValueError('the anchors go backwards: a higher number on an earlier image')
+    per = (marks[-1][0] - marks[0][0]) / (marks[-1][1] - marks[0][1])
+    k = next((j for j in range(1, len(marks)) if marks[j][0] >= number), len(marks) - 1)
+    (n0, i0), (n1, i1) = marks[k - 1], marks[k]
+    if i0 == i1:
+        n0, i0 = marks[0]
+        n1, i1 = marks[-1]
+    image = max(1, round(i0 + (number - n0) * (i1 - i0) / (n1 - n0)))
+    return image, per, 'folio' if per <= 2.5 else 'renglon', not marks[0][0] <= number <= marks[-1][0]
+
+
+def cmd_indice_renglon(args):
+    if args.entrada < 1:
+        raise ValueError('--entrada is 1 or more')
+    image, per, convention, out = line_index([index_anchor(a) for a in args.anchor], args.entrada)
+    print(f'imagen {image}\tconvencion {convention}\t{per:.1f} por imagen' + ('\textrapolado' if out else ''))
+    return 0
+
+
+# Letters a scribe's hand or a reader mixes up, so two names that differ only in them are a trap.
+CONFUSED = str.maketrans({'v': 'b', 'z': 's', 'c': 's', 'y': 'i', 'j': 'i'})
+
+
+def edits(a, b):
+    """Edit distance, a swap of two neighbours counting one."""
+    rows = [list(range(len(b) + 1))]
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            best = min(rows[i - 1][j] + 1, row[j - 1] + 1, rows[i - 1][j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                best = min(best, rows[i - 2][j - 2] + 1)
+            row.append(best)
+        rows.append(row)
+    return rows[-1][-1]
+
+
+def dangerous(reading, known):
+    """One letter apart, or two apart with the same consonants (vowels and b/v aside)."""
+    a, b = plain(reading), plain(known)
+    if a == b:
+        return False
+    skeleton = lambda w: re.sub(r'[aeiouh]', '', w.translate(CONFUSED))
+    distance = edits(a, b)
+    return (distance == 1 and len(a) > 3) or (distance == 2 and skeleton(a) == skeleton(b))
+
+
+def tree_names(objects):
+    """{'apellido': Counter, 'nombre': Counter} of the names as written in the dump."""
+    out = {'apellido': collections.Counter(), 'nombre': collections.Counter()}
+    for person in objects['people']:
+        for name in [person.get('primary_name') or {}] + (person.get('alternate_names') or []):
+            out['nombre'].update((name.get('first_name') or '').split())
+            out['apellido'].update(s['surname'].strip() for s in name.get('surname_list') or [] if s.get('surname'))
+    return out
+
+
+def cmd_nombres(args):
+    vocabulary = tree_names(_sibling('kinship', 'gwt_collapse').load(args.tree))[args.tipo]
+    warned = False
+    for reading in args.name:
+        known = sum(n for w, n in vocabulary.items() if plain(w) == plain(reading))
+        print(f'{reading}\t{"en el arbol" if known else "no esta en el arbol"}\t{known}')
+        for word, count in sorted(vocabulary.items(), key=lambda kv: (-kv[1], kv[0])):
+            if dangerous(reading, word):
+                warned = True
+                print(f'{reading}\tpeligro: se parece a {word}\t{count}')
+    return 1 if warned else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-fulltext', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -1176,6 +1362,26 @@ def main(argv=None):
     co.add_argument('--arkmap', help='arkmap of the group (image, reference), in place of --total')
     co.add_argument('--ruido', type=float, default=0.8, help='share of images from which a word is noise (default 0.8)')
     co.set_defaults(fn=cmd_cobertura)
+    pa = sub.add_parser('parecido', help='compare two readings of the same act word by word; only the differences')
+    pa.add_argument('first')
+    pa.add_argument('second')
+    pa.set_defaults(fn=cmd_parecido)
+    bl = sub.add_parser('bloqueo', help='find empty answers that may be a silent throttle, and mark their ledger rows suspect')
+    bl.add_argument('calls', help='a TSV with the columns time (ISO), query, hits')
+    bl.add_argument('--ledger', help='a gwt-ledger file whose none rows of those searches become suspect')
+    bl.add_argument('--burst', type=int, default=6, help='calls within --window that make a burst (default 6)')
+    bl.add_argument('--window', type=float, default=180, help='seconds (default 180)')
+    bl.add_argument('--cooldown', type=float, default=300, help='seconds an empty run goes on (default 300)')
+    bl.set_defaults(fn=cmd_bloqueo)
+    ir = sub.add_parser('indice-renglon', help='the image of an index entry when the index numbers lines, not margin folios')
+    ir.add_argument('--anchor', action='append', required=True, help='verified INDEXNUMBER:IMAGE (two or more)')
+    ir.add_argument('--entrada', type=int, required=True, help='the number the index gives')
+    ir.set_defaults(fn=cmd_indice_renglon)
+    nm = sub.add_parser('nombres', help='check a proposed reading of a name against the tree: dangerous lookalikes')
+    nm.add_argument('tree', help='a gwt-check dump')
+    nm.add_argument('--name', action='append', required=True, help='the reading to check (repeatable)')
+    nm.add_argument('--tipo', choices=('apellido', 'nombre'), default='apellido')
+    nm.set_defaults(fn=cmd_nombres)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

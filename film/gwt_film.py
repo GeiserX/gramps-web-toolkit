@@ -772,6 +772,105 @@ def cmd_capture_complement(args):
     return 0
 
 
+ARK = re.compile(r'(?:ark:/61903/)?([123]:[12]:[A-Z0-9]{2,}(?:-[A-Z0-9]+)*)(?![A-Za-z0-9-])')
+VIEWER = 'https://www.familysearch.org/ark:/61903/'
+
+
+def parse_ark(text):
+    found = ARK.search(text or '')
+    if not found:
+        raise SystemExit(f'bad ark {text!r}: want 3:1:XXXX-XXXX, alone or in an address')
+    return found.group(1)
+
+
+def viewer_url(ark, image):
+    """The viewer counts images from 0: image 66 is ?i=65."""
+    return f'{VIEWER}{ark}?i={image - 1}'
+
+
+def volumes(path, film, image):
+    """(tomo, waypoint) of every row of the volumes table that holds this image of this film."""
+    import csv
+    with open(path, encoding='utf-8', newline='') as fh:
+        rows = list(csv.DictReader(fh, delimiter='\t'))
+    try:
+        return [(r['tomo'], r['waypoint']) for r in rows
+                if r['film'] == film and int(r['first']) <= image <= int(r['last'])]
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit(f'{path}: want the TSV columns film, first, last, tomo, waypoint') from None
+
+
+def cmd_fsview(args):
+    ark, image = parse_ark(args.ark), parse_image(args.image)
+    print(viewer_url(ark, image))
+    ok = False
+    if args.map:
+        ref = read_map(args.map).get(image, '')
+        ok = bool(ARK.search(ref)) and parse_ark(ref) == ark
+        print(f'comprobado en el arkmap: imagen {image}' if ok else
+              f'NO coincide: el arkmap da {ref or "nada"} para la imagen {image}')
+    else:
+        print('sin comprobar: pasa --map (arkmap guardado con gwt-film arks-save)')
+    if args.tomos:
+        if not args.film:
+            raise SystemExit('--tomos needs --film')
+        found = volumes(args.tomos, args.film, image)
+        for tomo, waypoint in found:
+            print(f'tomo {tomo}\twaypoint {waypoint}')
+        if not found:
+            print('tomo desconocido: ninguna fila de --tomos cubre esa imagen')
+            ok = False
+    return 0 if ok else 1
+
+
+SHEET = ('libro', 'vue', 'folio', 'lado', 'caras', 'quien', 'fecha')
+
+
+def cmd_folio(args):
+    """The shared folio map of a book: ask it, or add what you read on an image. Same sheet as gwt-viewmap."""
+    import csv, datetime, fcntl
+    import gwt_viewmap as vm
+    sheet = args.sheet or os.environ.get('GWT_FOLIOS') or 'folios.tsv'
+    reading = args.image is not None and args.folio is not None
+    number = None if args.folio is None else parse_folio(args.folio)
+    image = None if args.image is None else parse_image(args.image)
+    side = None if args.side is None else parse_side(args.side)
+    if number is not None and side is None:
+        raise SystemExit('--folio needs --side')
+    if reading:
+        if not args.reader:
+            raise SystemExit('adding a reading needs --reader')
+        if any(c in args.book + args.reader for c in '\t\r\n'):
+            raise SystemExit('no tabs or line breaks in --book or --reader')
+        with open(sheet + '.lock', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            rows = (vm.read_table(sheet, vm.FOLIOS) if os.path.exists(sheet) else [])
+            if rows is None:
+                return 2
+            mine = [r for r in rows if r['libro'] == args.book]
+            if any(r['caras'] != str(args.faces) for r in mine):
+                raise SystemExit('this book is noted with another number of faces per image')
+            before = [r for r in mine if r['vue'] == str(image)]
+            if before and (before[-1]['folio'], before[-1]['lado']) != (str(number), side) and not args.correct:
+                r = before[-1]
+                print(f'image {image} is already noted as f.{r["folio"]} {r["lado"]} by {r.get("quien") or "?"}; '
+                      'look again, then --correct', file=sys.stderr)
+                return 1
+            rows.append(dict(zip(SHEET, (args.book, image, number, side, args.faces, args.reader,
+                                         datetime.date.today().isoformat()))))
+            with open(sheet + '.tmp', 'w', encoding='utf-8', newline='') as fh:
+                w = csv.DictWriter(fh, SHEET, delimiter='\t', lineterminator='\n', extrasaction='ignore')
+                w.writeheader()
+                w.writerows(rows)
+            os.replace(sheet + '.tmp', sheet)
+        return 0
+    if image is not None:
+        return vm.cmd_folio(argparse.Namespace(hoja=sheet, libro=args.book, vue=image))
+    if number is not None:
+        return vm.cmd_vista(argparse.Namespace(hoja=sheet, libro=args.book, folio=number, lado=side))
+    raise SystemExit('give --image (which folio), --folio --side (which image), or all with --reader to add')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-film', description=__doc__.splitlines()[0])
     p.add_argument('--log', help='anchor log TSV (default $GWT_FILM or ./films.tsv)')
@@ -783,6 +882,23 @@ def main(argv=None):
     a.add_argument('--side', required=True)
     a.add_argument('--note')
     a.set_defaults(fn=cmd_add)
+    fv = sub.add_parser('fsview', help='the viewer address of an ark and image, checked against an arkmap, with its volume')
+    fv.add_argument('--ark', required=True)
+    fv.add_argument('--image', required=True)
+    fv.add_argument('--map', help='the arkmap that proves the image exists')
+    fv.add_argument('--tomos', help='TSV film, first, last, tomo, waypoint')
+    fv.add_argument('--film', help='the film (DGS) for --tomos')
+    fv.set_defaults(fn=cmd_fsview)
+    fo = sub.add_parser('folio', help='the shared folio map of a book: ask it, or add a reading')
+    fo.add_argument('--sheet', help='default $GWT_FOLIOS or ./folios.tsv; keep it in git')
+    fo.add_argument('--book', required=True)
+    fo.add_argument('--image')
+    fo.add_argument('--folio')
+    fo.add_argument('--side', help='r or v')
+    fo.add_argument('--faces', type=int, choices=(1, 2), default=2, help='faces per image (default 2)')
+    fo.add_argument('--reader', help='who read it; needed to add')
+    fo.add_argument('--correct', action='store_true', help='replace an earlier reading of this image')
+    fo.set_defaults(fn=cmd_folio)
     l = sub.add_parser('locate', help='images to open for a folio, best first')
     l.add_argument('--film', required=True)
     l.add_argument('--folio', required=True)

@@ -1,0 +1,5 @@
+# gwt-fulltext: parecido y bloqueo. file | exact text | replacement | why
+gwt_fulltext.py |     text = re.sub(r'(\w)-[ \t]*\r?\n[ \t]*(\w)', r'\1\2', text) |     text = re.sub(r'(\w)-[ \t]*\r?\n[ \t]*(\w)', r'\1-\2', text) | a word cut at a line end is joined, not hyphenated
+gwt_fulltext.py |             for op, i, j, k, m in matcher.get_opcodes() if op != 'equal'] |             for op, i, j, k, m in matcher.get_opcodes()] | equal stretches are not differences
+gwt_fulltext.py |         elif len(recent) >= burst or (last and (when - last).total_seconds() <= cooldown): |         elif len(recent) >= burst: | the empty answers that follow a burst continue the silent block
+gwt_fulltext.py |         if hits: |         if False: | an answer with hits ends the silent block

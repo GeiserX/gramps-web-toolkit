@@ -59,6 +59,7 @@ Knowing the books before opening an image (all offline):
 - `gwt-fsrestrict`: the shared register of FamilySearch books and their access; says whether the book you need is restricted
 - `gwt-sweep`: walk a whole register in small batches with a checkpoint and a pause lock
 - `gwt-film`: which image of a filmed register shows the folio an index points at
+- `gwt-cite`: a FamilySearch reference, ready to cite and open, from a Gramps citation
 - `gwt-sheet`: checks a marriage transcription sheet for missing cells, bad dates and repeated acts
 
 Reading aids, so an image is opened once (all offline):

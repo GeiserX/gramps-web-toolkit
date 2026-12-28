@@ -342,3 +342,15 @@ Only the observed AD41 Presentation 2 and same-site Image 2 routes are supported
 ## A foliation that is not one folio per image
 
 When two anchors at least 5 folios apart show a rate far from one folio per image, or a rate that changes, `add` and `show` say the folios per image of each stretch. Outside the anchors, `locate` then extrapolates with the measured rate. Anchor near the folio you want.
+
+## `gwt-film fsview`: an address for an ark and an image
+
+`gwt-film fsview --ark 3:1:DEMO-AAAA --image 12 --map arkmap.tsv --tomos tomos.tsv --film DEMO` prints the viewer address, checks that the arkmap gives that ark for that image, and names the volume and waypoint from your `film, first, last, tomo, waypoint` TSV. Nothing is fetched. Exit 1 when it cannot be confirmed.
+
+## `gwt-film folio`: a shared folio map
+
+`gwt-film folio --book DEMO --image 5 --folio 3 --side v --reader ana` notes what you read; `--image 6` alone asks which folios an image shows, `--folio 4 --side r` which image shows a folio. The sheet (`--sheet`, `$GWT_FOLIOS`, `folios.tsv`) is the one `gwt-viewmap` reads, plus who and when; keep it in git. A reading that contradicts an earlier one is refused without `--correct`.
+
+## `gwt-cite fs`: a reference ready to cite
+
+`gwt-cite fs --citation cite.json --map arkmap.tsv --open` takes a Gramps citation whose page or attributes hold the ark and `imagen N` (optionally `xywh=x,y,w,h` and `zoom N`), prints the citation line with the viewer address, and checks it against the arkmap. Exit 1 when it does not resolve. The viewer address does not carry the region or zoom: apply them by hand.

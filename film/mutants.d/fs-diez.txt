@@ -1,0 +1,6 @@
+# gwt-film y gwt-cite: las ayudas de FamilySearch (fsview, folio, cite). file | exact text | replacement | why
+gwt_film.py |     return f'{VIEWER}{ark}?i={image - 1}' |     return f'{VIEWER}{ark}?i={image}' | the viewer counts images from zero
+gwt_film.py |         ok = bool(ARK.search(ref)) and parse_ark(ref) == ark |         ok = bool(ARK.search(ref)) | another ark in the map is not the same image
+gwt_film.py |                 if r['film'] == film and int(r['first']) <= image <= int(r['last'])] |                 if int(r['first']) <= image <= int(r['last'])] | the volumes table is read for the film asked for
+gwt_cite.py |     if len(arks) != 1 or len(images) != 1 or not min(images, default=0): |     if len(arks) != 1 or len(images) != 1: | image zero is not an image
+gwt_cite.py |     found = mapped is not None and ref['ark'] in gwt_film.ARK.findall(mapped) |     found = mapped is not None | the map has to give that very ark
