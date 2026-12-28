@@ -47,6 +47,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#872): `dup-acts` agrupa por la parroquia del catálogo, así que una fecha en dos parroquias ya no es una copia.
+
 ## 4. Falta el cotejo "ya esta leida": persona, tipo de acta y parroquia contra las citas del arbol
 
 **Que pasa.** Hoy se hace a mano sobre 848 filas (74 ya leidas, 28 posibles). Es la pregunta que decide si se abre el libro o no.
@@ -72,6 +74,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un libro con lecturas fuera del rango declarado: `catalogue.tsv` lo anota, la fila del libro no cambia.
 
 **Coste.** S
+
+**Cerrada** (#874): la fila del folio dice `fiable` (`si` o `no`), no solo el aviso por stderr.
 
 ## 7. `--log` es global, va antes del subcomando, y la ayuda del subcomando no lo dice
 
@@ -475,6 +479,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#881): la hoja del catálogo admite la columna `gaps` con los tramos que la colección no tiene, y el relevo los nombra.
+
 ## 48. No esta escrita la ruta de entrada al visor que funciona cuando la otra falla
 
 **Que pasa.** `/ark:/61903/3:1:<grupo>?i=N` y leer los `a[href*="image/index"]` de la pagina de grupo funcionan cuando la ruta normal no; hay que documentarlo como metodo.
@@ -759,6 +765,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Abierta** (#880): quitada una plantilla de PR duplicada que solo diferia en mayusculas (deja un fichero modificado en discos que no distinguen mayusculas). No reproducido que salgan TODOS los ficheros: un clon limpio en Linux sale sin cambios con `core.autocrlf` true, false e input. Hace falta `git config --list` y `git diff --summary` de la caja que falla.
 
+**Cerrada** (#880): la comprobación de copia atrasada ya no depende de que `git pull --ff-only` funcione; el clon limpio se actualiza.
+
 ## 76. `gwt-feedback` no reconoce lo que la página ya tiene si se escribió a mano
 
 **Qué pasa.** El marcador `<!-- feedback:<id> -->` evita repetir lo que el propio `dump` escribió, pero la lista de 72 se compiló a mano y no lleva marcadores: al volcar las dos primeras tandas de los lectores hubo que cotejar 18 notas a ojo contra los títulos para no duplicar. Falta una forma de dejar apuntado en el almacén que una nota ya está en la página.
@@ -766,6 +774,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Cómo comprobarlo.** `gwt-feedback dump --page docs/backlog.md` con una nota cuyo contenido ya esté en la página pero sin marcador: la vuelve a escribir.
 
 **Coste.** S
+
+**Cerrada** (#883): `dump` reconoce una entrada escrita a mano por su comando y su relato, y no la repite; el marcador sigue mandando cuando la entrada se editó.
 
 ## 77. Revisar toda conclusión apoyada en "ilegible a la resolución máxima"
 
