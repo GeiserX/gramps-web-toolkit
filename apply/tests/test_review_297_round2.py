@@ -59,15 +59,17 @@ def test_a_spouse_unlink_whose_family_readback_stays_stale_gets_its_note_on_the_
     assert out.strip().splitlines()[-1] == "VERIFY: 1 of 1 op(s) in the tree"
 
 
-def test_the_final_verification_does_not_pass_a_spouse_unlink_that_still_owes_its_note(fake, tmp_path, capsys):
-    # the same stale family readback, but only one pass: the link is gone, the note is not, so the op is not in the tree
+@pytest.mark.parametrize("options", [{}, {"expect": "absent"}], ids=["default", "absent"])
+def test_the_final_verification_does_not_pass_a_spouse_unlink_that_still_owes_its_note(fake, tmp_path, capsys, options):
+    # Even when the link was optional, this pass removed it and still owes the reason.
+    # Without that history, the final verification would accept the now absent link.
     from test_apply import _spouse_op, _spouses
     from test_reloop import stale_after_put
     _spouses(fake)
     fake.store["people"]["rick"]["family_list"] = []
     stale_after_put(fake, 4, ns="families", handle="fam")
     p = tmp_path / "spouse.jsonl"
-    p.write_text(json.dumps(_spouse_op()) + "\n")
+    p.write_text(json.dumps(_spouse_op(**options)) + "\n")
     code = main([str(p), "--apply", "--retry-wait", "0", "--until-done", "--until-done-max", "1"])
     out = capsys.readouterr().out
     assert code == 1, out
