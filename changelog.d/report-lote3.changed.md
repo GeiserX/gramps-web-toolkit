@@ -1,0 +1,1 @@
+- Ancestor reports (`missing-acts`, `pedigree-completeness`, `evidence-fan`, `estimated-years`, `naming-pattern`) walk up to 15 generations instead of 12; `--help` says what `--root` takes and the limit.

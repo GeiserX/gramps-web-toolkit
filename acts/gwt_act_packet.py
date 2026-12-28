@@ -24,6 +24,8 @@ REQUIRED = ['person', 'date', 'type', 'image', 'crop',
             'reading_1', 'reader_1', 'reading_2', 'reader_2']
 OPTIONAL = ['review', 'reviewer']
 HANDOFF_OPTIONAL = ['folio']
+NAME_STATES = ['given_state', 'surname_state']  # optional: was each name read, only in part, or not at all
+NAME_STATE_VALUES = ('', 'legible', 'partial', 'illegible')
 TYPES = {'birth', 'baptism', 'marriage', 'death', 'burial'}
 PERSON_RE = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,31}')
 DATE_RE = re.compile(r'([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?')  # ASCII digits only; use fullmatch
@@ -203,8 +205,11 @@ def check_row(row, root, seen=None):
     agreement = compare(reading_1, reading_2)
     uncertain = is_uncertain(reading_1) or is_uncertain(reading_2)
     review, reviewer = check_review(row, r1, r2)
+    states = _name_states(row)
+    uncertain = uncertain or bool(states)
     img_sig, crop_sig, img_hash, crop_hash = _evidence_facts(img, crop)
     warnings = evidence_warnings(img_sig, crop_sig, img_hash, crop_hash)
+    warnings += [f'{column[:-6]}_{value}' for column, value in states.items()]
     if review == 'approved' and (agreement != 'agree' or uncertain):
         warnings.append('approval_ignored_conflict_or_uncertain')
     folio = row.get('folio', '')
@@ -213,6 +218,7 @@ def check_row(row, root, seen=None):
     return {
         'person': person, 'date': date, 'type': typ,
         **({'folio': folio} if folio else {}),
+        **states,
         'image': row['image'].strip(), 'image_sha256': img_hash, 'image_signature': img_sig,
         'crop': row['crop'].strip(), 'crop_sha256': crop_hash, 'crop_signature': crop_sig,
         'reading_1': reading_1, 'reader_1': r1, 'reading_2': reading_2, 'reader_2': r2,
@@ -220,6 +226,18 @@ def check_row(row, root, seen=None):
         'review': review, 'reviewer': reviewer, 'warnings': ';'.join(warnings),
         'status': STATUS,
     }
+
+
+def _name_states(row):
+    """The names that were not fully read; a legible or unstated name adds nothing."""
+    out = {}
+    for column in NAME_STATES:
+        value = (row.get(column) or '').strip().lower()
+        if value not in NAME_STATE_VALUES:
+            raise PacketError(f'bad {column} {value!r} (want legible, partial, illegible or empty)')
+        if value in ('partial', 'illegible'):
+            out[column] = value
+    return out
 
 
 def check_review(row, r1, r2):
@@ -268,7 +286,7 @@ def _check_header(raw):
     missing = [c for c in REQUIRED if c not in header]
     if missing:
         raise PacketError('missing columns: ' + ', '.join(missing))
-    unknown = [c for c in header if c not in REQUIRED + OPTIONAL + HANDOFF_OPTIONAL]
+    unknown = [c for c in header if c not in REQUIRED + OPTIONAL + HANDOFF_OPTIONAL + NAME_STATES]
     if unknown:
         raise PacketError('unknown columns: ' + ', '.join(unknown))
     if len(set(header)) != len(header):
@@ -538,7 +556,7 @@ def main(argv=None):
     if argv[:1] == ['verify-handoff']:
         return handoff_main(argv[1:])
     ap = argparse.ArgumentParser(prog='gwt-act-packet', description=__doc__.split('\n')[0])
-    ap.add_argument('input', help='input TSV')
+    ap.add_argument('input', help='input TSV; optional columns given_state and surname_state take legible, partial or illegible')
     ap.add_argument('--root', required=True, help='directory holding the image and crop files')
     ap.add_argument('--out-tsv', required=True, help='writer-review TSV to write')
     ap.add_argument('--out-json', required=True, help='JSON manifest to write')

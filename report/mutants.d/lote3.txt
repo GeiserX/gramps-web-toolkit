@@ -1,0 +1,5 @@
+gwt_pedigree_reports.py | MAX_GENERATION = 15 | MAX_GENERATION = 12 | fifteen generations
+gwt_missing_acts.py |     if unlisted: |     if False: | the zero says people were hidden
+gwt_missing_acts.py |     if result['note']: |     if False: | the note reaches stderr
+gwt_read_check.py |     if not places: |     if False: | an uncited act is missing
+gwt_read_check.py | f' {wanted} ' in | wanted in | a parish matches whole words

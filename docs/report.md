@@ -466,7 +466,7 @@ Offline and read-only: it reads two dumps of the same tree and prints JSON. It g
 
 Offline and read-only. For each deceased direct ancestor of the root it lists the acts still missing: the birth or baptism act and the death or burial act (an act counts when an event of that type carries a citation), and, for each couple, the marriage act. A marriage counts for the exact parent pair in a family with a reciprocal child link; a spouse's marriage to someone else does not fill that gap. If two visible families record the same pair with the child linked by birth, a citation in either can fill the inventory row. A citation fills a row only when it resolves to a citation and a source record that are visible at the chosen privacy setting; a dangling or hidden citation never closes a gap. A citation is not a read original: this does not verify the original or prove identity. Year and place hints come only from records visible at the chosen privacy setting, event attributes included, and changing only private records never changes the public report. The year hint only uses a marriage from a recorded partnership and a parent, child or sibling through reciprocal family links. This year-hint filter does not change the act inventory, its priorities or its counts. Rows come in three priorities: `link-unproven` (the birth act is missing and the person has a parent in the tree, so that parent link rests on no act), `dead-end` (the birth act is missing and no parent is known) and `other-act` (only a death act is missing). Each row has the generation, the slot, a `hint` with a year from the estimate rules and the first place found on the person's own events, and never a name. The root is not listed. Private people and people who could be living are left out; `--include-private-deceased` adds private people who are explicitly deceased, for local review only.
 
-`excluded_links` counts, by reason, the parent links the walk dropped: `private-link-excluded`, `conflicting-link-excluded`, `adopted-link-excluded`, `ambiguous-parents-excluded`, `cycle-excluded` and `generation-limit`. A link hidden by privacy is never called an ambiguous parent. `note` says in one line why nobody is listed: a tree whose parents are all private otherwise reads exactly like a tree with nothing missing, and the note names `--include-private-deceased`. `--root` takes the handle; a Gramps id is translated when the dump carries it. `--max-generation` stops at 12.
+`excluded_links` counts, by reason, the parent links the walk dropped: `private-link-excluded`, `conflicting-link-excluded`, `adopted-link-excluded`, `ambiguous-parents-excluded`, `cycle-excluded` and `generation-limit`. A link hidden by privacy is never called an ambiguous parent. `note` says in one line why nobody is listed: a tree whose parents are all private otherwise reads exactly like a tree with nothing missing, and the note names `--include-private-deceased`. `--root` takes a Gramps id or a handle. `--max-generation` goes from 0 to 15 (default 12), here and in `pedigree-completeness`, `evidence-fan`, `estimated-years` and `naming-pattern`. `ancestors_not_listed` counts the ancestors the walk reached but does not list (no death or burial visible at this privacy setting, or marked private). When nobody is listed, `note` says so and is also printed to standard error: that zero does not mean that no act is missing.
 
 ### Review correction v5
 
@@ -477,7 +477,7 @@ citations. A conflicting parent/family is not selected into occupied slots;
 the evidence inventory retains the named deceased candidate as a contradiction
 with no chosen slot. `has_attached_source` means only an attached citation/source;
 `parentage_verified` is always false, since this report does not verify parentage.
-The ambiguous discovery boolean was removed. Boundary stops at generation12
+The ambiguous discovery boolean was removed. Boundary stops at `--max-generation`
 emit `generation-limit` and occupations reports truncation instead of claiming
 all paths were observed. The deprecated v3/v4 descriptions of discovery must not
 be used as a completion or ancestry-verification claim.
@@ -499,6 +499,22 @@ parentage. No-source roots and filtered fixtures remain incomplete input.
 Exclude Adopted links before building candidate sets or applying candidate privacy
 and conflict blockers. A separate adoptive family cannot suppress a Birth-linked
 parent. Unknown/empty links remain tree links rather than verified parentage.
+
+## read-check: is this act already cited
+
+`gwt report read-check DUMP --rows FILE [--include-private-deceased]`
+
+Offline and read-only. Asks, before a book is opened, which acts of a list the tree already cites. `FILE` is a TSV with a header: `person` (Gramps id), `type` (`birth`, `baptism`, `marriage`, `death`, `burial`) and, optionally, `place` (the parish). Birth and baptism count as the same act, as do death and burial. It prints `person`, `type`, `place`, `status`, `why`:
+
+| status | meaning |
+|---|---|
+| `leida` | a cited event of that kind exists, at that place when one was given (whole words, accents and case ignored) |
+| `posible` | the event is cited, but its place is different or missing |
+| `falta` | no cited event of that kind |
+| `excluida` | private, or not shown as deceased: not answered |
+| `sin-persona` | the id is not in the dump |
+
+A citation is not a read original, and a marriage counts for any of the person's families. Exit 0, or 2 on a bad file.
 
 ## naming-pattern
 

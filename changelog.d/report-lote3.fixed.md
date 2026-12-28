@@ -1,0 +1,2 @@
+- `missing-acts` no longer answers a silent zero when every ancestor is hidden: `ancestors_not_listed`, `note` and standard error say so.
+- `gwt-fulltext scan`, `phrase`, `transcript` and `ingest` print, with every empty result, that no hit is not absence.

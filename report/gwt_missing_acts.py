@@ -4,6 +4,7 @@ parents in the tree comes first, because the parent link then rests on no act. I
 no names, no private people, no people who could be living. A citation counts only when it resolves to a citation and source record visible at the chosen privacy setting; it stays a citation, never a read original. Year and place hints only use records visible at the chosen setting. Nothing is written to the tree."""
 import collections
 import json
+import sys
 import gwt_report as R
 import gwt_estimated_years as E
 import gwt_pedigree_reports as P
@@ -128,7 +129,7 @@ def couple_rows(T, slots, allowed, include_private=False):
     return rows
 
 
-def exclusion_note(listed, issues):
+def exclusion_note(listed, issues, unlisted=0):
     """Why nobody is listed, in the words of the exclusion that did it. A tree of private parents otherwise reads
     exactly like a tree with nothing missing."""
     if listed:
@@ -137,10 +138,14 @@ def exclusion_note(listed, issues):
     if counts.get('private-link-excluded'):
         return (f'no ancestor passed the filters: {counts["private-link-excluded"]} parent link(s) are hidden by '
                 f'privacy; rerun with --include-private-deceased')
+    parts = []
+    if unlisted:
+        parts.append(f'{unlisted} ancestor(s) reached are not listed: no death or burial visible at this privacy '
+                     f'setting, or marked private; this zero does not mean that no act is missing '
+                     f'(see --include-private-deceased)')
     if counts:
-        return 'no ancestor passed the filters; links excluded: ' + ', '.join(
-            f'{reason} {counts[reason]}' for reason in sorted(counts))
-    return ''
+        parts.append('links excluded: ' + ', '.join(f'{reason} {counts[reason]}' for reason in sorted(counts)))
+    return 'no ancestor passed the filters; ' + '; '.join(parts) if parts else ''
 
 
 def report(T, root, max_generation=12, include_private=False):
@@ -151,6 +156,7 @@ def report(T, root, max_generation=12, include_private=False):
                 and (include_private or not T['people'][h].get('private')):
             listed[n] = h
             seen.add(h)
+    unlisted = len({h for n, h in slots.items() if n > 1} - set(listed.values()))
     view = scoped_view(T, include_private)
     rows = [r for r in (person_row(T, view, slots, n, h, include_private) for n, h in sorted(listed.items())) if r]
     rows.sort(key=lambda r: (PRIORITY[r['priority']], r['generation'], r['slot']))
@@ -160,12 +166,16 @@ def report(T, root, max_generation=12, include_private=False):
                 scope='acts still missing for deceased direct ancestors; ids only, never names',
                 ancestors_listed=len(listed), people_missing_acts=len(rows), by_priority=counts,
                 couples_without_marriage_act=len(couples), excluded_links=dict(collections.Counter(
-                    issue['reason'] for issue in issues)), note=exclusion_note(listed, issues),
+                    issue['reason'] for issue in issues)), ancestors_not_listed=unlisted,
+                note=exclusion_note(listed, issues, unlisted),
                 people=rows, couples=couples)
 
 
 def run(args):
     T = R.load(R.local_path(args.dump))
     root = R.person_handle(T, args.root)
-    print(json.dumps(report(T, root, args.max_generation, args.include_private_deceased), ensure_ascii=False, indent=2))
+    result = report(T, root, args.max_generation, args.include_private_deceased)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if result['note']:
+        print(f"gwt-report: {result['note']}", file=sys.stderr)
     return 0

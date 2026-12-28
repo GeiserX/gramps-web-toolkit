@@ -70,7 +70,7 @@ class PedigreeReports(unittest.TestCase):
 
     def test_unknown_generation_depth_no_root(self):
         with self.assertRaises(R.BadInput):P.ancestry(tree(),None)
-        for depth in [-1,13]:
+        for depth in [-1,16]:
             with self.assertRaises(R.BadInput):P.ancestry(tree(),'child',depth)
 
 

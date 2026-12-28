@@ -1,0 +1,2 @@
+gwt_act_packet.py |     uncertain = uncertain or bool(states) |     pass | a partial or illegible name makes the act uncertain
+gwt_act_packet.py |         if value not in NAME_STATE_VALUES: |         if False: | an unknown name state is refused

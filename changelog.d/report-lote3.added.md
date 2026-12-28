@@ -1,0 +1,4 @@
+- `gwt report read-check`: says which acts of a list (person, act type, parish) the tree already cites.
+- `gwt-consulta --homonimos`: lists namesakes with years, place, parents and spouses before somebody is named.
+- `gwt-act-packet`: optional `given_state` and `surname_state` columns (`partial`, `illegible`), which mark the act uncertain.
+- `gwt-check check --fresh`: refuses a dump older than the tree's last write; `check` now prints the dump's date.

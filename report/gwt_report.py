@@ -21,6 +21,7 @@ already told; --mark appends what this digest shows. Exit 2 on a bad file. Stand
 import argparse
 import collections
 import contextlib
+import csv
 import datetime
 import functools
 import gzip
@@ -1017,9 +1018,11 @@ def build_parser():
     for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts', 'naming-pattern']:
         a = sub.add_parser(command, help='offline deceased direct ancestor report')
         a.add_argument('dump')
-        a.add_argument('--root', required=True)
-        a.add_argument('--max-generation', type=int, default=12)
-        a.add_argument('--include-private-deceased', action='store_true')
+        a.add_argument('--root', required=True, help='the person to start from: Gramps id (I0001) or handle')
+        a.add_argument('--max-generation', type=int, default=12,
+                       help='generations of ancestors to walk, 0 to 15 (default 12)')
+        a.add_argument('--include-private-deceased', action='store_true',
+                       help='also read private people who are explicitly deceased, for local review only')
         if command == 'evidence-fan':a.add_argument('--evidence', help='reviewed structured evidence manifest JSON')
         if command == 'estimated-years':
             a.add_argument('--review-birth-years', action='store_true',
@@ -1034,6 +1037,11 @@ def build_parser():
     c.add_argument('old')
     c.add_argument('new')
     c.set_defaults(weak_tag=None)
+    rc = sub.add_parser('read-check', help='which acts of a list are already cited in the tree (person, type, parish)')
+    rc.add_argument('dump')
+    rc.add_argument('--rows', required=True, help='TSV with columns person (Gramps id), type (birth, baptism, marriage, death, burial) and optional place')
+    rc.add_argument('--include-private-deceased', action='store_true', help='also read private people who are explicitly deceased')
+    rc.set_defaults(weak_tag=None)
     y = sub.add_parser('daily', help='one report of a day across the ledger, coverage, clue and queue logs')
     y.add_argument('--date', help='YYYY-MM-DD (default: today)')
     y.add_argument('--ledger', metavar='FILE')
@@ -1124,6 +1132,12 @@ def main(argv=None):
                 return run(args)
             except (OSError, ValueError) as exc:
                 raise BadInput('invalid occupations input') from exc
+        if args.cmd == 'read-check':
+            from gwt_read_check import run
+            try:
+                return run(args)
+            except (OSError, ValueError, csv.Error) as exc:
+                raise BadInput(f'invalid read-check input: {exc}') from exc
         if args.cmd == 'daily':
             from importlib import import_module
             run = import_module('gwt_daily').run

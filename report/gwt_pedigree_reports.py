@@ -75,11 +75,14 @@ def parent_options(T, n, handle, include_private, issues):
     return options, blocked
 
 
+MAX_GENERATION = 15  # the rings gwt-fan draws; the default stays 12
+
+
 def ancestry(T, root, max_generation=12, include_private=False):
     if root is None:
         raise R.BadInput('a reproducible root is required; no inferred root')
-    if not 0 <= max_generation <= 12:
-        raise R.BadInput('max-generation must be between 0 and 12')
+    if not 0 <= max_generation <= MAX_GENERATION:
+        raise R.BadInput(f'max-generation must be between 0 and {MAX_GENERATION}')
     slots = {1: root}
     issues = []
     queue = collections.deque([(1, root, frozenset([root]))])

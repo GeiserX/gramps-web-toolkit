@@ -27,6 +27,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#869): `--help` dice que `--root` es un id de Gramps o un handle y el rango de `--max-generation`.
+
 ## 2. El tope de 12 generaciones deja fuera las generaciones 13 a 15
 
 **Que pasa.** El abanico se entrega con 15 anillos y hay puntas vivas en las generaciones 13 y 14; `missing-acts` y los demas informes se paran en 12, asi que esas personas no aparecen en ninguna lista de actas que faltan.
@@ -34,6 +36,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un arbol con antepasados en la generacion 13: `missing-acts` con `--max-generation 12` los omite y con 15 responde `max-generation must be between 0 and 12`.
 
 **Coste.** M
+
+**Cerrada** (#869): el tope de los informes de antepasados sube a 15; el defecto sigue en 12.
 
 ## 3. `dup-acts` agrupa solo por fecha: dos parroquias distintas caen en la misma fila
 
@@ -50,6 +54,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** No hay comando: se responde con `gwt report missing-acts` y una busqueda manual en el volcado.
 
 **Coste.** M
+
+**Cerrada** (#869): `gwt report read-check DUMP --rows FILAS.tsv`.
 
 ## 5. `book-queue --ready` da fila por libro e imagen, no ficha por persona
 
@@ -285,6 +291,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#869): columnas opcionales `given_state` y `surname_state`.
+
 ## 34. Falta un chequeo de homonimos de solo lectura antes de reportar
 
 **Que pasa.** Listar los homonimos del arbol con sus anclas antes de dar por identificada a una persona.
@@ -292,6 +300,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un nombre repetido en el arbol: nada lo lista antes del parte.
 
 **Coste.** S
+
+**Cerrada** (#869): `gwt-consulta --homonimos`.
 
 ## 35. `gwt-ledger` existe para repartir libros y nadie se lo paso
 
@@ -316,6 +326,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un negativo del buscador: la salida no lleva la cautela.
 
 **Coste.** S
+
+**Cerrada** (#869): `gwt-fulltext scan`, `phrase`, `transcript` e `ingest` imprimen la cautela en cada resultado vacio.
 
 ## 38. Los recortes de evidencia se montan a mano
 
@@ -485,6 +497,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Abierta** (#869): el repo no define ninguna salida de "barrido del lector" con persona, fecha, imagen, recorte y dos lecturas. Falta un ejemplo inventado de ese formato para escribir el conversor.
+
 ## 59. Falta un estado de vista "ilegible por tinta"
 
 **Que pasa.** Hoy se lleva en texto libre y se pierde: no es lo mismo que "leida y negativa".
@@ -631,6 +645,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Origen.** Nota de genealogia-hora-nocturna, 2026-12-28 (hueco).
 
+**Cerrada** (#869): `ancestors_not_listed`, `note` y aviso por stderr.
+
 ## 75. `git pull --ff-only` aborta en un clon recién hecho: todos los ficheros salen como modificados
 
 <!-- feedback:adaa2521127e -->
@@ -659,6 +675,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Abierta** (#869): es releer actas en el archivo, no codigo; `gwt-ad41 image --recorte` ya pide la region bien formada.
+
 ## 78. `gwt-check` no dice de qué fecha es el volcado ni se niega a comprobar con uno viejo
 
 **Qué pasa.** Una comprobación hecha con el volcado de las 22:44 daba las dos casillas nuevas como "sin casilla" y la leyenda se quedaba en 19 sin que nadie supiera por qué: el volcado era anterior a la última escritura de Gramps, así que estaba mirando un árbol que ya no existía. Una comprobación con datos viejos no es una comprobación, y el silencio es lo peor que puede hacer: parece un resultado.
@@ -668,6 +686,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Que la salida diga la fecha y la hora del volcado que está usando, y que se niegue a dar por buenos los estados cuando el volcado sea anterior a la última escritura de Gramps, diciendo cuál es esa escritura y cómo volcar otra vez.
 
 **Coste.** S
+
+**Cerrada** (#869): `check` imprime la fecha del volcado; con `--fresh` se niega a comprobar uno anterior a la ultima escritura (sin `--fresh` sigue offline).
 
 ## 79. `gwt-ad41` exige el ARK del manifiesto, y esas unidades no tienen manifiesto
 

@@ -372,6 +372,8 @@ def cmd_ingest(args):
         new.append({'group': args.group, 'image': str(r['id']), 'name': r['query'], 'phrase': 'sweep', 'note': note})
     fresh, skipped = log_add(args.csv, new)
     print(f'added {len(fresh)}, already logged {len(skipped)}')
+    if not new:
+        caution()
     if not fresh:
         return 1
     return 0
@@ -570,6 +572,15 @@ def cmd_variants(args):
     return 0
 
 
+NEGATIVE_CAUTION = ('gwt-fulltext: no hit is not absence: a page scanned too poorly for the machine to read is not in '
+                    'the full-text index at all. Cross with the book\'s own index before giving the person up.')
+
+
+def caution():
+    print(NEGATIVE_CAUTION, file=sys.stderr)
+    return 1
+
+
 def cmd_phrase(args):
     with open(args.file, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         text = fh.read()
@@ -577,6 +588,7 @@ def cmd_phrase(args):
     for phrase in args.phrase:
         hits.extend(phrase_hits(text, phrase))
     if not hits:
+        caution()
         return 1
     hits.sort(key=lambda h: (h[0], h[2]))
     for line, kind, phrase, why in hits:
@@ -590,7 +602,7 @@ def cmd_scan(args):
     hits = scan(lines, args.name, args.cutoff)
     for number, kind, word, name in hits:
         print(f'{number}\t{kind}\t{word}\t{name}\t{lines[number - 1].strip()}')
-    return 0 if hits else 1
+    return 0 if hits else caution()
 
 
 JOIN_TIGHT = (',', '.', ';', ':', ')', '!', '?')
@@ -653,6 +665,7 @@ def cmd_transcript(args):
                 print(f'# {name}: {value}')
     if not lines:
         print('gwt-fulltext: the image has no transcription (an empty answer is the answer)', file=sys.stderr)
+        caution()
         return 1
     for number, (text, tokens) in enumerate(lines, 1):
         if not args.entities:

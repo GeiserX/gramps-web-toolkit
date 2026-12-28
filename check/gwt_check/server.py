@@ -26,6 +26,14 @@ def history(client: Client, limit: int = 20) -> list[dict]:
     return out
 
 
+def newer_write(client: Client, read_started: int) -> dict | None:
+    """The newest transaction written at or after the moment a dump's read began, or None."""
+    rows = history(client, limit=1)
+    if rows and (rows[0].get("timestamp") or 0) >= read_started:
+        return rows[0]
+    return None
+
+
 def can_undo(client: Client, transaction_id) -> dict:
     """Ask whether the server could undo one transaction without a conflict. Asks only; it never undoes."""
     _, res = client.get(f"/transactions/history/{transaction_id}/undo", {})

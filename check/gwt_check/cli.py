@@ -14,7 +14,7 @@ from .client import ApiError, Client, url_problem
 from .report import check, check_names
 from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
-from . import media
+from . import media, server
 from .tree import READ_MARGIN, BadInput, Tree, load, save
 
 
@@ -587,6 +587,32 @@ COMMAND_HANDLERS = {
 }
 
 
+def _dump_stamp(tree: Tree) -> str:
+    if tree.read_started is None:
+        return "gwt-check: dump date unknown (no read_started, dumped_at or taken): it may be out of date"
+    hours = (time.time() - tree.read_started) / 3600
+    approx = "about " if tree.read_started_guessed else ""
+    when = time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(tree.read_started))
+    return f"gwt-check: dump read {approx}{when} ({hours:.1f} h ago)"
+
+
+def _require_fresh(args, tree: Tree) -> None:
+    """Refuse to check a dump older than the last write of its tree; needs a login."""
+    if tree.read_started is None:
+        raise BadInput("--fresh: the dump says nowhere when it was read; dump again: gwt-check dump NEW.json.gz")
+    client = _client(args)
+    if tree.tree_id and tree.tree_id != client.tree:
+        raise BadInput(f"--fresh: the dump is of tree {tree.tree_id!r} and the login is in {client.tree!r}")
+    try:
+        last = server.newer_write(client, tree.read_started)
+    except ApiError as exc:
+        raise BadInput(f"--fresh: could not ask for the last write: {exc}") from exc
+    if last:
+        when = time.strftime("%Y-%m-%d %H:%M:%S%z", time.localtime(last["timestamp"]))
+        raise BadInput(f"--fresh: the tree was written after this dump was read (transaction {last['id']} at {when}); "
+                       "nothing was checked. Dump again: gwt-check dump NEW.json.gz --config ...")
+
+
 def _known_and_seed(args):
     known = load_known(args.known) if args.known else None
     seed = None
@@ -697,6 +723,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="leave a whole check out of the exit code (repeatable); the report still counts it")
     p.add_argument("--json", help="write the full report as JSON to this file (- for stdout)")
     p.add_argument("--save-dump", help="keep the live dump in this file")
+    p.add_argument("--fresh", action="store_true",
+                   help="with a dump: ask the server (--config) for its last write and refuse the dump if it is older")
     p.add_argument("--from", dest="from_tree", metavar="OLD",
                    help="a dump or gwt-apply snapshot of this tree: start from it and read again only what changed "
                         "since, instead of the whole tree; implies --baseline OLD unless --baseline or --known is given")
@@ -865,10 +893,15 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.monotonic()
         known, seed = _known_and_seed(args)
         since = load(args.since) if args.since else None
+        if args.fresh and not args.tree:
+            raise BadInput("--fresh checks a saved dump against the server; without TREE the tree is read live")
         run = lambda tree: check(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
                                  ignore=set(args.ignore_check), birth_conservative=args.birth_conservative)
         if args.tree:
             tree = load(args.tree)
+            print(_dump_stamp(tree), file=sys.stderr)
+            if args.fresh:
+                _require_fresh(args, tree)
         else:
             # While something writes, a pass can catch it halfway: a note made and not yet attached is an orphan for
             # a moment. A pass reads the types one after another, so one such write can show in two passes in a

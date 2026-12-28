@@ -1,0 +1,2 @@
+gwt_check/server.py | >= read_started: | >= read_started + 10**12: | a later write is seen
+gwt_check/cli.py |                 _require_fresh(args, tree) |                 pass | --fresh refuses a stale dump

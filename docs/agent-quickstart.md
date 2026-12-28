@@ -41,7 +41,7 @@ Run it from the checkout as `python3 acts/gwt_who.py --dump ...` if the command 
 
 | You want to know | Command | Page |
 | --- | --- | --- |
-| Is a person, a couple or a surname in the tree, with the acts cited | `gwt-consulta --dump D --persona "Name"` (also `--apellido`, `--pareja ID1 ID2`, `--ancestro ID`) | [consulta](consulta.md) |
+| Is a person, a couple or a surname in the tree, with the acts cited | `gwt-consulta --dump D --persona "Name"` (also `--apellido`, `--pareja ID1 ID2`, `--ancestro ID`, `--homonimos`) | [consulta](consulta.md) |
 | Whether an act card is complete and who it is in the tree | `gwt-acts check CARDS --dump D` | [acts](acts.md) |
 | Whether a marriage transcription sheet has gaps or repeats | `gwt-sheet check SHEET` | [acts](acts.md#checking-a-whole-marriage-sheet-gwt-sheet) |
 | Which rows of a downloaded index are people already in the tree | `gwt-cross --dump D INDEX` | [cross](cross.md) |

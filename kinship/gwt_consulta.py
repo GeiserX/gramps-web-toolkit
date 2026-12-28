@@ -16,6 +16,10 @@ as in gwt-siblings.
       DIRECTO (an ancestor of the root), COLATERAL (shares an ancestor with it), DESCENDIENTE or SIN CONEXION,
       with the chain of families from the root. A possibly living person gets only the mark.
 
+  gwt-consulta --dump dump.json[.gz] --homonimos ["Ana Inventada"]
+      before naming somebody: every person with that name, or every repeated name, with years, place,
+      parents and spouses. It decides nothing about identity.
+
 Exit 0 when something is found, 1 when nothing matches, 2 on bad input. Standard library only.
 """
 import argparse, json, sys, unicodedata
@@ -69,6 +73,47 @@ class Consulta:
     def other_of(self, handle):
         tree = self.tree
         return tree.people.get(tree.by_handle.get(handle or '') or '')
+
+    def anchors(self, person):
+        """What tells this person from a namesake: years, birth place, parents and spouses. Never for the living."""
+        tree = self.tree
+        if self.tree.living(person):
+            return f'\t{person["gramps_id"]}\t(posiblemente vivo)'
+        years = {kind: y for kind, y in reversed(tree.event_years(person, ('Birth', 'Baptism', 'Death', 'Burial'))) if y}
+        born, died = years.get('Birth') or years.get('Baptism'), years.get('Death') or years.get('Burial')
+        place = next((self.place_of(e) for ref in person.get('event_ref_list', [])
+                      for e in [self.events.get(ref.get('ref'))]
+                      if e and str(e.get('type')) in ('Birth', 'Baptism') and self.place_of(e)), '')
+        parents, spouses = [], []
+        for h in person.get('parent_family_list', []):
+            fam = tree.families.get(h) or {}
+            parents += [self.other_of(fam.get(k)) for k in ('father_handle', 'mother_handle')]
+        for fam in tree.spouse_families(person):
+            spouses += [o for o in (self.other_of(fam.get(k)) for k in ('father_handle', 'mother_handle'))
+                        if o and o is not person]
+        kin = lambda rows: '; '.join(f'{o["gramps_id"]} {shown(tree, o)}' for o in rows if o) or '-'
+        return (f'\t{person["gramps_id"]}\t{born or "?"}-{died or "?"}\t{place or "-"}'
+                f'\tpadres: {kin(parents)}\tparejas: {kin(spouses)}')
+
+    def homonyms(self, wanted):
+        """Without a name, every full name two or more people carry; with one, everybody who carries all its words."""
+        words = set(fold(wanted).split())
+        groups = {}
+        for person in self.tree.people.values():
+            key = fold(name_of(person))
+            if key and words <= set(key.split()):
+                groups.setdefault(key, []).append(person)
+        lines = []
+        for key, people in sorted(groups.items()):
+            if not words and len(people) < 2:
+                continue
+            public = [p for p in people if not self.tree.living(p)]
+            if not words and not public:
+                continue  # a name only the possibly living carry is not printed
+            title = name_of(public[0]) if public else wanted
+            lines.append(f'{title}: {len(people)} persona(s)')
+            lines += [self.anchors(p) for p in sorted(people, key=lambda p: p['gramps_id'])]
+        return lines
 
     def card_row(self, label, other):
         return f'\t{label}\t{other["gramps_id"]}\t{shown(self.tree, other)}'
@@ -237,6 +282,14 @@ def cmd_consulta(args):
         return 2
     consulta = Consulta(objs)
     tree = consulta.tree
+    if args.homonimos is not None:
+        lines = consulta.homonyms(args.homonimos)
+        if not lines:
+            print('gwt-consulta: ningún nombre repetido' if not args.homonimos else
+                  f'gwt-consulta: nadie en el volcado se llama así: {args.homonimos}', file=sys.stderr)
+            return 1
+        print('\n'.join(lines))
+        return 0
     if args.persona:
         lines = consulta.person_card(args.persona)
         if lines is None:
@@ -280,15 +333,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-consulta', description=__doc__.splitlines()[0])
     ap.add_argument('--dump', required=True)
     ap.add_argument('--persona')
+    ap.add_argument('--homonimos', nargs='?', const='', metavar='NOMBRE',
+                    help='people sharing a name, with what tells them apart; without NOMBRE, every repeated name')
     ap.add_argument('--apellido')
     ap.add_argument('--variantes', metavar='FILE', help='JSON object of surname: [spellings]; with --apellido, also match those spellings')
     ap.add_argument('--pareja', nargs=2, metavar=('ID1', 'ID2'))
     ap.add_argument('--ancestro', metavar='ID')
     ap.add_argument('--raiz', default='P000001', metavar='ID', help='the person the relation is measured from (default P000001)')
     args = ap.parse_args(argv)
-    chosen = sum(1 for v in (args.persona, args.apellido, args.pareja, args.ancestro) if v)
+    chosen = sum(1 for v in (args.persona, args.apellido, args.pareja, args.ancestro) if v) + (args.homonimos is not None)
     if chosen != 1:
-        print('gwt-consulta: uno de --persona, --apellido, --pareja o --ancestro', file=sys.stderr)
+        print('gwt-consulta: uno de --persona, --apellido, --pareja, --ancestro o --homonimos', file=sys.stderr)
         return 2
     return cmd_consulta(args)
 

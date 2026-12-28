@@ -22,6 +22,8 @@ A FamilySearch film can be searched by words, not only read image by image. This
 
 A film that is restricted stays restricted: the full-text search does not open it.
 
+`scan`, `phrase`, `transcript` and `ingest` print the caution of point 8 on standard error every time they find nothing.
+
 ## `gwt-fulltext url`
 
 ```

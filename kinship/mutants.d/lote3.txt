@@ -1,0 +1,3 @@
+gwt_consulta.py |             if not words and len(people) < 2: |             if False: | only repeated names are listed
+gwt_consulta.py |             if not words and not public: |             if False: | a name only the living carry is not printed
+gwt_consulta.py | public = [p for p in people if not self.tree.living(p)] | public = people | the title never comes from a living person

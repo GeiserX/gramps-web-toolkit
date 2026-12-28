@@ -36,7 +36,9 @@ between the two replaces can still leave a mismatched pair; this is not a transa
 
 Tab separated, one header line, no quoting. Required columns:
 `person`, `date`, `type`, `image`, `crop`, `reading_1`, `reader_1`, `reading_2`, `reader_2`.
-Optional: `review` (`approved` or `rejected`) and `reviewer`.
+Optional: `review` (`approved` or `rejected`), `reviewer`, `given_state` and `surname_state`.
+
+- `given_state`, `surname_state`: whether that name was read: `legible`, `partial`, `illegible` or empty. `partial` and `illegible` are kept in the JSON, add the warning `given_partial`, `surname_illegible` and so on, and set `uncertain`, so a guess never passes for a reading.
 
 - `person`: an identifier of letters, digits, `_` or `-`, starting with a letter (for example `I0001`).
 - `date`: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, ASCII digits only, and a real calendar date (leap years
