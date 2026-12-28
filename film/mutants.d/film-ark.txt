@@ -1,0 +1,6 @@
+gwt_film.py | if film in rows: | if False: | a film already recorded is not written again
+gwt_film.py | return 'already' if rows[film][0] == ark else 'conflict' | return 'already' | another ark for the same film is a conflict
+gwt_film.py | raise SystemExit(f'film {args.film} has no ark recorded; record it once with --ark') | raise SystemExit('no ark') | a film with no ark says so
+gwt_film.py | if len(cells) != 3 or not FILM_ID.fullmatch(cells[0]) or not ARK.fullmatch(cells[1]): | if len(cells) != 3: | a malformed map row stops the read
+gwt_film.py | if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today): | if False: | the recorded date is a date
+gwt_film.py | if not args.ark and not args.film: | if False: | fsview asks for an ark or a film

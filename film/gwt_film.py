@@ -37,7 +37,8 @@ spread shows one verso (left) and one recto (right), and one image can carry two
 
 The log is a TSV: --log, else $GWT_FILM, else ./films.tsv. Standard library only.
 """
-import argparse, base64, hashlib, json, os, re, sys, tempfile
+import argparse, base64, datetime, hashlib, json, os, re, sys, tempfile
+from pathlib import Path
 
 COLUMNS = ('film', 'image', 'folio', 'side', 'note', 'seen')
 
@@ -788,6 +789,73 @@ def viewer_url(ark, image):
     return f'{VIEWER}{ark}?i={image - 1}'
 
 
+FILMS_FILE = 'film-arks.tsv'  # not films.tsv: that is the anchor log
+FILM_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{2,60}', re.ASCII)
+FILMS_HEADER = 'film\tark\trecorded\n'
+
+
+def films_path(explicit=None):
+    """Where the film to ark map lives: the file given, else $GWT_STATE_DIR/films.tsv, else the usual state dir."""
+    if explicit is not None:
+        return Path(explicit)
+    return Path(os.environ.get('GWT_STATE_DIR') or Path.home() / '.local' / 'state' / 'gwt') / FILMS_FILE
+
+
+def read_films(path):
+    """{film: (ark, recorded)}. A missing file is an empty map; a row that is not film, ark and date is refused,
+    because a half-read map would open another film without saying so."""
+    if not path.is_file():
+        return {}
+    rows = {}
+    for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line.strip() or (number == 1 and line.split('\t')[0] == 'film'):
+            continue
+        cells = line.split('\t')
+        if len(cells) != 3 or not FILM_ID.fullmatch(cells[0]) or not ARK.fullmatch(cells[1]):
+            raise SystemExit(f'{path}: line {number} is not film, ark and date')
+        rows[cells[0]] = (cells[1], cells[2])
+    return rows
+
+
+def record_film(path, film, ark, today):
+    """One film keeps one ark: 'added', 'already' for the same pair, 'conflict' for another ark, and then nothing is
+    written."""
+    rows = read_films(path)
+    if film in rows:
+        return 'already' if rows[film][0] == ark else 'conflict'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh = not path.exists() or not path.read_text(encoding='utf-8').strip()
+    with path.open('a', encoding='utf-8') as fh:
+        if fresh:
+            fh.write(FILMS_HEADER)
+        fh.write(f'{film}\t{ark}\t{today}\n')
+    return 'added'
+
+
+def cmd_ark(args):
+    """`ark`: record a film once with its ark, or give the ark back so the viewer address can be built."""
+    path = films_path(args.file)
+    if args.ark is not None:
+        ark = parse_ark(args.ark)
+        today = args.fecha or datetime.date.today().isoformat()
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today):
+            raise SystemExit('--fecha goes as 2026-12-28')
+        result = record_film(path, args.film, ark, today)
+        if result == 'conflict':
+            raise SystemExit(f'film {args.film} already carries another ark; nothing was written')
+        print(json.dumps({'film': args.film, 'ark': ark, 'fecha': today, 'resultado': result,
+                          'fichero': str(path)}, ensure_ascii=False) if args.json
+              else f'{args.film}\t{ark}\t{result}')
+        return 0
+    rows = read_films(path)
+    if args.film not in rows:
+        raise SystemExit(f'film {args.film} has no ark recorded; record it once with --ark')
+    ark, when = rows[args.film]
+    print(json.dumps({'film': args.film, 'ark': ark, 'fecha': when, 'fichero': str(path)},
+                     ensure_ascii=False) if args.json else ark)
+    return 0
+
+
 def volumes(path, film, image):
     """(tomo, waypoint) of every row of the volumes table that holds this image of this film."""
     import csv
@@ -801,7 +869,16 @@ def volumes(path, film, image):
 
 
 def cmd_fsview(args):
-    ark, image = parse_ark(args.ark), parse_image(args.image)
+    if not args.ark and not args.film:
+        raise SystemExit('give --ark, or --film with its ark recorded by `gwt-film ark`')
+    if args.ark:
+        ark = parse_ark(args.ark)
+    else:
+        rows = read_films(films_path(args.films_file))
+        if args.film not in rows:
+            raise SystemExit(f'film {args.film} has no ark recorded; record it once with `gwt-film ark --film ... --ark ...`')
+        ark = rows[args.film][0]
+    image = parse_image(args.image)
     print(viewer_url(ark, image))
     ok = False
     if args.map:
@@ -883,12 +960,20 @@ def main(argv=None):
     a.add_argument('--note')
     a.set_defaults(fn=cmd_add)
     fv = sub.add_parser('fsview', help='the viewer address of an ark and image, checked against an arkmap, with its volume')
-    fv.add_argument('--ark', required=True)
+    fv.add_argument('--ark', help='the ark of the film; leave it out when --film has one recorded')
     fv.add_argument('--image', required=True)
     fv.add_argument('--map', help='the arkmap that proves the image exists')
     fv.add_argument('--tomos', help='TSV film, first, last, tomo, waypoint')
-    fv.add_argument('--film', help='the film (DGS) for --tomos')
+    fv.add_argument('--film', help='the film (DGS): for --tomos, and to take the ark from the film map')
+    fv.add_argument('--films-file', help='the film map (default $GWT_STATE_DIR/film-arks.tsv, else the state dir)')
     fv.set_defaults(fn=cmd_fsview)
+    ak = sub.add_parser('ark', help='record a film once with its ark, or give the ark of a film already recorded')
+    ak.add_argument('--film', required=True, help='the film (DGS) as the catalogue shows it')
+    ak.add_argument('--ark', help='3:1:XXXX-XXXX, alone or in an address: records it in the film map')
+    ak.add_argument('--file', help='the map (default $GWT_STATE_DIR/film-arks.tsv, else the state dir)')
+    ak.add_argument('--fecha', help='the day it is recorded (default: today)')
+    ak.add_argument('--json', action='store_true')
+    ak.set_defaults(fn=cmd_ark)
     fo = sub.add_parser('folio', help='the shared folio map of a book: ask it, or add a reading')
     fo.add_argument('--sheet', help='default $GWT_FOLIOS or ./folios.tsv; keep it in git')
     fo.add_argument('--book', required=True)
