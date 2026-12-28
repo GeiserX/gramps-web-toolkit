@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Setenta y ocho fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Setenta y nueve fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -654,5 +654,15 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Cómo comprobarlo.** Escribir en Gramps, volcar, volver a escribir, y comprobar con el volcado viejo: no avisa de nada y da por buenos los estados.
 
 **Qué haría falta.** Que la salida diga la fecha y la hora del volcado que está usando, y que se niegue a dar por buenos los estados cuando el volcado sea anterior a la última escritura de Gramps, diciendo cuál es esa escritura y cómo volcar otra vez.
+
+**Coste.** S
+
+## 79. `gwt-ad41` exige el ARK del manifiesto y los lectores no lo tienen para Villazul 259/3 y 259/4
+
+**Qué pasa.** `gwt-ad41` pide el enlace `/manifest` de la unidad, y quien lee no lo tiene para Villazul 259/3 (bautismos 1621-1650) ni para 259/4 (matrimonios desde 1642). La ruta IIIF directa funciona mientras tanto, pero el lector de una vista se queda sin la comprobación que hace el comando.
+
+**Qué haría falta.** Sacar los dos ARK de manifiesto de la ficha del catálogo de AD41, que es de donde salen, y dejar la herramienta lista para esos dos libros: que el manifiesto de cada uno quede en el registro de libros junto a su cote, para no volver a buscarlo cada noche.
+
+**Cómo comprobarlo.** `gwt-ad41 manifest` con el enlace de cada uno de los dos libros: hoy no hay enlace que pasar; después, los dos tienen que responder el número de vistas y cuadrar con el que da el catálogo.
 
 **Coste.** S
