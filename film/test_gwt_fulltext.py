@@ -718,7 +718,7 @@ class NuevoTest(unittest.TestCase):
         self.assertEqual(self.state(cand('?', 'Birth', '1850'), ya('I1', '', 'Birth', '1850')), 'nuevo')
 
     def test_a_different_place_in_the_same_year_is_revisar(self):
-        row = ya('I1', 'Juan Sefra', 'Death', '1853', '', 'Zorvalo')
+        row = ya('I1', 'Juan Sefra', 'Death', '1853', '', 'Marvera')
         got = F.nuevo_state(cand('Juan Sefra', 'Death', '1853', '', 'Villa Uno'), known_rows(row))
         self.assertEqual(got[:2], ('revisar', 'mismo nombre, acto y anio, otro lugar'))
 

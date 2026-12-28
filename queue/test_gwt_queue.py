@@ -606,13 +606,13 @@ class SeedTest(unittest.TestCase):
                 {'handle': 'f1', 'father_handle': 'g'}]
         # Ann is Root's... keep the line: root -> f0 -> Bob and Cy; Ann is a stranger with parents
         return {'objects': {'people': people, 'families': fams, 'events': ev,
-                            'places': [{'handle': 'pl1', 'name': {'value': 'Zorvalo'}}]}}
+                            'places': [{'handle': 'pl1', 'name': {'value': 'Marvera'}}]}}
 
     def test_frontier_lists_dead_parentless_ancestors_nearest_first(self):
         tasks = Q.frontier(self.dump(), 'I0', this_year=2026)
         self.assertEqual([t['person'] for t in tasks], ['I2'])
         self.assertEqual(tasks[0]['priority'], 95)
-        self.assertEqual(tasks[0]['source'], 'Zorvalo')
+        self.assertEqual(tasks[0]['source'], 'Marvera')
         self.assertIn('gen 1', tasks[0]['note'])
 
     def test_dead_from_gen_is_opt_in(self):

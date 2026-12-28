@@ -24,10 +24,10 @@ def test_fingerprint_ignores_spacing_and_case():
 
 
 def test_make_note_carries_the_fields_and_a_utc_stamp():
-    row = nota(agent='lane-2', kind='hueco', cost='M', case='AD37 259/7')
+    row = nota(agent='lane-2', kind='hueco', cost='M', case='DEMO-AD37 DEMO-259/7')
     assert row['id'] == fb.fingerprint(row['command'], row['expected'], row['got'])
     assert row['ts'].endswith('+00:00') and 'T' in row['ts']
-    assert (row['agent'], row['kind'], row['cost'], row['case']) == ('lane-2', 'hueco', 'M', 'AD37 259/7')
+    assert (row['agent'], row['kind'], row['cost'], row['case']) == ('lane-2', 'hueco', 'M', 'DEMO-AD37 DEMO-259/7')
 
 
 @pytest.mark.parametrize('field,valor,trozo', [
