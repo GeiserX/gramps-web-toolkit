@@ -1,4 +1,4 @@
-"""Pruebas del registro de fricción: la nota, su id, el almacén por agente y el volcado sin duplicados."""
+"""Tests for the friction log: the note, its id, the per-agent store and the dump without duplicates."""
 import json
 import os
 import sys
@@ -31,9 +31,9 @@ def test_make_note_carries_the_fields_and_a_utc_stamp():
 
 
 @pytest.mark.parametrize('field,valor,trozo', [
-    ('command', '  ', 'comando'),
-    ('expected', '', 'esperaba'),
-    ('got', '', 'pasó'),
+    ('command', '  ', 'command'),
+    ('expected', '', 'expected'),
+    ('got', '', 'happened'),
 ])
 def test_make_note_rejects_a_note_without_its_three_parts(field, valor, trozo):
     with pytest.raises(fb.FeedbackError) as error:
@@ -64,7 +64,7 @@ def test_add_note_writes_one_private_line_and_refuses_the_same_note(tmp_path):
     assert json.loads(lines[0])['id'] == row['id']
     assert oct(os.stat(path).st_mode & 0o777) == '0o600'
     assert oct(os.stat(tmp_path).st_mode & 0o777) == '0o700'
-    # otra vez las mismas palabras, con espacios de más: la misma nota, no una segunda
+    # the same words again, with extra spaces: the same note, not a second one
     again = nota(agent='lane-1', got='403  con el cuerpo vacío ')
     assert fb.add_note(tmp_path, again) is False
     assert len(path.read_text(encoding='utf-8').splitlines()) == 1
@@ -90,10 +90,10 @@ def test_merge_appends_after_the_last_number_and_is_idempotent():
     assert (len(added), skipped) == (1, [])
     assert '## 8. gwt-fetch ad37-units demo-ark --out /tmp/x: la lista de vistas' in text
     assert fb.MARKER % row['id'] in text
-    assert '**Coste.** S' in text
+    assert '**Cost.** S' in text
     otra = nota(command='gwt-check dump', expected='el árbol', got='sin fichero')
     dos, added_dos, _ = fb.merge(page, [row, otra])
-    assert '(fallo).\n\n## 9. gwt-check dump' in dos  # una entrada no pega con la siguiente
+    assert '(fallo).\n\n## 9. gwt-check dump' in dos  # one entry does not run into the next
     assert len(added_dos) == 2
     again, added2, skipped2 = fb.merge(text, [row])
     assert added2 == [] and skipped2 == [row]
@@ -115,6 +115,27 @@ def test_merge_recognises_an_entry_written_by_hand_without_a_marker():
     text, added, skipped = fb.merge(page, [row])
     assert (added, skipped) == ([], [row])
     assert text == page.rstrip('\n') + '\n'
+
+
+def test_merge_still_skips_an_entry_written_in_the_old_spanish_template():
+    """A page dumped before the translation keeps deduplicating: same command, same story, no marker."""
+    row = nota()
+    page = ('# Backlog\n\n## 4. `gwt-fetch ad37-units demo-ark --out /tmp/x`: la lista de vistas\n\n'
+            '**Qué pasa.** 403 con el cuerpo vacío\n\n'
+            '**Cómo comprobarlo.** `gwt-fetch ad37-units demo-ark --out /tmp/x`\n\n'
+            '**Coste.** S\n\n'
+            '**Origen.** Nota de lane-1, 2026-12-27 (fallo).\n')
+    text, added, skipped = fb.merge(page, [row])
+    assert (added, skipped) == ([], [row])
+    assert text == page.rstrip('\n') + '\n'
+
+
+def test_section_renders_the_english_template():
+    block = fb.section(nota(agent='lane-1'), 5)
+    assert block.startswith('## 5. gwt-fetch ad37-units demo-ark --out /tmp/x: la lista de vistas\n')
+    assert fb.MARKER % nota()['id'] in block
+    for label in ('**What happens.**', '**How to check it.**', '**Cost.**', '**Source.** Note from lane-1'):
+        assert label in block
 
 
 def test_merge_still_honours_the_marker_of_an_entry_edited_by_hand():
@@ -154,7 +175,7 @@ def test_dump_writes_new_notes_and_leaves_the_page_alone_when_nothing_is_new(tmp
     assert '## 2. gwt-fetch ad37-units' in written
     assert fb.main(['--store', str(store), 'dump', '--page', str(page)]) == 0
     assert page.read_text(encoding='utf-8') == written
-    assert '1 ya estaban' in capsys.readouterr().out
+    assert '1 already there' in capsys.readouterr().out
 
 
 def test_dump_refuses_to_touch_the_page_when_the_store_has_a_bad_line(tmp_path, capsys):
@@ -167,7 +188,7 @@ def test_dump_refuses_to_touch_the_page_when_the_store_has_a_bad_line(tmp_path, 
         handle.write('{no}\n')
     assert fb.main(['--store', str(store), 'dump', '--page', str(page)]) == 2
     assert page.read_text(encoding='utf-8') == '# Backlog\n'
-    assert 'no se toca la página' in capsys.readouterr().err
+    assert 'the page is left alone' in capsys.readouterr().err
 
 
 def test_dry_run_shows_the_entry_without_writing(tmp_path, capsys):
@@ -178,7 +199,7 @@ def test_dry_run_shows_the_entry_without_writing(tmp_path, capsys):
     assert fb.main(['--store', str(store), 'dump', '--page', str(page), '--dry-run']) == 0
     out = capsys.readouterr()
     assert '## 5. gwt-fetch ad37-units' in out.out
-    assert '1 nota(s) nueva(s)' in out.err
+    assert '1 new note(s)' in out.err
     assert page.read_text(encoding='utf-8') == '# Backlog\n\n## 4. Cuatro\n'
 
 
@@ -188,10 +209,10 @@ def test_add_and_list_through_the_cli(tmp_path, capsys, monkeypatch):
     assert fb.main(['add', '--command', 'gwt-fetch ad37-units demo-ark',
                     '--expected', 'la lista', '--got', '403 sin cuerpo', '--kind', 'hueco']) == 0
     first = capsys.readouterr().out
-    assert 'nota ' in first and 'lane-9.jsonl' in first
+    assert 'note ' in first and 'lane-9.jsonl' in first
     assert fb.main(['add', '--command', 'gwt-fetch ad37-units demo-ark',
                     '--expected', 'la lista', '--got', '403 sin cuerpo']) == 0
-    assert 'ya estaba' in capsys.readouterr().out
+    assert 'already there' in capsys.readouterr().out
     assert fb.main(['list', '--json']) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload['count'] == 1
@@ -207,13 +228,13 @@ def test_list_text_names_the_command_and_what_was_expected(tmp_path, capsys):
     assert 'lane-1' in out and 'la lista de vistas' in out
     empty = tmp_path / 'vacio'
     assert fb.main(['--store', str(empty), 'list']) == 0
-    assert 'sin notas' in capsys.readouterr().out
+    assert 'no notes' in capsys.readouterr().out
 
 
 def test_a_bad_note_exits_two_with_the_reason(tmp_path, capsys):
     assert fb.main(['--store', str(tmp_path), 'add', '--command', 'gwt-fetch', '--expected', '',
                     '--got', 'nada']) == 2
-    assert 'esperaba' in capsys.readouterr().err
+    assert 'expected' in capsys.readouterr().err
     with pytest.raises(SystemExit) as salida:
         fb.main(['--store', str(tmp_path), 'add', '--command', 'gwt-fetch', '--expected', 'x',
                  '--got', 'y', '--kind', 'capricho'])
@@ -251,10 +272,10 @@ def test_skip_keeps_a_note_out_of_the_page(tmp_path, capsys):
     row = nota()
     fb.add_note(store, row)
     assert fb.main(['--store', str(store), 'skip', row['id'], '--porque', 'ya está en la lista de 72']) == 0
-    assert 'saltada %s' % row['id'] in capsys.readouterr().out
+    assert 'skipped %s' % row['id'] in capsys.readouterr().out
     assert fb.main(['--store', str(store), 'dump', '--page', str(page)]) == 0
     out = capsys.readouterr().out
-    assert '0 nota(s) nueva(s)' in out and '1 saltadas' in out
+    assert '0 new note(s)' in out and '1 skipped' in out
     assert page.read_text(encoding='utf-8') == '# Backlog\n\n## 1. Uno\n'
     assert fb.main(['--store', str(store), 'list', '--json']) == 0
     assert json.loads(capsys.readouterr().out)['count'] == 0
@@ -266,20 +287,20 @@ def test_skip_twice_says_it_was_already_skipped(tmp_path, capsys):
     fb.add_note(store, row)
     assert fb.main(['--store', str(store), 'skip', row['id'], '--porque', 'cubierta']) == 0
     assert fb.main(['--store', str(store), 'skip', row['id'], '--porque', 'otra vez']) == 0
-    assert 'ya estaba saltada' in capsys.readouterr().out
+    assert 'already skipped' in capsys.readouterr().out
     assert len((store / fb.SKIPPED_FILE).read_text(encoding='utf-8').splitlines()) == 1
 
 
 def test_skip_needs_a_real_id_and_a_reason(tmp_path, capsys):
     assert fb.main(['--store', str(tmp_path), 'skip', 'no-es-un-id', '--porque', 'x']) == 2
-    assert '12 dígitos hexadecimales' in capsys.readouterr().err
+    assert '12 hex digits' in capsys.readouterr().err
     assert fb.main(['--store', str(tmp_path), 'skip', '0123456789ab', '--porque', ' ']) == 2
-    assert 'por qué' in capsys.readouterr().err
+    assert 'say why it is skipped' in capsys.readouterr().err
 
 
 def test_skip_an_id_the_store_does_not_have_says_so(tmp_path, capsys):
     assert fb.main(['--store', str(tmp_path), 'skip', '0123456789ab', '--porque', 'cubierta']) == 0
-    assert 'no está en el almacén' in capsys.readouterr().out
+    assert 'not in the store' in capsys.readouterr().out
 
 
 def test_a_broken_skipped_file_stops_the_dump(tmp_path, capsys):
