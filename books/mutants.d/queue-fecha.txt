@@ -1,0 +1,7 @@
+gwt_book_queue.py | if not rule: | if False: | a row without a rule says a dash
+gwt_book_queue.py | return 'acta' if rule in ACT_RULES else 'estimada' | return 'acta' | a year derived from a relative is a guess
+gwt_book_queue.py | ACT_RULES = ('baptism', 'age-in-act', 'burial') | ACT_RULES = () | the person's own act makes the year a date
+gwt_book_queue.py | 'fecha': folio.get('fecha') or '-', | 'fecha': '-', | the ready row carries the provenance
+gwt_book_queue.py | 'porque': folio.get('porque') or '-', | 'porque': '-', | the ready row says which act would fix the year
+gwt_book_queue.py | con = [r for r in rows if r.get('lugar')] | con = list(rows) | a row without a parish is left out on purpose
+gwt_book_queue.py |     if repeated: |     if False: | a repeated id in the list is counted

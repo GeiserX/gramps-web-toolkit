@@ -13,9 +13,9 @@ HEADER = 'book\tplace\tfirst_year\tlast_year\ttotal\n'
 LOG_HEADER = 'book\timage\tdate\tnote\tseen\n'
 
 
-def person(pid, year, place=None, priority='link-unproven', generation=3, missing=('birth',)):
+def person(pid, year, place=None, priority='link-unproven', generation=3, missing=('birth',), rule='child-25'):
     return dict(person=pid, generation=generation, missing=list(missing), priority=priority,
-                hint=dict(year=year, place=place, rule='child-25'))
+                hint=dict(year=year, place=place, rule=rule))
 
 
 def books(*rows):
@@ -145,14 +145,14 @@ class Folios(unittest.TestCase):
         log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
         out = self.run_folios('--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready')
         lines = out.splitlines()
-        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tvisor\tultima_vista\tfiable\tgeneracion\tretomar')
+        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tfecha\tporque\tcoleccion\tvista\tvisor\tultima_vista\tfiable\tgeneracion\tretomar')
         cells = [line.split('\t') for line in lines[1:]]
         self.assertTrue(cells, 'the ready view lists the folios to open')
         self.assertEqual(cells[0][2], 'Zorvalo')                                   # the parish, from the sheet
-        self.assertEqual(cells[0][4], 'DEMO-1 (https://example.invalid/ficha/1)')   # the collection and its ficha
+        self.assertEqual(cells[0][6], 'DEMO-1 (https://example.invalid/ficha/1)')   # the collection and its ficha
         self.assertEqual(cells[0][0], 'P1,P2')                                      # one view serves both people
-        self.assertEqual(cells[0][6], '-')                                          # sin columna ark no hay direccion
-        self.assertEqual([int(c[5]) for c in cells], sorted(int(c[5]) for c in cells),
+        self.assertEqual(cells[0][8], '-')                                          # sin columna ark no hay direccion
+        self.assertEqual([int(c[7]) for c in cells], sorted(int(c[7]) for c in cells),
                          'the next view to open comes first')
 
     def test_ready_says_the_generation_of_each_person_the_folio_serves(self):
@@ -196,13 +196,13 @@ class Folios(unittest.TestCase):
         out = StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready'])
-        vistas = [int(line.split('\t')[5]) for line in out.getvalue().splitlines()[1:] if line.split('\t')[5] != '-']
+        vistas = [int(line.split('\t')[7]) for line in out.getvalue().splitlines()[1:] if line.split('\t')[7] != '-']
         self.assertTrue(all(v > 420 for v in vistas), 'ningún folio que no pase de la última vista leída')
         self.assertIn('1 folio(s) ya leídos no van en la lista', err.getvalue())
         otra = StringIO()
         with redirect_stdout(otra), redirect_stderr(err):
             Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--desde-ultima'])
-        todas = [int(line.split('\t')[5]) for line in otra.getvalue().splitlines()[1:] if line.split('\t')[5] != '-']
+        todas = [int(line.split('\t')[7]) for line in otra.getvalue().splitlines()[1:] if line.split('\t')[7] != '-']
         self.assertTrue(any(v <= 420 for v in todas), '--desde-ultima las enseña todas')
 
     def test_ready_can_be_limited_to_the_next_folios(self):
@@ -236,7 +236,38 @@ class Folios(unittest.TestCase):
     def test_ready_says_dash_when_the_sheet_has_no_parish_and_no_ficha(self):
         miss, sheet, log = self.files([person('P1', 1770)], ['B1\t\t1700\t1800\t640\t'])
         cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()[1].split('\t')
-        self.assertEqual((cells[2], cells[4]), ('-', 'B1'))
+        self.assertEqual((cells[2], cells[6]), ('-', 'B1'))
+
+    def test_a_year_from_the_person_own_act_is_a_date(self):
+        miss, sheet, log = self.files([person('P1', 1770, rule='baptism')], ['B1\tZorvalo\t1700\t1800\t640\t'])
+        cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()[1].split('\t')
+        self.assertEqual(cells[4], 'acta')
+
+    def test_a_year_derived_from_a_relative_is_marked_as_a_guess(self):
+        miss, sheet, log = self.files([person('P1', 1770, rule='child-25')], ['B1\tZorvalo\t1700\t1800\t640\t'])
+        cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()[1].split('\t')
+        self.assertEqual(cells[4], 'estimada', 'the window of an estimated year is a conjecture')
+
+    def test_a_row_without_a_rule_says_dash(self):
+        miss, sheet, log = self.files([person('P1', 1770, rule=None)], ['B1\tZorvalo\t1700\t1800\t640\t'])
+        cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()[1].split('\t')
+        self.assertEqual(cells[4], '-')
+
+    def test_the_row_says_which_act_would_fix_an_estimated_year(self):
+        miss, sheet, log = self.files([person('P1', 1770, rule='child-25')], ['B1\tZorvalo\t1700\t1800\t640\t'])
+        cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()[1].split('\t')
+        self.assertEqual(cells[5], 'earliest child baptism')
+
+    def test_a_person_without_a_parish_can_be_left_out_on_purpose(self):
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770, place='Zorvalo')],
+                                      ['B1\tZorvalo\t1700\t1800\t640\t'])
+        err = StringIO()
+        with redirect_stdout(StringIO()), redirect_stderr(err):
+            Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--exigir-parroquia'])
+        self.assertIn('1 persona(s) sin parroquia fuera de la cola', err.getvalue())
+        cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready',
+                                '--exigir-parroquia').splitlines()[1].split('\t')
+        self.assertEqual(cells[0], 'P2', 'the person with no parish is not in the queue')
 
     def test_the_json_keeps_the_rows_and_adds_the_folios(self):
         miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770), person('P3', 1770)],
@@ -641,3 +672,17 @@ def test_an_index_with_ark_but_no_image_has_no_viewer_address(tmp_path):
     cells = dict(zip(out.getvalue().splitlines()[0].split('\t'), out.getvalue().splitlines()[1].split('\t')))
     assert cells['vista'] == '-'
     assert cells['visor'] == '-'
+
+
+def test_a_repeated_id_in_the_list_is_counted_and_kept_once(tmp_path):
+    # la lista puede venir con la misma persona dos veces: se queda su primera fila y se dice cuantas se repiten
+    miss = tmp_path / 'm.json'
+    miss.write_text(json.dumps(dict(people=[person('P1', 1770), person('P1', 1770)])), encoding='utf-8')
+    sheet = tmp_path / 'b.tsv'
+    sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tkind\nDEMO-1\tZorvalo\t1700\t1800\t640\t\n', encoding='utf-8')
+    log = tmp_path / 'l.tsv'
+    log.write_text(LOG_HEADER, encoding='utf-8')
+    err = StringIO()
+    with redirect_stdout(StringIO()), redirect_stderr(err):
+        Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
+    assert '1 id(s) repetidos en la lista' in err.getvalue()
