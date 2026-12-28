@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 from io import BytesIO
 import json
@@ -186,6 +187,95 @@ def image_address(fonds, commune, cote, vue):
     folder, prefix = FONDS[fonds]
     unit = f'{prefix}_{int(m[1]):03d}_{int(m[2]):03d}'
     return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}.jpg'
+
+
+ARKS_FILE = 'arks.tsv'
+ARK_ID = re.compile(r'vta[A-Za-z0-9]{4,80}', re.ASCII)
+ARK_HEADER = 'cote\tark\trecorded\n'
+
+
+def arks_path(explicit=None):
+    """Where the cote to ark map lives: the file given, else $GWT_STATE_DIR/arks.tsv, else the usual state dir."""
+    if explicit is not None:
+        return Path(explicit)
+    return Path(os.environ.get('GWT_STATE_DIR') or Path.home() / '.local' / 'state' / 'gwt') / ARKS_FILE
+
+
+def read_arks(path):
+    """{cote: (ark, recorded)} from the map. A missing file is an empty map; a row that is not cote, ark and date
+    is refused, because a half-read map would send the reader to another book without saying so."""
+    if not path.is_file():
+        return {}
+    rows = {}
+    for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line.strip() or (number == 1 and line.split('\t')[0] == 'cote'):
+            continue
+        cells = line.split('\t')
+        if len(cells) != 3 or not COTE.fullmatch(cells[0]) or not ARK_ID.fullmatch(cells[1]):
+            raise Invalid(f'{path}: la linea {number} no es cota, ark y fecha')
+        rows[cells[0]] = (cells[1], cells[2])
+    return rows
+
+
+def record_ark(path, cote, ark, today):
+    """One cote keeps one ark: 'added', 'already' when the same pair is recorded again, 'conflict' when the cote
+    already carries another ark, and then nothing is written."""
+    rows = read_arks(path)
+    if cote in rows:
+        return 'already' if rows[cote][0] == ark else 'conflict'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh = not path.exists() or not path.read_text(encoding='utf-8').strip()
+    with path.open('a', encoding='utf-8') as fh:
+        if fresh:
+            fh.write(ARK_HEADER)
+        fh.write(f'{cote}\t{ark}\t{today}\n')
+    return 'added'
+
+
+def manifest_for(rows, cote):
+    """The manifest address of a cote already in the map: the step that used to mean opening the viewer."""
+    if cote not in rows:
+        raise Unavailable('esa cota no tiene ark anotado; anotalo una vez con --ark')
+    return f'{HOST}/ark:/57457/{rows[cote][0]}/manifest'
+
+
+def ark_command(a):
+    """`ark`: record a cote once, or give back the manifest address of one already recorded."""
+    try:
+        if not COTE.fullmatch(a.cote):
+            raise Invalid('se requiere --cote SERIE/UNIDAD, por ejemplo DEMO-900/6')
+        path = arks_path(a.file)
+        if a.ark is not None:
+            if not ARK_ID.fullmatch(a.ark):
+                raise Invalid('se requiere --ark vta... tal como lo muestra el visor')
+            today = a.fecha or datetime.date.today().isoformat()
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today):
+                raise Invalid('--fecha va como 2026-12-28')
+            result = record_ark(path, a.cote, a.ark, today)
+            if result == 'conflict':
+                print(f'gwt-ad41: la cota {a.cote} ya tiene otro ark anotado; no se escribe nada', file=sys.stderr)
+                return 1
+            if a.json:
+                print(json.dumps({'cota': a.cote, 'ark': a.ark, 'fecha': today, 'resultado': result,
+                                  'manifiesto': f'{HOST}/ark:/57457/{a.ark}/manifest',
+                                  'fichero': str(path)}, ensure_ascii=False))
+            else:
+                print(f'{a.cote}\t{a.ark}\t{result}')
+            return 0
+        rows = read_arks(path)
+        manifest = manifest_for(rows, a.cote)
+        if a.json:
+            print(json.dumps({'cota': a.cote, 'ark': rows[a.cote][0], 'fecha': rows[a.cote][1],
+                              'manifiesto': manifest, 'fichero': str(path)}, ensure_ascii=False))
+        else:
+            print(manifest)
+        return 0
+    except Unavailable as exc:
+        print(f'gwt-ad41: {exc}', file=sys.stderr)
+        return 1
+    except Invalid as exc:
+        print(f'gwt-ad41: {exc}', file=sys.stderr)
+        return 2
 
 
 def halves(dimensions):
@@ -397,12 +487,21 @@ def main(argv=None, *, opener=None, gate=None):
         else:
             q.add_argument('--desde', type=int, default=0, help='última vista que se sabe que existe')
             q.add_argument('--hasta', type=int, help='primera vista que se sabe que falta')
+    q = s.add_parser('ark', help='anotar una vez la cota con su ark, o dar el manifiesto de una cota ya anotada',
+                     allow_abbrev=False)
+    q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
+    q.add_argument('--ark', help='vta... tal como lo muestra el visor: lo anota en el mapa')
+    q.add_argument('--file', type=Path, help='el mapa (por defecto $GWT_STATE_DIR/arks.tsv, si no el estado del usuario)')
+    q.add_argument('--fecha', help='el dia en que se anota (por defecto hoy)')
+    q.add_argument('--json', action='store_true')
     q = s.add_parser('url', help='construir la dirección de imagen desde cota y vista, sin red', allow_abbrev=False)
     q.add_argument('--fondo', choices=sorted(FONDS), default='e-depot')
     q.add_argument('--comuna', required=True, help='carpeta de la comuna tal como va en la ruta del archivo')
     q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
     q.add_argument('--vue', type=int, required=True)
     a = p.parse_args(argv)
+    if a.cmd == 'ark':
+        return ark_command(a)
     if a.cmd == 'url':
         try:
             print(image_address(a.fondo, a.comuna, a.cote, a.vue))

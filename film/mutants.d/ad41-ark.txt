@@ -1,0 +1,6 @@
+gwt_ad41.py | if cote in rows: | if False: | a cote already recorded is not written again
+gwt_ad41.py | return 'already' if rows[cote][0] == ark else 'conflict' | return 'already' | another ark for the same cote is a conflict
+gwt_ad41.py | raise Unavailable('esa cota no tiene ark anotado; anotalo una vez con --ark') | raise Unavailable('sin ark') | a cote with no ark says so
+gwt_ad41.py | if not ARK_ID.fullmatch(a.ark): | if False: | an ark that is not an ark is refused
+gwt_ad41.py | if len(cells) != 3 or not COTE.fullmatch(cells[0]) or not ARK_ID.fullmatch(cells[1]): | if len(cells) != 3: | a malformed map row stops the read
+gwt_ad41.py | if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today): | if False: | the recorded date is a date
