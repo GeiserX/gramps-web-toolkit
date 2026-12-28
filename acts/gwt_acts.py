@@ -111,6 +111,18 @@ def type_problems(get):
     return out
 
 
+def line_problems(get, min_line_px):
+    """A name or an age read on a text line lower than the floor was read at page resolution, not on the act."""
+    if not min_line_px or get('state') != 'verificado-zoom':
+        return []
+    text = get('line_px')
+    if not (text.isascii() and text.isdecimal()):
+        return ['verificado-zoom needs line_px, the height in pixels of a text line in the image read (--min-line-px)']
+    if int(text) < min_line_px:
+        return [f'line_px {int(text)} is below --min-line-px {min_line_px}: cut the region at native size and read again']
+    return []
+
+
 def zoom_problems(get):
     out = []
     if get('state') == 'verificado-zoom':
@@ -153,7 +165,7 @@ def source_conflicts(card):
             out.append(f'CONFLICT {prefix} name: card says {name}; {prefix} says {other_name}')
     return out
 
-def card_problems(card, *, require_act_body=False):
+def card_problems(card, *, require_act_body=False, min_line_px=0):
     """Why this card is rejected: a list of short messages, empty when it is fine."""
     def get(k):
         return (card.get(k) or '').strip()
@@ -165,6 +177,7 @@ def card_problems(card, *, require_act_body=False):
     if get('state') not in STATES:
         out.append(f'state must be one of {", ".join(STATES)}')
     out += zoom_problems(get)
+    out += line_problems(get, min_line_px)
     out += republican_problems(get)
     out += source_problems(get, require_act_body=require_act_body)
     return out
@@ -282,13 +295,13 @@ def conflicts(card, qual, iso, tied, by_id):
     return out
 
 
-def check(cards, dump=None, *, require_act_body=False):
+def check(cards, dump=None, *, require_act_body=False, min_line_px=0):
     """A list of (card id, verdict, detail, failed)."""
     people = cross.tree_people(dump) if dump else []
     by_id = tree_dates(dump) if dump else {}
     results = []
     for card in cards:
-        problems = card_problems(card, require_act_body=require_act_body)
+        problems = card_problems(card, require_act_body=require_act_body, min_line_px=min_line_px)
         if problems:
             results.append((card['card'], 'rejected', '; '.join(problems), True))
             continue
@@ -583,6 +596,8 @@ def main(argv=None):
     c.add_argument('--dump', help='a gwt-check tree dump (JSON)')
     c.add_argument('--require-act-body', action='store_true',
                    help='require explicit source_kind=act-body on verificado-zoom cards')
+    c.add_argument('--min-line-px', type=int, default=0,
+                   help='reject verificado-zoom cards whose line_px (text line height in the image read) is lower; off by default')
     c.add_argument('--no-hints', action='store_true',
                    help='do not print the leads of a marriage that names a curator (they are printed by default)')
     c.add_argument('--country', default='fr', choices=sorted(MAJORITY),
@@ -601,7 +616,8 @@ def main(argv=None):
                   + ', '.join(CARD_COLUMNS) + '; see docs/acts.md', file=sys.stderr)
             return 2
         dump = json.load(open(args.dump, encoding='utf-8')) if args.dump else None
-        results = check(cards, dump, require_act_body=args.require_act_body)
+        results = check(cards, dump, require_act_body=args.require_act_body,
+                        min_line_px=args.min_line_px)
     except (OSError, ValueError, KeyError, csv.Error) as e:
         print(f'gwt-acts: cannot read the cards or the dump: {e}', file=sys.stderr)
         return 2

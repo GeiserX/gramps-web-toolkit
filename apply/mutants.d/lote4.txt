@@ -1,0 +1,2 @@
+gwt_apply/ops.py |             held = self._holders("Tag", handle) |             held = set() | a tag still carried is kept
+gwt_apply/ops.py |             if name in self._tag_deletes:  # a rerun |             if False:  # a rerun | verify of remove then delete lands

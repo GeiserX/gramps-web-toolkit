@@ -254,6 +254,7 @@ DESCRIBERS = {
     "merge_source": _merge("source"),
     "merge_citation": _merge("citation"),
     "merge_repository": _merge("repository"),
+    "delete_tag": lambda op, c: f"{'Borra la etiqueta' if c.lang == 'es' else 'Deletes the tag'} {op.get('name')}",
     "delete": lambda op, c: f"{'Borra' if c.lang == 'es' else 'Deletes'} {c.tgt(op['object'])}",
     "delete_place": lambda op, c: f"{'Borra' if c.lang == 'es' else 'Deletes'} {c.w['place']} {c.ref(op['place'])}{_reason(op, c)}",
 }

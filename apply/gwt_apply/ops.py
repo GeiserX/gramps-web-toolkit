@@ -70,6 +70,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "attach_existing": ({"object", "attach"}, {"expect", "rect"}),
     "add_tag": ({"target", "name"}, set()),
     "remove_tag": ({"target", "name"}, {"expect"}),
+    "delete_tag": ({"name", "expect_unreferenced"}, {"expect"}),
     "move_event": ({"event", "from", "to"}, {"role"}),
     "unlink_event": ({"event", "from"}, {"expect"}),
     "dedupe_list": ({"target", "list"}, set()),
@@ -714,7 +715,7 @@ def validate(ops: list[dict]) -> list[str]:
                                                              "add_note", "add_transcription") else []:
                 cls, _ = _parse_target(spec)
                 _check_carrier(cls, lst, attaching=True)
-            if "expect" in op and name in ("detach", "fix_ref", "remove_tag", "unlink_child", "attach_existing", "delete",
+            if "expect" in op and name in ("detach", "fix_ref", "remove_tag", "unlink_child", "attach_existing", "delete", "delete_tag",
                                            "remove_alternate_name", "unlink_event", "unlink_spouse") and (
                     op["expect"] not in EXPECT):
                 raise ValueError(f"expect is one of {list(EXPECT)}")
@@ -727,6 +728,8 @@ def validate(ops: list[dict]) -> list[str]:
                     raise ValueError("rect is [x1, y1, x2, y2]: whole percentages 0-100 of the image, x1 < x2, y1 < y2")
             if "force" in op and op["force"] is not True:
                 raise ValueError("force is true or absent")
+            if name == "delete_tag" and op.get("expect_unreferenced") is not True:
+                raise ValueError("expect_unreferenced: true is required: delete_tag only takes a tag nothing carries")
             if name == "delete":
                 _delete_object(op.get("object"))
                 if op.get("expect_unreferenced") is not True:
@@ -1176,6 +1179,7 @@ class Applier:
 
     def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
         self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
+        self._tag_deletes = {op["name"].strip() for op in ops if op.get("op") == "delete_tag"}
         self._amended = _amended_people(ops)
         self._merge_of, self._winners = {}, {}
         for i, op in enumerate(ops):
@@ -2680,6 +2684,9 @@ class Applier:
         name = op["name"].strip()
         handles = {t["handle"] for t in self.c.list_all("Tag", ["name"]) if t.get("name") == name}
         if not handles:
+            if name in self._tag_deletes:  # a rerun or --verify of a list that also deletes it: it landed
+                self._absent(op, f"the tree has no tag {name!r}")
+                return
             raise Conflict(f"the tree has no tag {name!r}; check the name")
         for h in handles:
             self.c.get("Tag", h)  # read, so a snapshot apply checks it was not renamed since
@@ -2691,6 +2698,29 @@ class Applier:
         before = copy.deepcopy(target)
         target["tag_list"] = keep
         self.save(before, target)
+
+    def delete_tag(self, op):
+        """Delete a tag no object carries any more (remove_tag it first). The tag goes in the log, so --revert makes
+        it again. A server that does not say what points at a tag is not trusted to mean that nothing does."""
+        name = op["name"].strip()
+        found = [t["handle"] for t in self.c.list_all("Tag", ["name"]) if t.get("name") == name]
+        if not found:
+            self._absent(op, f"the tree has no tag {name!r}")
+            return
+        for handle in found:
+            obj = self.c.get("Tag", handle)
+            obj.setdefault("_class", "Tag")
+            if not self.c.offline and "backlinks" not in (self.c.get_live("Tag", handle, backlinks=True) or {}):
+                raise Conflict(f"the server does not say what carries the tag {name!r}; nothing was deleted")
+            held = self._holders("Tag", handle)
+            if held:
+                raise Conflict(f"tag {name!r} is still on {len(held)} object(s); remove_tag it first, nothing was deleted")
+            kept = {k: v for k, v in obj.items() if k not in ("_read", "_snap", "backlinks", "extended", "profile")}
+            self.actions.append(f"delete Tag {name!r}: {json.dumps(kept, ensure_ascii=False)}")
+            self.reasons.append(f"missing: delete Tag {name!r}")
+            self.c.remove("Tag", handle, record=kept)
+            self.wrote = True
+        self._tags.pop(name, None)
 
     def _reindex(self, person: dict, old_refs: list) -> None:
         """birth_ref_index and death_ref_index point at the same event after event_ref_list changed. When that

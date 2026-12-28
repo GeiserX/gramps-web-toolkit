@@ -14,7 +14,7 @@ from .client import ApiError, Client, url_problem
 from .report import check, check_names
 from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
-from . import media, server
+from . import bulk, media, server
 from .subset import parse_only, parse_since, select
 from .tree import READ_MARGIN, BadInput, Tree, load, save
 
@@ -466,6 +466,61 @@ def _command_cite_gaps(args):
         print_gaps(rep, args.limit)
     return 0
 
+def _new_file(path: str, text: str) -> None:
+    try:
+        with open(path, "x", encoding="utf-8") as fh:
+            fh.write(text)
+    except OSError as exc:
+        raise BadInput(f"cannot write {path}: {exc}") from exc
+
+
+def _jsonl(ops: list[dict]) -> str:
+    return "".join(json.dumps(op, ensure_ascii=False) + "\n" for op in ops)
+
+
+def _dumped(path: str) -> Tree:
+    tree = load(path)
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup is not enough; use a dump")
+    return tree
+
+
+def _command_tags(args):
+    tree = _dumped(args.tree)
+    if args.action == "list":
+        for name, uses in sorted(bulk.tag_uses(tree).items()):
+            print(f"{len(uses)}\t{name}")
+        return 0
+    if not (args.names and args.out and args.ruling) or (args.action == "merge") != bool(args.into):
+        raise BadInput("merge and delete need --from, --out and --ruling; merge also --into, delete never")
+    try:
+        with open(args.names, encoding="utf-8") as fh:
+            names = [line.strip() for line in fh if line.strip()]
+    except (OSError, ValueError) as exc:
+        raise BadInput(f"--from {args.names}: {exc}") from exc
+    ops, trace = bulk.tag_changes(tree, names, args.into, args.ruling)
+    if args.trace:
+        _new_file(args.trace, "tag\tinto\tkind\tgramps_id\n" + "".join("\t".join(row) + "\n" for row in trace))
+    _new_file(args.out, _jsonl(ops))
+    print(f"{len(ops)} operations written to {args.out}; nothing changed: dry-run it with gwt-apply {args.out}")
+    return 0
+
+
+def _command_uncited(args):
+    if args.mark_estimated and not (args.note and args.ruling):
+        raise BadInput("--mark-estimated needs --note and --ruling")
+    rows = bulk.uncited(_dumped(args.tree))
+    print("event\ttype\tdate\tmarkable")
+    for row in rows:
+        print(f"{row['event']}\t{row['type']}\t{row['date']}\t{'yes' if row['markable'] else 'no'}")
+    if args.mark_estimated:
+        ops = bulk.estimate_changes(rows, args.note, args.ruling)
+        _new_file(args.mark_estimated, _jsonl(ops))
+        print(f"{len(ops) // 2} of {len(rows)} events in {args.mark_estimated}; the rest already carry a quality "
+              "or a date that cannot be written back", file=sys.stderr)
+    return 0
+
+
 def _command_fill_places(args):
     from .fill import print_places, propose_places, write_ops
     tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
@@ -604,6 +659,8 @@ COMMAND_HANDLERS = {
     'cite-gaps': _command_cite_gaps,
     'evidence-conflicts': _command_evidence_conflicts,
     'fill-places': _command_fill_places,
+    'tags': _command_tags,
+    'uncited': _command_uncited,
     'insight': _command_insight,
     'repos': _command_repos,
 }
@@ -805,6 +862,21 @@ def main(argv: list[str] | None = None) -> int:
                                  "Private records and links never appear. The output alone is not cleared for sharing")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     live_opts(p)
+
+    p = sub.add_parser("tags", help="list tags, or write the change list that merges or deletes many; reads a dump")
+    p.add_argument("action", choices=("list", "merge", "delete"))
+    p.add_argument("tree", help="dump file")
+    p.add_argument("--from", dest="names", metavar="FILE", help="merge and delete: tag names, one per line")
+    p.add_argument("--into", help="merge: the tag that stays")
+    p.add_argument("--out", help="merge and delete: the gwt-apply change list to write (new file)")
+    p.add_argument("--trace", help="merge and delete: TSV of tag, new tag, kind and Gramps ID of every change (new file)")
+    p.add_argument("--ruling", help="merge and delete: the decision the changes come from")
+
+    p = sub.add_parser("uncited", help="events with a date and no citation; optionally the change list that marks them estimated")
+    p.add_argument("tree", help="dump file")
+    p.add_argument("--mark-estimated", metavar="OUT", help="write the gwt-apply change list (new file); applies nothing")
+    p.add_argument("--note", help="with --mark-estimated: the note that says where the dates come from")
+    p.add_argument("--ruling", help="with --mark-estimated: the decision the changes come from")
 
     p = sub.add_parser("fill-places", help="for each event with no place, the place its own citations name, with the quote; proposals only")
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")

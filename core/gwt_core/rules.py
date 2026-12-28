@@ -16,7 +16,13 @@ from __future__ import annotations
 import datetime
 import functools
 import re
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 and older
+    import sys
+    raise SystemExit('gramps-web-toolkit: this tool needs Python 3.11 or newer, this is %d.%d. Run it with a newer '
+                     'interpreter (python3.11 <path to the tool> ...) or install the toolkit with '
+                     '"uv tool install --python 3.11 ...".' % sys.version_info[:2]) from None
 import unicodedata
 from importlib import resources
 

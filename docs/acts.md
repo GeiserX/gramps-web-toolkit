@@ -170,3 +170,7 @@ signatura del catalogo, que es la que va en la cita, y admite una columna opcion
 propia hoja. Cuando las dos discrepan, `gwt-acts check` lo avisa por stderr con el identificador de la ficha y los
 dos valores, y la ficha sigue siendo valida: los codigos de salida no cambian y la tabla de salida tampoco. Si
 `cote_ink` falta, viene vacia o solo difiere en mayusculas y espacios, no se dice nada.
+
+## A floor for names and ages
+
+`gwt-acts check CARDS.tsv --min-line-px N` rejects a `verificado-zoom` card whose `line_px` column (height in pixels of a line of text in the image it was read on) is missing or below `N`. A name or an age read at page resolution is not a reading. Off by default: the toolkit sets no `N`.

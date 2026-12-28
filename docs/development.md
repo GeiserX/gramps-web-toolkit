@@ -123,3 +123,5 @@ Run the independent local structural tests with Python 3.11 or later:
 ```sh
 python3 .github/scripts/test_site_check_guide_fields.py
 ```
+
+A tool that needs `tomllib` run on Python 3.10 or older says that it needs 3.11 and how to run it, instead of a `ModuleNotFoundError`.

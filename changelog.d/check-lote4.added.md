@@ -1,0 +1,4 @@
+- `gwt-check tags` (list, merge, delete) and `gwt-check uncited` (with `--mark-estimated`) write change lists for bulk tag work and for dated events with no citation; `gwt-apply` gains `delete_tag`.
+- `gwt-ad41 halves`: the crop boxes of both pages of a double page, at native size.
+- `gwt-acts check --min-line-px`: rejects a name or age read below a chosen line height.
+- `gwt-clues`: kind `annual-list` for the priest's yearly household lists, always a clue.

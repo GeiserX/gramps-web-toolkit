@@ -896,3 +896,18 @@ Keep the packet and any report private. The default shows only a fixed status me
 ## Which tree was checked: the date of the dump
 
 `gwt-check check DUMP` prints on standard error when the dump was read and how old it is. With `--fresh --config FILE` it also asks the server for its last transaction and refuses (exit 2, nothing checked) a dump read before it, naming that transaction. Dump again with `gwt-check dump NEW.json.gz`. `--fresh` needs a login that can read the transaction history.
+
+## Bulk tags and dates with no citation
+
+`gwt-check tags` and `gwt-check uncited` read a dump and write [gwt-apply](apply.md) change lists. Neither touches the tree: dry-run the list, apply it, and keep its log, which is the trace `--revert` works from.
+
+```
+gwt-check tags list DUMP
+gwt-check tags merge DUMP --from names.txt --into NAME --out merge.jsonl --ruling TEXT [--trace trace.tsv]
+gwt-check tags delete DUMP --from names.txt --out delete.jsonl --ruling TEXT [--trace trace.tsv]
+gwt-check uncited DUMP [--mark-estimated mark.jsonl --note TEXT --ruling TEXT]
+```
+
+`names.txt` holds one tag name per line. `merge` adds the tag that stays, removes the others and deletes them; `delete` removes and deletes them. A name the dump lacks stops the whole command. `--trace` writes tag, new tag, kind and Gramps ID of every change. Outputs are new files, never overwritten.
+
+`uncited` lists every event that has a date and no citation. With `--mark-estimated`, each one that has no quality yet and whose date can be written back (Gregorian, no dual year) gets `update_event` to `estimated` and a note with `--note`; the rest show `markable no`.

@@ -1,0 +1,2 @@
+gwt_ad41.py |         while width * -(-h // strips) > PIXEL_LIMIT: |         while False: | every strip fits one request
+gwt_ad41.py |             result['recortes'] = halves(result['dimensiones_imagen']) |             pass | halves answers the boxes

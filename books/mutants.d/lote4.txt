@@ -1,0 +1,1 @@
+gwt_books.py |         if name != 'dup-acts': |         if False: | --log is accepted after the command

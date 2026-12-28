@@ -21,3 +21,7 @@ The columns are `person`, `kind`, `book`, `ark`, `image`, `year`, `state`, `note
 `tally` gives one line per person. Names are compared without case, accents or extra spaces, so `José Sample` and `jose  sample` are one person. A page counts once however many clues it gave, so reading the same image twice adds nothing. It prints an `ALERT` when a person reaches `--threshold` appearances (default 3), when a `marriage` (`boda`, `matrimonio`) turns up, or when a `child` (`hijo`) does. `--json` gives the same as data. An alert says "go and look", not "this is the person": the register has no way to tell two people with one name apart.
 
 Use [gwt-coverage](coverage.md) for which images were read, and [gwt-novelty](novelty.md) before reporting a finding.
+
+## Yearly lists of households
+
+The priest's yearly list (status animarum) goes in with `--kind annual-list` (also `lista-anual`, `status-animarum`, all stored as `annual-list`) and `--state clue`. `--state fact` is refused: it points at a household, it proves nothing. `list` and `tally` show it like any other clue.

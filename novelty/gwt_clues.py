@@ -18,6 +18,8 @@ _ALIAS = {'indicio': 'clue', 'hecho': 'fact'}
 # kinds that mean the couple was found as a couple, or has a child: worth an alert on their own
 MARRIAGE = ('marriage', 'boda', 'matrimonio')
 CHILD = ('child', 'hijo', 'baptism-of-child')
+# a priest's yearly list of households (status animarum): indexed apart, always a clue, never a proof
+ANNUAL_LIST = ('annual-list', 'lista-anual', 'status-animarum')
 
 
 def fold(text):
@@ -49,6 +51,10 @@ def add(path, row):
     if state not in STATES:
         raise ValueError(f'state must be one of {STATES} (or {tuple(_ALIAS)})')
     row = {c: clean(row.get(c)) for c in COLS}
+    if fold(row['kind']) in ANNUAL_LIST:
+        if state != 'clue':
+            raise ValueError('a yearly list of households is a clue, never a fact: use --state clue')
+        row['kind'] = ANNUAL_LIST[0]
     if not fold(row['person']):
         raise ValueError('a clue needs a person')
     if not row['book'] or not row['image']:

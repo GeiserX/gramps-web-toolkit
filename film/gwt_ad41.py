@@ -182,6 +182,20 @@ def image_address(fonds, commune, cote, vue):
     return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}.jpg'
 
 
+def halves(dimensions):
+    """The --recorte boxes of each page of a double page, at native size. A page over the pixel limit of one request
+    is cut into horizontal strips, top to bottom."""
+    w, h = dimensions
+    out = {}
+    for side, x, width in (('left', 0, w // 2), ('right', w // 2, w - w // 2)):
+        strips = -(-width * h // PIXEL_LIMIT)
+        while width * -(-h // strips) > PIXEL_LIMIT:
+            strips += 1
+        step = -(-h // strips)
+        out[side] = [f'{x},{y},{width},{min(step, h - y)}' for y in range(0, h, step)]
+    return out
+
+
 def _challenge(body, url):
     if challenge(body, url):
         return True
@@ -269,6 +283,7 @@ def main(argv=None, *, opener=None, gate=None):
     p = argparse.ArgumentParser(prog='gwt-ad41', description=__doc__, allow_abbrev=False)
     s = p.add_subparsers(dest='cmd', required=True)
     for name, desc in [('manifest', 'recuento de vistas del manifiesto'), ('view', 'cita de una sola vista pública'),
+                       ('halves', 'las cajas --recorte de las dos páginas de una vista doble, a tamaño nativo'),
                        ('image', 'guardar localmente un JPEG de una sola vista pública')]:
         q = s.add_parser(name, help=desc, allow_abbrev=False)
         q.add_argument('manifest', help='URL HTTPS /manifest del visor oficial AD41')
@@ -307,6 +322,8 @@ def main(argv=None, *, opener=None, gate=None):
             result = {'archivo': ARCHIVE, 'manifiesto': a.manifest, 'total_vistas': len(pages)}
         else:
             result, service = view(pages, a.manifest, a.vista)
+        if a.cmd == 'halves':
+            result['recortes'] = halves(result['dimensiones_imagen'])
         if a.cmd == 'image':
             image_url, expected = image_request(service, result['dimensiones_imagen'], a.recorte)
             data = _read(opener, gate, image_url, 'image/jpeg', IMAGE_LIMIT)

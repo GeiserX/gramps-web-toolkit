@@ -1,0 +1,2 @@
+- `gwt-books` and `gwt-film` accept `--log` after the command too, and each command's help says so.
+- On Python 3.10 the tools that need `tomllib` say what to run instead of failing with `ModuleNotFoundError`.

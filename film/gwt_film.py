@@ -770,6 +770,9 @@ def main(argv=None):
     comp = sub.add_parser('capture-complement', help='find a checked alternate image of the same act for a reread')
     comp.add_argument('manifest', metavar='JSON')
     comp.set_defaults(fn=cmd_capture_complement)
+    for command in sub.choices.values():  # --log before or after the command, and each help says so
+        command.add_argument('--log', default=argparse.SUPPRESS,
+                             help='anchor log TSV (default $GWT_FILM or ./films.tsv); accepted here or before the command')
     args = p.parse_args(argv)
     try:
         return args.fn(args)

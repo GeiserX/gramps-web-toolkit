@@ -1,0 +1,1 @@
+gwt_clues.py |         if state != 'clue': |         if False: | a yearly list is never a fact

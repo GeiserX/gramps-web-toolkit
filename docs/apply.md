@@ -635,3 +635,7 @@ Normal CLI updates now keep an exclusive-created private mode-0600 log, flush an
 After a timeout or server failure, the client reads once to distinguish the intended object, unchanged preimage, and divergent/unknown state **before an operation can be retried**. It never immediately resends the PUT. Divergence or unreadable reconciliation stops automatic retry; landed/unchanged states retain the existing operation-level re-read and idempotence path. Inspect a failed operation's private log before repeating it manually. Direct library callers must supply `log_path` to retain persistent preimages; normal CLI writes supply it automatically. Logs contain private tree data and must not be published.
 
 Pre-read, write and readback are separate requests, not atomic compare-and-swap. This does not establish exclusive access against every other writer, close the API3.25.1 If-Match/DbTxn timing gap, or prove complete backup restoration. Use the reviewed small scope and an appropriate operational window. Reversals must also preserve older reciprocal links and require their own preimages and checks.
+
+## delete_tag
+
+`{"op": "delete_tag", "key": "...", "ruling": "...", "name": "batch-1", "expect_unreferenced": true}` deletes a tag that no object carries (`remove_tag` it first, in the same list if wanted). A tag still on something is a conflict, and so is a server that does not say what carries it. `--revert` makes it again. Not yet tried against a live server.

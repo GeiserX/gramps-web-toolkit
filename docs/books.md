@@ -265,3 +265,5 @@ The operator's result gives counts only. `controls-observed` means all eligible 
 ```
 
 Attest the exact date of the cited act itself, not a date of birth quoted in a baptism or a date of death stated in a burial. Only assert `order_verified` when this section has checked chronological order. An earlier and a later view are both required; the closest anchors must both have verified exact dates. Here `review-view` suggests checking the recorded number, not a replacement view. A date on a bracket edge is `compatible`, which does not confirm the reference. Insufficient provenance, missing exact dates, absent brackets, inverted dates or non-view locators give `insufficient`. No citation IDs or supplied prose are echoed. The tool reads only the given JSON; a valid report exits 0 and malformed input exits 2 with no JSON.
+
+`--log` is accepted before or after the command (`gwt-books --log x next ...` or `gwt-books next --log x ...`); the same holds for `gwt-film`.

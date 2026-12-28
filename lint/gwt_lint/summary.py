@@ -41,7 +41,7 @@ def _kind(op):
         return "merge", name[6:]
     if name in ("link_event", "link_child", "link_repository", "attach_existing"):
         return "link", name.split("_", 1)[1] if "_" in name else name
-    if name in ("delete", "detach", "unlink_child", "unlink_repository", "remove_tag", "remove_alternate_name"):
+    if name in ("delete", "detach", "unlink_child", "unlink_repository", "remove_tag", "remove_alternate_name", "delete_tag"):
         return "remove", name.split("_", 1)[1] if "_" in name else "object"
     return "other", name
 

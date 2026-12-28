@@ -1,0 +1,223 @@
+{
+ "format": 1,
+ "tree": "DEMO-TREE",
+ "taken": "2026-12-28T08:00:00Z",
+ "objects": {
+  "people": [
+   {
+    "handle": "hP1",
+    "gramps_id": "DEMO-I1",
+    "gender": 1,
+    "private": false,
+    "primary_name": {
+     "first_name": "Demo",
+     "surname_list": [
+      {
+       "surname": "Zorvalo",
+       "primary": true
+      }
+     ]
+    },
+    "event_ref_list": [
+     {
+      "ref": "hE1",
+      "role": "Primary",
+      "citation_list": [
+       "hC1"
+      ]
+     },
+     {
+      "ref": "hD1",
+      "role": "Primary",
+      "citation_list": []
+     }
+    ],
+    "birth_ref_index": -1,
+    "death_ref_index": -1,
+    "family_list": [],
+    "parent_family_list": []
+   },
+   {
+    "handle": "hP2",
+    "gramps_id": "DEMO-I2",
+    "gender": 1,
+    "private": false,
+    "primary_name": {
+     "first_name": "Demo",
+     "surname_list": [
+      {
+       "surname": "Zorvalo",
+       "primary": true
+      }
+     ]
+    },
+    "event_ref_list": [
+     {
+      "ref": "hE2",
+      "role": "Primary",
+      "citation_list": [
+       "hC2"
+      ]
+     },
+     {
+      "ref": "hD2",
+      "role": "Primary",
+      "citation_list": []
+     }
+    ],
+    "birth_ref_index": -1,
+    "death_ref_index": -1,
+    "family_list": [],
+    "parent_family_list": []
+   },
+   {
+    "handle": "hP3",
+    "gramps_id": "DEMO-I3",
+    "gender": 1,
+    "private": false,
+    "primary_name": {
+     "first_name": "Demo",
+     "surname_list": [
+      {
+       "surname": "Zorvalo",
+       "primary": true
+      }
+     ]
+    },
+    "event_ref_list": [
+     {
+      "ref": "hD3",
+      "role": "Primary",
+      "citation_list": []
+     }
+    ],
+    "birth_ref_index": -1,
+    "death_ref_index": -1,
+    "family_list": [],
+    "parent_family_list": []
+   },
+   {
+    "handle": "hP4",
+    "gramps_id": "DEMO-I4",
+    "gender": 1,
+    "private": false,
+    "primary_name": {
+     "first_name": "Demo",
+     "surname_list": [
+      {
+       "surname": "Zorvalo",
+       "primary": true
+      }
+     ]
+    },
+    "event_ref_list": [
+     {
+      "ref": "hE4",
+      "role": "Primary",
+      "citation_list": [
+       "hC4"
+      ]
+     }
+    ],
+    "birth_ref_index": -1,
+    "death_ref_index": -1,
+    "family_list": [],
+    "parent_family_list": []
+   }
+  ],
+  "families": [],
+  "events": [
+   {
+    "handle": "hE1",
+    "type": "Birth",
+    "place": "hPL1",
+    "date": {
+     "year": 1750
+    },
+    "citation_list": [
+     "hC1"
+    ]
+   },
+   {
+    "handle": "hE2",
+    "type": "Birth",
+    "place": "hPL2",
+    "date": {
+     "year": 1760
+    },
+    "citation_list": [
+     "hC2"
+    ]
+   },
+   {
+    "handle": "hE4",
+    "type": "Birth",
+    "place": "hPL1",
+    "date": {
+     "year": 1770
+    },
+    "citation_list": [
+     "hC4"
+    ]
+   },
+   {
+    "handle": "hD1",
+    "type": "Death",
+    "date": {
+     "year": 1800
+    }
+   },
+   {
+    "handle": "hD2",
+    "type": "Death",
+    "date": {
+     "year": 1810
+    }
+   },
+   {
+    "handle": "hD3",
+    "type": "Death",
+    "date": {
+     "year": 1820
+    }
+   }
+  ],
+  "citations": [
+   {
+    "handle": "hC1",
+    "confidence": 3,
+    "page": "DEMO-ACTA-1",
+    "source_handle": "hS1"
+   },
+   {
+    "handle": "hC2",
+    "confidence": 3,
+    "page": "DEMO-ACTA-2",
+    "source_handle": "hS1"
+   },
+   {
+    "handle": "hC4",
+    "confidence": 3,
+    "page": "DEMO-ACTA-4",
+    "source_handle": "hS1"
+   }
+  ],
+  "places": [
+   {
+    "handle": "hPL1",
+    "name": "Almarzo"
+   },
+   {
+    "handle": "hPL2",
+    "name": "Villazul"
+   }
+  ],
+  "media": [],
+  "sources": [
+   {
+    "handle": "hS1",
+    "title": "DEMO-FUENTE-1"
+   }
+  ]
+ }
+}

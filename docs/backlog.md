@@ -81,6 +81,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#871): `--log` vale antes o despues del subcomando en `gwt-books` y `gwt-film`, y cada ayuda lo dice.
+
 ## 8. Falta una tabla de puntas con estados que cruce abanico y volcado
 
 **Que pasa.** Hoy las cifras del abanico y las del escritor discreparon (495 frente a 508) porque nadie cruzaba casilla, persona y si tiene padres. El cruce de nombres entre la tabla de estados y las casillas, hecho a mano esta noche, cazo dos filas con el Sosa mal puesto (734-735, y 512-515 que era 514-515): dos fallos reales en una noche.
@@ -183,6 +185,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#871): en 3.10 el mensaje dice que hace falta 3.11 y como ejecutar.
+
 ## 20. La ruta `iiif` de `gwt-fetch` falla entera en las unidades E-depot 259 de AD41
 
 **Que pasa.** Esas unidades no tienen `info.json` (404) y la ruta se para con un 404 sin contexto. Deberia decir que ese servidor no tiene endpoint IIIF de imagen, o ir por la imagen directa con el Referer del visor.
@@ -249,6 +253,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#871): `gwt-check tags merge|delete --from FILE --trace OUT` escribe la lista para `gwt-apply` (nueva op `delete_tag`, sin probar contra un servidor real).
+
 ## 27. Auditoria de fechas: faltan las dos acciones sobre eventos sin cita
 
 **Que pasa.** Hoy se hizo con scripts propios sobre 40+134 eventos: listar los eventos con fecha y sin cita, y marcarlos en bloque como estimados con nota de origen (una auditoria y un marcado en bloque (`audit` y `mark-estimated`)).
@@ -256,6 +262,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** No hay comando que liste ni que marque en bloque.
 
 **Coste.** M
+
+**Cerrada** (#871): `gwt-check uncited DUMP [--mark-estimated OUT --note TEXTO]`.
 
 ## 28. Anadir una referencia IIIF con region a una cita existente exige un script
 
@@ -459,6 +467,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#871): `gwt-ad41 halves` da las dos cajas; `url` y `view` ya daban la direccion y la resolucion de cada vista.
+
 ## 52. Falta convertir una caja de pantalla en region IIIF
 
 **Que pasa.** Se calibro el factor vertical a ojo y las cuatro primeras cosechas salieron descolocadas.
@@ -491,6 +501,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Abierta, hecha a medias** (#871): `gwt-acts check --min-line-px N` con la columna `line_px`; falta que Marco fije N y si va activo por defecto.
+
 ## 56. Las listas anuales del cura no se tratan como fuente de pistas
 
 **Que pasa.** Solo ahi se vio el hogar Zorvalo x Almarzo. Deberian indexarse aparte, marcadas como pista y nunca como prueba.
@@ -498,6 +510,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Una lista anual: se lee a ojo y no queda registrada como pista.
 
 **Coste.** M
+
+**Cerrada** (#871): `gwt-clues add --kind annual-list`, siempre pista, nunca hecho.
 
 ## 57. No se registra la resolucion maxima que sirve cada visor
 

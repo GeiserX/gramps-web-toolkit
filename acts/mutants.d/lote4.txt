@@ -1,0 +1,2 @@
+gwt_acts.py |     if int(text) < min_line_px: |     if False: | a line below the floor is rejected
+gwt_acts.py |     out += line_problems(get, min_line_px) |     pass | check applies the floor

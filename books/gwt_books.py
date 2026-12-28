@@ -895,6 +895,10 @@ def main(argv=None):
     review.add_argument('manifest', metavar='JSON')
     check = sub.add_parser('review-locator', help='check a visible citation view against verified anchors')
     check.add_argument('manifest', metavar='JSON')
+    for name, parser in sub.choices.items():  # --log before or after the command, and each help says so
+        if name != 'dup-acts':
+            parser.add_argument('--log', default=argparse.SUPPRESS,
+                                 help='the gwt-books log (default ./libros.tsv); accepted here or before the command')
     args = ap.parse_args(argv)
     run = {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
            'books': cmd_books, 'total': cmd_total, 'export': cmd_export, 'order-volumes': cmd_order_volumes,

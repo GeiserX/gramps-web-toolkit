@@ -1,0 +1,5 @@
+gwt_check/bulk.py | if missing: | if False: | a tag name the dump lacks stops the list
+gwt_check/bulk.py |             if into and (kind, gid) not in added: |             if into: | the new tag is added once and only where missing
+gwt_check/bulk.py | if event.get("citation_list") or not | if not | a cited event is not listed
+gwt_check/bulk.py | date.get("quality") or len(val) | len(val) | a date with a quality is not marked over
+gwt_check/cli.py | if args.mark_estimated and not (args.note and args.ruling): | if False: | marking needs a note
