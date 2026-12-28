@@ -1,5 +1,5 @@
 # gwt-book-queue --ready: el relevo exacto, la nota de la ultima vista leida. file | exact text | replacement | why
-gwt_book_queue.py |                 out.pop(book, None) |                 pass | a last view with no note clears the earlier note
-gwt_book_queue.py |         if image >= seen.get(book, 0): |         if True: | the note travels with the last view, not with the first
-gwt_book_queue.py |                     'retomar': (notes or {}).get(folio['book'], '-') or '-'}) |                     'retomar': '-'}) | the note of the last view is carried
-gwt_book_queue.py |         ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log)) |         ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes={}) | the command reads the notes of the log
+gwt_book_queue.py |                 out[book] = note |                 out.setdefault(book, note) | the note travels with the last view, not with the first
+gwt_book_queue.py |                 out[book] = note |                 out.pop(book, None) | the note of the last view is carried
+gwt_book_queue.py |                     'retomar': (notes or {}).get(folio['book'], '-') or '-'}) |                     'retomar': '-'}) | the note of the last view is carried to the row
+gwt_book_queue.py | notes=last_notes(log), | notes={}, | the command reads the notes of the log

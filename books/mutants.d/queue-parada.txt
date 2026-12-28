@@ -1,0 +1,4 @@
+# gwt-book-queue: una lectura parada se retoma, no se salta. file | exact text | replacement | why
+gwt_book_queue.py |             if note.casefold().startswith(STOPPED): |             if False: | a note that starts with parada: marks a stopped read
+gwt_book_queue.py |         if isinstance(image, int) and image == resume.get(folio.get('book')): |         if False: | the view where the read stopped is not skipped as already read
+gwt_book_queue.py |                 row['image'] = resume[row['book']] |                 row['image'] = row['image'] | the folio offers the stopped view itself, not the next one

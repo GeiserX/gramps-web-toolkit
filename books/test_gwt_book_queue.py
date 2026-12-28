@@ -485,10 +485,11 @@ def _ready_with_log(people, books_rows, log_lines):
 
 def test_ready_carries_what_the_reader_before_left_to_do_in_that_book():
     # el relevo exacto: la nota de la ultima vista leida viaja con el folio, sin abrir la pagina del relevo
-    cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
-                            ['B1\t420\t1765\tsigue en 1766\t\n', 'B1\t100\t1750\tfalta el folio 3\t\n'])
-    assert cells['ultima_vista'] == '420'
-    assert cells['retomar'] == 'sigue en 1766', 'la nota es la de la vista mas avanzada, no la de la ultima linea'
+    for log_lines in (['B1\t420\t1765\tsigue en 1766\t\n', 'B1\t100\t1750\tfalta el folio 3\t\n'],
+                      ['B1\t100\t1750\tfalta el folio 3\t\n', 'B1\t420\t1765\tsigue en 1766\t\n']):
+        cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')], log_lines)
+        assert cells['ultima_vista'] == '420'
+        assert cells['retomar'] == 'sigue en 1766', 'la nota es la de la vista mas avanzada, en cualquier orden del registro'
 
 
 def test_ready_says_dash_when_the_last_view_left_no_note():
@@ -531,3 +532,24 @@ def test_a_book_that_names_itself_as_its_own_copy_is_not_a_copy(tmp_path):
     rows, _ = Q.queue_rows(dict(people=[person('P1', 1770)]),
                            books(('DEMO-1', 'Zorvalo', 1700, 1800, 640)), [], Q.book_copies(str(sheet)))
     assert [r['book'] for r in rows] == ['DEMO-1']
+
+
+def test_a_stopped_read_comes_back_as_the_same_view_and_not_the_next_one():
+    # la nota 'parada:' dice que alli se dejo de leer: el siguiente lector retoma esa vista, no salta a ciegas
+    cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
+                            ['B1\t420\t1765\tparada: falta la cara derecha\t\n'])
+    assert cells['vista'] == '420'
+    assert cells['retomar'].startswith('parada:')
+
+
+def test_a_read_with_no_act_is_not_a_stopped_read():
+    cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
+                            ['B1\t420\t1765\tsin acta: no habia bautizo\t\n'])
+    assert cells['vista'] != '420', 'una vista leida sin acta no se vuelve a ofrecer'
+
+
+def test_only_the_last_view_decides_whether_the_read_is_stopped():
+    cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
+                            ['B1\t420\t1765\tparada: falta la cara derecha\t\n',
+                             'B1\t430\t1766\tleida entera\t\n'])
+    assert cells['vista'] != '420', 'una parada vieja no manda sobre la ultima vista leida'

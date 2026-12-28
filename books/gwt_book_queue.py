@@ -259,6 +259,31 @@ def last_views(log):
     return out
 
 
+STOPPED = 'parada:'
+
+
+def stopped_views(log):
+    """(book -> (vista, nota)) de las lecturas que quedaron paradas: una nota que empieza por `parada:` dice que en
+    esa vista se dejo de leer. Al siguiente lector se le devuelve esa misma vista, no la siguiente a ciegas."""
+    out, seen = {}, {}
+    for r in log:
+        try:
+            image = int(r['image'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        book = r.get('book')
+        if not book:
+            continue
+        if image >= seen.get(book, 0):
+            seen[book] = image
+            note = (r.get('note') or '').strip()
+            if note.casefold().startswith(STOPPED):
+                out[book] = (image, note)
+            else:
+                out.pop(book, None)
+    return out
+
+
 def last_notes(log):
     """(book -> lo que anotó quien dejó leída la última vista de ese libro) del registro: el relevo viaja con el
     folio, así el siguiente lector sabe qué quedaba por hacer allí sin abrir la página del relevo."""
@@ -282,12 +307,16 @@ def last_notes(log):
     return out
 
 
-def pending_folios(views, last):
+def pending_folios(views, last, resume=None):
     """(los folios que quedan por abrir, cuántos ya están leídos). Un folio con imagen que no pasa de la última
     vista leída en ese libro ya lo abrió alguien: repetirlo es trabajo perdido y ruido en la lista del siguiente."""
+    resume = resume or {}
     kept, skipped = [], 0
     for folio in views:
         image, book_last = folio.get('image'), last.get(folio.get('book'))
+        if isinstance(image, int) and image == resume.get(folio.get('book')):
+            kept.append(folio)  # la vista donde se paro la lectura vuelve a la lista: se retoma, no se salta
+            continue
         if isinstance(image, int) and isinstance(book_last, int) and image <= book_last:
             skipped += 1
             continue
@@ -295,7 +324,7 @@ def pending_folios(views, last):
     return kept, skipped
 
 
-def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None):
+def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume=None):
     """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
     the collection and the view. The next view to open comes first inside each book, and the books keep the order
     the queue gave them. `books` is the sheet, by book label, for the parish and the collection."""
@@ -303,7 +332,7 @@ def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None):
     last = last or {}
     views = folio_rows(rows)
     if solo_pendientes:
-        views, _ = pending_folios(views, last)
+        views, _ = pending_folios(views, last, resume)
     order = []
     for folio in views:
         if folio['book'] not in order:
@@ -346,8 +375,15 @@ def run(args):
         desde_ultima = getattr(args, 'desde_ultima', False) is True
         limite = getattr(args, 'limite', None)
         last = last_views(log)
-        _, skipped = pending_folios(folio_rows(rows), last)
-        ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log))
+        stopped = stopped_views(log)
+        resume = {book: view for book, (view, _note) in stopped.items()}
+        for row in rows:  # la vista donde se paro la lectura se retoma, no se salta a la siguiente
+            if row['book'] in resume:
+                row['image'] = resume[row['book']]
+                row['why'] = 'se retoma: ' + stopped[row['book']][1]
+        _, skipped = pending_folios(folio_rows(rows), last, resume)
+        ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log),
+                           resume=resume)
         if isinstance(limite, int):
             if limite < 1:
                 print('gwt-book-queue: --limite tiene que ser 1 o más', file=sys.stderr)
