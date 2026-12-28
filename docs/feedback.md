@@ -51,6 +51,22 @@ gwt-feedback list --agent lane-2 --limit 20
 
 Una línea ilegible del almacén no borra las buenas: `list` las cuenta por la salida de error y sigue.
 
+## Lo que ya está en la página: `skip`
+
+El marcador evita repetir lo que el propio `dump` escribió, pero no reconoce lo que se compiló a mano antes de que
+el comando existiera. Para eso está `skip`: se le pasa el id de la nota y el motivo, y esa nota no vuelve a
+escribirse en la página, ni en esta pasada ni en las siguientes.
+
+```bash
+gwt-feedback skip 6d57965e7e63 --porque "ya es la entrada 30 del backlog"
+gwt-feedback dump --page docs/backlog.md    # 0 nuevas, 3 ya estaban, 18 saltadas
+```
+
+El motivo se guarda con el id y el agente en `saltadas.jsonl`, dentro del almacén, para que quien vuelva a la nota
+sepa por qué no está en la página. Saltar un id que todavía no ha llegado no es un error: la nota que llegue con
+ese id tampoco irá a la página, y el comando lo dice al hacerlo. Una línea ilegible de `saltadas.jsonl` para el
+volcado igual que una del almacén: mejor no tocar la página que escribirla a medias.
+
 ## Volcarlo al backlog
 
 ```bash
@@ -59,7 +75,8 @@ gwt-feedback dump --page docs/backlog.md             # lo escribe
 ```
 
 Cada nota se escribe como una entrada más de la página, con la misma forma que las demás (`Qué pasa`,
-`Cómo comprobarlo`, `Coste`, `Origen`), numerada a continuación de la última que la página tenga. Para no
+`Cómo comprobarlo`, `Coste`, `Origen`), numerada a continuación de la última que la página tenga, y las que se
+saltaron con `skip` no se escriben. Para no
 duplicar, cada entrada lleva debajo un marcador `<!-- feedback:<id> -->`: el id es la huella del contenido, así
 que una nota que ya está en la página no se vuelve a escribir, ni en la siguiente pasada ni porque la haya
 volcado otro agente antes. Dos agentes que anotan la misma fricción con las mismas palabras producen una sola

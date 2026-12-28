@@ -27,6 +27,7 @@ MARKER = '<!-- feedback:%s -->'
 _MARKER_RE = re.compile(r'<!-- feedback:([0-9a-f]{12}) -->')
 _HEADING_RE = re.compile(r'^## (\d+)\. ', re.MULTILINE)
 _REQUIRED = ('id', 'ts', 'agent', 'command', 'expected', 'got')
+SKIPPED_FILE = 'saltadas.jsonl'
 
 
 class FeedbackError(ValueError):
@@ -127,10 +128,56 @@ def add_note(store, note):
     return True
 
 
+def read_skipped(store):
+    """Las notas que alguien ya miró y no van a la página, con su motivo y las líneas ilegibles."""
+    path = Path(store) / SKIPPED_FILE
+    skipped, bad = {}, []
+    if not path.exists():
+        return skipped, bad
+    with open(path, encoding='utf-8') as handle:
+        for number, line in enumerate(handle, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                bad.append('%s:%d no es JSON' % (SKIPPED_FILE, number))
+                continue
+            if not isinstance(row, dict) or not row.get('id'):
+                bad.append('%s:%d no dice qué nota salta' % (SKIPPED_FILE, number))
+                continue
+            skipped[row['id']] = row
+    return skipped, bad
+
+
+def skip_note(store, note_id, porque, *, agent=DEFAULT_AGENT, now=None):
+    """Apunta que una nota ya está en la página o no va: la siguiente pasada de `dump` no la escribe."""
+    note_id = _clean(note_id).lower()
+    porque = _clean(porque)
+    if not re.fullmatch(r'[0-9a-f]{12}', note_id):
+        raise FeedbackError('el id de una nota son 12 dígitos hexadecimales: %s' % (note_id or '(vacío)'))
+    if not porque:
+        raise FeedbackError('di por qué salta (--porque): lo leerá quien vuelva a la nota')
+    path = Path(store) / SKIPPED_FILE
+    Path(store).mkdir(parents=True, exist_ok=True, mode=0o700)
+    already, _ = read_skipped(store)
+    if note_id in already:
+        return False
+    row = {'id': note_id, 'porque': porque, 'agent': _clean(agent) or DEFAULT_AGENT,
+           'ts': (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0).isoformat()}
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, 'a', encoding='utf-8') as handle:
+        handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + '\n')
+    return True
+
+
 def collect(store):
     """Todas las notas del almacén, una por id, con los agentes que la anotaron y las líneas ilegibles."""
     notes, bad = {}, []
     for path in sorted(Path(store).glob('*.jsonl')):
+        if path.name == SKIPPED_FILE:
+            continue
         rows, broken = read_file(path)
         bad.extend(broken)
         for row in rows:
@@ -141,6 +188,10 @@ def collect(store):
             row = dict(row)
             row['agents'] = [row['agent']]
             notes[row['id']] = row
+    skipped, broken = read_skipped(store)
+    bad.extend(broken)
+    for note_id in skipped:
+        notes.pop(note_id, None)
     return sorted(notes.values(), key=lambda row: (row['ts'], row['id'])), bad
 
 
@@ -215,6 +266,19 @@ def _cmd_add(args):
     return 0
 
 
+def _cmd_skip(args):
+    store = store_dir(getattr(args, 'store', None))
+    agent = getattr(args, 'agent', None) or os.environ.get('GWT_AGENT') or DEFAULT_AGENT
+    notes, _ = collect(store)
+    known = {note['id'] for note in notes}
+    if skip_note(store, args.id, args.porque, agent=agent):
+        aviso = '' if args.id in known else ' (no está en el almacén: la nota que llegue con ese id tampoco irá a la página)'
+        print('saltada %s%s' % (args.id, aviso))
+    else:
+        print('ya estaba saltada: %s (sin cambios)' % args.id)
+    return 0
+
+
 def _cmd_list(args):
     store = store_dir(getattr(args, 'store', None))
     notes, bad = collect(store)
@@ -244,17 +308,18 @@ def _cmd_dump(args):
             print('aviso: %s' % line, file=sys.stderr)
         print('no se toca la página: hay %d línea(s) ilegible(s) en el almacén' % len(bad), file=sys.stderr)
         return 2
+    saltadas, _ = read_skipped(store)
     page = Path(args.page)
     text = page.read_text(encoding='utf-8') if page.exists() else ''
     new_text, added, skipped = merge(text, notes)
     if args.dry_run:
         if added:
             print('\n'.join(section(note, next_number(text) + index) for index, note in enumerate(added)))
-        print('%d nota(s) nueva(s), %d ya estaban' % (len(added), len(skipped)), file=sys.stderr)
+        print('%d nota(s) nueva(s), %d ya estaban, %d saltadas' % (len(added), len(skipped), len(saltadas)), file=sys.stderr)
         return 0
     if added:
         _write_page(page, new_text)
-    print('%d nota(s) nueva(s) en %s, %d ya estaban' % (len(added), page, len(skipped)))
+    print('%d nota(s) nueva(s) en %s, %d ya estaban, %d saltadas' % (len(added), page, len(skipped), len(saltadas)))
     return 0
 
 
@@ -277,6 +342,11 @@ def build_parser():
     add.add_argument('--cost', default='S', help='coste estimado: S, M o L')
     add.add_argument('--case', default='', help='el caso que la motiva, si lo hay')
     add.set_defaults(handler=_cmd_add)
+
+    skip = sub.add_parser('skip', parents=[common], help='apunta que una nota no va a la página, con el motivo')
+    skip.add_argument('id', help='el id de la nota (el que imprimió add)')
+    skip.add_argument('--porque', required=True, help='por qué salta: ya está en la página, es un fallo del sitio...')
+    skip.set_defaults(handler=_cmd_skip)
 
     listing = sub.add_parser('list', parents=[common], help='las notas del almacén, la más vieja primero')
     listing.add_argument('--json', action='store_true', help='salida JSON')

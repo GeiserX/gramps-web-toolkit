@@ -206,3 +206,51 @@ def test_list_filters_by_agent_only_when_asked(tmp_path, capsys):
     assert payload['notes'][0]['agents'] == ['lane-2']
     assert fb.main(['--store', str(store), 'list', '--json']) == 0
     assert json.loads(capsys.readouterr().out)['count'] == 2
+
+
+def test_skip_keeps_a_note_out_of_the_page(tmp_path, capsys):
+    store = tmp_path / 'store'
+    page = tmp_path / 'backlog.md'
+    page.write_text('# Backlog\n\n## 1. Uno\n', encoding='utf-8')
+    row = nota()
+    fb.add_note(store, row)
+    assert fb.main(['--store', str(store), 'skip', row['id'], '--porque', 'ya está en la lista de 72']) == 0
+    assert 'saltada %s' % row['id'] in capsys.readouterr().out
+    assert fb.main(['--store', str(store), 'dump', '--page', str(page)]) == 0
+    out = capsys.readouterr().out
+    assert '0 nota(s) nueva(s)' in out and '1 saltadas' in out
+    assert page.read_text(encoding='utf-8') == '# Backlog\n\n## 1. Uno\n'
+    assert fb.main(['--store', str(store), 'list', '--json']) == 0
+    assert json.loads(capsys.readouterr().out)['count'] == 0
+
+
+def test_skip_twice_says_it_was_already_skipped(tmp_path, capsys):
+    store = tmp_path / 'store'
+    row = nota()
+    fb.add_note(store, row)
+    assert fb.main(['--store', str(store), 'skip', row['id'], '--porque', 'cubierta']) == 0
+    assert fb.main(['--store', str(store), 'skip', row['id'], '--porque', 'otra vez']) == 0
+    assert 'ya estaba saltada' in capsys.readouterr().out
+    assert len((store / fb.SKIPPED_FILE).read_text(encoding='utf-8').splitlines()) == 1
+
+
+def test_skip_needs_a_real_id_and_a_reason(tmp_path, capsys):
+    assert fb.main(['--store', str(tmp_path), 'skip', 'no-es-un-id', '--porque', 'x']) == 2
+    assert '12 dígitos hexadecimales' in capsys.readouterr().err
+    assert fb.main(['--store', str(tmp_path), 'skip', '0123456789ab', '--porque', ' ']) == 2
+    assert 'por qué' in capsys.readouterr().err
+
+
+def test_skip_an_id_the_store_does_not_have_says_so(tmp_path, capsys):
+    assert fb.main(['--store', str(tmp_path), 'skip', '0123456789ab', '--porque', 'cubierta']) == 0
+    assert 'no está en el almacén' in capsys.readouterr().out
+
+
+def test_a_broken_skipped_file_stops_the_dump(tmp_path, capsys):
+    store = tmp_path / 'store'
+    fb.add_note(store, nota())
+    page = tmp_path / 'backlog.md'
+    page.write_text('# Backlog\n', encoding='utf-8')
+    (store / fb.SKIPPED_FILE).write_text('{roto}\n', encoding='utf-8')
+    assert fb.main(['--store', str(store), 'dump', '--page', str(page)]) == 2
+    assert page.read_text(encoding='utf-8') == '# Backlog\n'

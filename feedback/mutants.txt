@@ -12,3 +12,10 @@ gwt_feedback.py |     if agent: |     if False: | list filters by agent only whe
 gwt_feedback.py |     if add_note(store, note): |     if True: | add says when the note was already there
 gwt_feedback.py |             if not isinstance(row, dict) or any(not row.get(key) for key in _REQUIRED): |             if not isinstance(row, dict): | a note missing its fields counts as unreadable
 gwt_feedback.py |         text = text + '\n\n' + '\n\n'.join(block.rstrip('\n') for block in blocks) |         text = text + '\n\n' + '\n'.join(block.rstrip('\n') for block in blocks) | two backlog entries never run into each other
+gwt_feedback.py |         if path.name == SKIPPED_FILE: |         if False: | the skipped list is not read as if it were notes
+gwt_feedback.py |     for note_id in skipped: |     for note_id in (): | a skipped note does not go to the page
+gwt_feedback.py |     if note_id in already: |     if False: | skipping the same note twice keeps one line
+gwt_feedback.py |     if not porque: |     if False: | a skip without a reason is refused
+gwt_feedback.py |     if not re.fullmatch(r'[0-9a-f]{12}', note_id): |     if False: | a skip needs a real note id
+gwt_feedback.py |     skipped, broken = read_skipped(store) |     skipped, broken = {}, [] | a broken skipped line reaches the dump
+gwt_feedback.py |         aviso = '' if args.id in known else |         aviso = '' if True else | skip says when the id is not in the store yet
