@@ -131,11 +131,13 @@ def run(ark, out, *, opener=None, gate=None, fetch=None, cookie_file=None):
         return 2
     except (Refused, Paused, OSError):
         if session:
-            tail = ('La lista de vistas sigue contestando 403 con la sesión que le pasas: revísala o vuelve a '
-                    'abrir el visor en el navegador y copia las cookies otra vez')
+            tail = ('La lista de vistas sigue contestando 403 con la sesión que le pasas: puede ser una sesión '
+                    'caducada o el muro que pide la huella de un navegador, que este comando no finge; si es el '
+                    'muro, la enumeración se hace dentro de la página del visor')
         else:
-            tail = ('La lista de vistas pide la sesión del visor: pasa --cookie-file con las cookies de tu '
-                    'navegador (sin ella el archivo contesta 403)')
+            tail = ('La lista de vistas contesta 403 a un cliente plano: puede faltar la sesión del visor (pasa '
+                    '--cookie-file con las cookies de tu navegador) o puede ser el muro que pide la huella de un '
+                    'navegador, que este comando no finge')
         print(f'gwt-fetch ad37-units: consulta detenida; sin reintento ni alternativa. {tail}', file=sys.stderr)
         return 3
     print(f'gwt-fetch ad37-units: {written} vistas en {out} (counts.media {total})', file=sys.stderr)

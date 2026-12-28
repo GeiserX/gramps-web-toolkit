@@ -108,6 +108,7 @@ class Units(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn('--cookie-file', err.getvalue())
         self.assertIn('sesión del visor', err.getvalue())
+        self.assertIn('huella de un navegador', err.getvalue())
 
     def test_a_refusal_with_the_session_in_hand_says_the_session_did_not_work(self):
         def refused(url):
@@ -120,6 +121,7 @@ class Units(unittest.TestCase):
             code = U.run(ARK, self.out, fetch=refused, cookie_file=path)
         self.assertEqual(code, 3)
         self.assertIn('sigue contestando 403 con la sesión que le pasas', err.getvalue())
+        self.assertIn('huella de un navegador', err.getvalue())
         self.assertNotIn('pasa --cookie-file', err.getvalue())
 
     def test_a_bad_ark_is_refused_before_any_request(self):
