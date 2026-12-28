@@ -107,13 +107,13 @@ class Murcia(unittest.TestCase):
     def test_murcia_layout_reads_households_names_and_ages(self):
         code, out, _ = run([self.path, '--anio', '1901'])
         self.assertEqual(code, 0)
-        self.assertIn('Tibo Arnal Vinol (cabeza, edad declarada 51) -> fecha escrita: 1850-03-12 | ventana de búsqueda: 1849-1851', out)
+        self.assertIn('Tibo Arnal Vinol (cabeza, edad declarada 51) -> fecha escrita: 1850-03-12 | search window: 1849-1851', out)
         self.assertIn('hogar Caserio Alto 1', out)
         self.assertIn('hogar Caserio Bajo 2', out)
 
     def test_birth_year_comes_from_fecha_anio_when_age_is_empty(self):
         code, out, _ = run([self.path, '--anio', '1901'])
-        self.assertIn('Pere Arnal Pliego (hijo) -> fecha escrita: 1894 | ventana de búsqueda: 1893-1895', out)
+        self.assertIn('Pere Arnal Pliego (hijo) -> fecha escrita: 1894 | search window: 1893-1895', out)
 
     def test_seguir_finds_the_same_child_in_another_census(self):
         code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere', '--nacido-esperado', '1894'])

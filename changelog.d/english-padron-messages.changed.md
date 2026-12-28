@@ -1,0 +1,1 @@
+`gwt-padron` prints its program messages in English: the refusals for a malformed TSV, an unknown system or criterion, an invalid initial, invalid bounds or span, a duplicated index, and the search window in the locate output (`search window: 1871-1873`). The TSV columns, the JSON keys, the flags and the exit codes are unchanged.

@@ -68,7 +68,7 @@ def test_local_cross_uses_both_windows_without_marking_the_act_done(tmp_path,cap
     assert (plan['estado'],plan['cruce_local'])==('buscar-y-cotejar','pistas-por-cotejar')
     path=census(tmp_path,HEADER,[row]); assert main([str(path),'--anio','1886','--cards',str(cards)])==0
     out,err=capsys.readouterr(); assert not err
-    assert '-> fecha escrita: 1872-02-29 | ventana de búsqueda: 1871-1873' in out
+    assert '-> fecha escrita: 1872-02-29 | search window: 1871-1873' in out
     assert '-> nac. 1871-1873' not in out and 'alternativa por edad: 1875-1877' in out
     assert 'buscar y cotejar nacimiento y bautismo en Villa Quirell' in out
 

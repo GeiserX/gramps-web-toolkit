@@ -394,7 +394,7 @@ def print_report(entries):
                 lo, hi = hints[0]['anios']
                 age = f", edad declarada {m['edad']}" if m['edad'] else ''
                 line = (f"  {m['nombre']} ({m['rol']}{age}) -> fecha escrita: {hints[0]['fecha']}"
-                        f" | ventana de búsqueda: {lo}-{hi}")
+                        f" | search window: {lo}-{hi}")
             elif 'fecha_escrita' in plan:
                 line = f"  {m['nombre']} ({m['rol']}) -> fecha escrita: {plan['fecha_escrita']['valor']}"
             elif m['nacimiento']:
@@ -422,7 +422,7 @@ def print_report(entries):
                 else:
                     print('    siguiente: confirmar lugar de nacimiento antes de buscar nacimiento o bautismo')
             elif plan.get('estado') == 'requiere-cotejo-previo':
-                print('    siguiente: cotejo previo; no se emite una búsqueda')
+                print('    next: cross-check first; no search is emitted')
         if 'matrimonio' in e:
             mt = e['matrimonio']
             if mt['ventana']:
@@ -502,14 +502,14 @@ def folio_tsv(path, fields):
     with open(path, encoding='utf-8-sig', newline='') as file:
         reader = csv.reader(file, delimiter='\t', strict=True)
         if tuple(next(reader, ())) != fields:
-            raise ValueError('cabecera TSV no válida')
+            raise ValueError('invalid TSV header')
         rows = []
         for line in reader:
             if len(line) != len(fields):
-                raise ValueError('fila TSV no válida')
+                raise ValueError('invalid TSV row')
             row = dict(zip(fields, (value.strip() for value in line)))
             if not row['unidad'] or not row['seccion']:
-                raise ValueError('falta unidad o sección')
+                raise ValueError('unit or section missing')
             rows.append(row)
     return rows
 
@@ -527,19 +527,19 @@ def folio_index(rows):
         system, mapping = row['sistema'], row['mapa']
         criterion = row['criterio'] or 'desconocido'
         if not mapping or system not in ('folio', 'vista') or criterion not in (*FOLIO_FIELDS_BY_CRITERION, 'desconocido'):
-            raise ValueError('sistema o criterio no válido')
+            raise ValueError('invalid system or criterion')
         initial = folio_letters(row['inicial'])
         if len(initial) != 1 or not initial.isalpha():
-            raise ValueError('inicial no válida')
+            raise ValueError('invalid initial')
         limits = row['desde'], row['hasta']
         if any(not value.isascii() or not value.isdecimal() for value in limits):
-            raise ValueError('límites no válidos')
+            raise ValueError('invalid bounds')
         start, end = map(int, limits)
         if not 1 <= start <= end:
-            raise ValueError('tramo no válido')
+            raise ValueError('invalid span')
         saved_system, saved_mapping, saved_criterion, ranges = sections.setdefault(key, (system, mapping, criterion, {}))
         if (saved_system, saved_mapping, saved_criterion) != (system, mapping, criterion) or initial in ranges:
-            raise ValueError('índice duplicado o contradictorio')
+            raise ValueError('duplicated or contradictory index')
         ranges[initial] = (start, end)
     return sections
 
@@ -579,7 +579,7 @@ def folio_plan(sections, queries):
 
 
 def localizar(argv):
-    parser = argparse.ArgumentParser(prog='gwt-padron localizar', description='Plan local de folios o vistas, sin abrir imágenes.')
+    parser = argparse.ArgumentParser(prog='gwt-padron localizar', description='Local plan of folios or views, without opening images.')
     parser.add_argument('indice')
     parser.add_argument('consultas')
     args = parser.parse_args(argv)
@@ -587,7 +587,7 @@ def localizar(argv):
         index = folio_index(folio_tsv(args.indice, FOLIO_FIELDS))
         plan = folio_plan(index, folio_tsv(args.consultas, FOLIO_QUERY))
     except (OSError, UnicodeError, csv.Error, ValueError):
-        print('gwt-padron localizar: índice o consultas no válidos', file=sys.stderr)
+        print('gwt-padron localizar: invalid index or queries', file=sys.stderr)
         return 2
     print(json.dumps(plan, ensure_ascii=False))
     return 0
