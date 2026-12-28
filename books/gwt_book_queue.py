@@ -128,6 +128,36 @@ def read_filas(path):
                 sin_ark += 1
             rows.append(row)
         return rows, sin_ark
+def book_arks(path):
+    """El ark de cada libro, de la hoja del catalogo (`book` y `ark`): con el, la fila del folio lleva montada la
+    direccion del visor y el lector abre desde ahi sin copiar el ark a mano. Sin esa columna no hay direccion."""
+    if not path:
+        return {}
+    try:
+        with open(path, encoding='utf-8-sig') as fh:
+            head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
+            if 'book' not in head or 'ark' not in head:
+                return {}
+            ib, ia = head.index('book'), head.index('ark')
+            out = {}
+            for line in fh:
+                cells = line.rstrip('\n').split('\t')
+                if len(cells) <= max(ib, ia):
+                    continue
+                book, ark = cells[ib].strip(), cells[ia].strip()
+                if book and ark:
+                    out[book] = ark
+            return out
+    except OSError:
+        return {}
+
+
+def viewer_link(ark, image):
+    """La direccion del visor para un ark y una imagen; el visor cuenta desde cero, asi que la imagen 66 es ?i=65.
+    Es la misma que arma `gwt-film fsview`, para que las dos digan lo mismo."""
+    if not ark or not isinstance(image, int):
+        return '-'
+    return f'https://www.familysearch.org/ark:/61903/{ark}?i={image - 1}'
 
 
 def book_copies(path):
@@ -263,8 +293,8 @@ def folio_rows(rows):
     return out
 
 
-READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista', 'fiable', 'generacion',
-         'retomar')
+READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'visor', 'ultima_vista', 'fiable',
+         'generacion', 'retomar')
 
 
 def generation_label(value):
@@ -353,7 +383,7 @@ def pending_folios(views, last, resume=None):
     return kept, skipped
 
 
-def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume=None):
+def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume=None, arks=None):
     """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
     the collection and the view. The next view to open comes first inside each book, and the books keep the order
     the queue gave them. `books` is the sheet, by book label, for the parish and the collection."""
@@ -375,6 +405,7 @@ def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume
                     'parroquia': book.get('place') or '-', 'años': folio['years'] or '-',
                     'coleccion': collection,
                     'vista': folio['image'] if folio['image'] is not None else '-',
+                    'visor': viewer_link((arks or {}).get(folio['book']), folio['image']),
                     'ultima_vista': last.get(folio['book'], '-'),
                     'fiable': 'no' if book.get('unreliable') else 'si',
                     'generacion': folio.get('generacion') or '-',
@@ -425,7 +456,7 @@ def run(args):
                 row['why'] = 'se retoma: ' + stopped[row['book']][1]
         _, skipped = pending_folios(folio_rows(rows), last, resume)
         ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log),
-                           resume=resume)
+                           resume=resume, arks=book_arks(args.books))
         if isinstance(limite, int):
             if limite < 1:
                 print('gwt-book-queue: --limite tiene que ser 1 o más', file=sys.stderr)

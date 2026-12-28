@@ -145,12 +145,13 @@ class Folios(unittest.TestCase):
         log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
         out = self.run_folios('--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready')
         lines = out.splitlines()
-        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tultima_vista\tfiable\tgeneracion\tretomar')
+        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tvisor\tultima_vista\tfiable\tgeneracion\tretomar')
         cells = [line.split('\t') for line in lines[1:]]
         self.assertTrue(cells, 'the ready view lists the folios to open')
         self.assertEqual(cells[0][2], 'Zorvalo')                                   # the parish, from the sheet
         self.assertEqual(cells[0][4], 'DEMO-1 (https://example.invalid/ficha/1)')   # the collection and its ficha
         self.assertEqual(cells[0][0], 'P1,P2')                                      # one view serves both people
+        self.assertEqual(cells[0][6], '-')                                          # sin columna ark no hay direccion
         self.assertEqual([int(c[5]) for c in cells], sorted(int(c[5]) for c in cells),
                          'the next view to open comes first')
 
@@ -593,3 +594,50 @@ def test_a_ready_list_without_a_name_column_is_refused(tmp_path):
 def test_the_old_call_still_asks_for_its_two_files():
     with pytest.raises(SystemExit):
         Q.main(['--ready'])
+
+def test_a_sheet_with_ark_puts_the_viewer_address_in_the_row(tmp_path):
+    # con el ark en la hoja, la fila del folio lleva la direccion del visor montada: el lector abre desde ahi
+    miss = tmp_path / 'm.json'
+    miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+    sheet = tmp_path / 'books.tsv'
+    sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tark\n'
+                     'DEMO-1\tZorvalo\t1700\t1800\t640\t3:1:DEMO-AAAA\n', encoding='utf-8')
+    log = tmp_path / 'l.tsv'
+    log.write_text(LOG_HEADER, encoding='utf-8')
+    out = StringIO()
+    with redirect_stdout(out):
+        Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
+    cells = dict(zip(out.getvalue().splitlines()[0].split('\t'), out.getvalue().splitlines()[1].split('\t')))
+    assert cells['visor'] == f'https://www.familysearch.org/ark:/61903/3:1:DEMO-AAAA?i={int(cells["vista"]) - 1}'
+
+
+def test_without_the_ark_column_the_row_says_dash_in_the_viewer(tmp_path):
+    miss = tmp_path / 'm.json'
+    miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+    sheet = tmp_path / 'books.tsv'
+    sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\nDEMO-1\tZorvalo\t1700\t1800\t640\n',
+                     encoding='utf-8')
+    log = tmp_path / 'l.tsv'
+    log.write_text(LOG_HEADER, encoding='utf-8')
+    out = StringIO()
+    with redirect_stdout(out):
+        Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
+    cells = dict(zip(out.getvalue().splitlines()[0].split('\t'), out.getvalue().splitlines()[1].split('\t')))
+    assert cells['visor'] == '-'
+
+
+def test_an_index_with_ark_but_no_image_has_no_viewer_address(tmp_path):
+    # un indice se busca por nombre: no hay imagen que abrir, asi que el ark no da direccion
+    miss = tmp_path / 'm.json'
+    miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+    sheet = tmp_path / 'books.tsv'
+    sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tkind\tark\n'
+                     'IDX\tZorvalo\t1700\t1800\t0\tindex\t3:1:DEMO-AAAA\n', encoding='utf-8')
+    log = tmp_path / 'l.tsv'
+    log.write_text(LOG_HEADER, encoding='utf-8')
+    out = StringIO()
+    with redirect_stdout(out):
+        Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
+    cells = dict(zip(out.getvalue().splitlines()[0].split('\t'), out.getvalue().splitlines()[1].split('\t')))
+    assert cells['vista'] == '-'
+    assert cells['visor'] == '-'

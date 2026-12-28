@@ -1,0 +1,5 @@
+# gwt-book-queue: la fila lleva la direccion del visor cuando la hoja trae el ark. file | exact text | replacement | why
+gwt_book_queue.py |     if not ark or not isinstance(image, int): |     if not ark: | a folio with no image has no viewer address
+gwt_book_queue.py |     return f'https://www.familysearch.org/ark:/61903/{ark}?i={image - 1}' |     return f'https://www.familysearch.org/ark:/61903/{ark}?i={image}' | the viewer counts images from zero
+gwt_book_queue.py |             if 'book' not in head or 'ark' not in head: |             if 'book' not in head: | a sheet without the ark column gives no address
+gwt_book_queue.py |                     'visor': viewer_link((arks or {}).get(folio['book']), folio['image']), |                     'visor': '-', | the row carries the viewer address
