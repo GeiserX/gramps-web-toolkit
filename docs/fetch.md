@@ -157,6 +157,9 @@ gwt-fetch iiif URL --pages 81-150 --region pct:0,0,12,100 --out DIR   # the marg
 
 A region needs four ASCII numbers, with integer pixel values or exact decimal percentages. Width and height must be positive, and a percentage rectangle must stay within the 0–100 bounds. A separate 1,024-character input limit bounds parsing cost before arithmetic (excessive input has its own diagnostic). Decimals and leading zeroes within the limit keep their original spelling in the request. Malformed rectangles are refused before any request; valid pixel rectangles can still be clipped at the page edge.
 
+
+A region is asked at size `full`: the cut itself is the native pixels, so the address ends in `/<x>,<y>,<w>,<h>/full/0/default.jpg`. Some archives (Loir-et-Cher among them) answer 404 to any other size, including the pixel width a whole image needs, so a region request never carries `/<width>,/0`.
+
 ### `--image-base`: an Image API with no manifest
 
 Some viewers serve a IIIF Image API (`.../info.json`) and no Presentation manifest; French departmental archives are the common case. Their `full/max` and `full/full` can redirect to the HTML viewer, and a width above the native one comes back upscaled without an error. `--image-base` takes the image's base URL or its `info.json` and fetches it at native width, with the same width check as `--native`. Put `{page}` where the page number goes and give `--pages` with an end (`1-20`, not `12-`), since there is no manifest to count the pages:

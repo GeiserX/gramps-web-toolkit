@@ -1,0 +1,3 @@
+# Mutation rows for the region size (format: file | old | new | why).
+gwt_fetch/iiif.py |     size = 'full' if region else f'{width},' |     size = f'{width},' | a region is asked at size full, never at a pixel width
+gwt_fetch/iiif.py |     url = f"{base}/{region or 'full'}/{size}/0/default.jpg" |     url = f"{base}/{region or 'full'}/{width},/0/default.jpg" | the size slot of a region request is full

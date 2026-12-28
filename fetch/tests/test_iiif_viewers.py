@@ -391,7 +391,7 @@ def _region_native_routes(served_width):
     return {
         f"{AD}/f12/info.json": Resp(json.dumps({"protocol": "http://iiif.io/api/image",
                                                 "width": 3904, "height": 2900}), "application/json"),
-        f"{AD}/f12/pct:50,0,50,100/3904,/0/default.jpg": Resp(jpeg(served_width), "image/jpeg"),
+        f"{AD}/f12/pct:50,0,50,100/full/0/default.jpg": Resp(jpeg(served_width), "image/jpeg"),
     }
 
 
@@ -401,8 +401,17 @@ def test_region_native_fetches_the_cut_at_full_scale(tmp_path):
     assert rc == 0
     got = rows(tmp_path / "manifest.tsv")
     assert [(r["file"], r["image_url"]) for r in got] == [
-        ("0001_f12_pct-50-0-50-100.jpg", f"{AD}/f12/pct:50,0,50,100/3904,/0/default.jpg")]
+        ("0001_f12_pct-50-0-50-100.jpg", f"{AD}/f12/pct:50,0,50,100/full/0/default.jpg")]
     assert iiif.pixel_width((tmp_path / got[0]["file"]).read_bytes()) == 1952
+
+
+def test_a_region_is_never_asked_with_a_pixel_width_size(tmp_path):
+    """AD41 answers 404 to any size but `full`: a region request must carry `/full/0`, not `/<width>,/0`."""
+    c = FakeClient(_region_native_routes(1952))
+    assert iiif.run(ns(url=None, image_base=f"{AD}/f12", region=REGION, out=str(tmp_path)), c) == 0
+    asked = [r["image_url"] for r in rows(tmp_path / "manifest.tsv")]
+    assert asked == [f"{AD}/f12/pct:50,0,50,100/full/0/default.jpg"]
+    assert all(not u.split("/")[-3].endswith(",") for u in asked)
 
 
 def test_region_native_refuses_a_rescaled_cut(tmp_path, capsys):
@@ -417,7 +426,7 @@ def test_region_native_accepts_the_servers_own_rounding(tmp_path):
     c = FakeClient({
         f"{AD}/f12/info.json": Resp(json.dumps({"protocol": "http://iiif.io/api/image",
                                                 "width": 3904, "height": 2900}), "application/json"),
-        f"{AD}/f12/pct:0,0,33.3,100/3904,/0/default.jpg": Resp(jpeg(1301), "image/jpeg"),
+        f"{AD}/f12/pct:0,0,33.3,100/full/0/default.jpg": Resp(jpeg(1301), "image/jpeg"),
     })
     rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", region="pct:0,0,33.3,100", out=str(tmp_path)), c)
     assert rc == 0 and iiif.pixel_width((tmp_path / "0001_f12_pct-0-0-33-3-100.jpg").read_bytes()) == 1301

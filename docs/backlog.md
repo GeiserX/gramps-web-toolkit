@@ -469,7 +469,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 57. No se registra la resolucion maxima que sirve cada visor
 
-**Que pasa.** 209/1 solo sirve unos 600 px; pedir 1500 devuelve "This url return nothing".
+**Que pasa.** 209/1 solo sirve unos 600 px; pedir 1500 devuelve "This url return nothing". Ojo: el servicio sí sirve nativo por región (`x,y,w,h/full/0`), así que la conclusión de "no pasa de X px" hay que comprobarla con una petición de región bien formada antes de darla por buena.
 
 **Como comprobarlo.** Pedir 1500 px a una unidad que no los tiene.
 
@@ -638,3 +638,11 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Cómo comprobarlo.** `gwt-feedback dump --page docs/backlog.md` con una nota cuyo contenido ya esté en la página pero sin marcador: la vuelve a escribir.
 
 **Coste.** S
+
+## 77. Revisar toda conclusión apoyada en "ilegible a la resolución máxima"
+
+**Que pasa.** El servicio de imagen de AD41 sí sirve nativo por región (`.../<x>,<y>,<w>,<h>/full/0/default.jpg`, verificado en 209/003); los 404 de una tanda eran peticiones mal formadas, no un servidor que no da más. Cualquier acta que se dio por ilegible "a la resolución máxima" puede estar sin leer por una dirección mal construida: las dos actas enmendadas de 259/5, v0120 y v0124 son las primeras que hay que repetir con una petición de región bien formada.
+
+**Cómo comprobarlo.** Pedir la región del acta con `gwt-ad41 image URL --vista N --recorte X,Y,ANCHO,ALTO` y leerla al 1:1; si sigue sin leerse, queda el motivo real escrito.
+
+**Coste.** M

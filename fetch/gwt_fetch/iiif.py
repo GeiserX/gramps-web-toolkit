@@ -538,7 +538,11 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
     except Exception as e:  # a missing page or a broken info.json fails this image, not the run
         print(f"gwt-fetch: {label}: {base}/info.json: {e.__class__.__name__}: {e}", file=sys.stderr)
         return False
-    url = f"{base}/{region or 'full'}/{width},/0/default.jpg"
+    # A region is asked at size `full`: the cut itself is the native pixels. Archives that only answer
+    # `/full/` (AD41 among them) reply 404 to any other size, including the pixel width that a whole
+    # image needs.
+    size = 'full' if region else f'{width},'
+    url = f"{base}/{region or 'full'}/{size}/0/default.jpg"
     if store.done(stem, label, url, source):
         return True
     r = client.get(url, referer=referer)
