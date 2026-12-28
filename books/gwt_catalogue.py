@@ -185,11 +185,11 @@ def main(argv=None):
         print(f"{prop['signatura']}\t{prop['antes']['desde']}-{prop['antes']['hasta']} -> "
               f"{prop['desde']}-{prop['hasta']}\t{prop['url'] or '-'}")
     for refusal in refusals:
-        print(f"gwt-catalogue: {refusal['why']}: no hay aviso para esa fila", file=sys.stderr)
+        print(f"gwt-catalogue: {refusal['why']}: there is no note for that row", file=sys.stderr)
     if unreadable:
-        print(f'gwt-catalogue: {unreadable} líneas de {CATALOGUE} no se pudieron leer', file=sys.stderr)
+        print(f'gwt-catalogue: {unreadable} lines of {CATALOGUE} could not be read', file=sys.stderr)
     if not proposals and not refusals:
-        print('gwt-catalogue: no hay nada que corregir en las notas')
+        print('gwt-catalogue: there is nothing to fix in the notes')
     else:
         print(f"gwt-catalogue: {len(proposals)} correcciones, {len(refusals)} sin aviso -> {a.out}")
     return 0

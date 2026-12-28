@@ -89,7 +89,7 @@ class CatalogueTest(unittest.TestCase):
         code, out, err = self.run_drafts()
         self.assertEqual(code, 0)
         self.assertFalse(os.path.exists(os.path.join(self.out, 'atlas-fuentes-propuesta.json')))
-        self.assertIn('no hay nada que corregir', out)
+        self.assertIn('there is nothing to fix', out)
 
     def test_the_proposal_names_what_the_notes_do_not_prove(self):
         self.write(note('span', 'demo-greffe-120/1', '1743-1746', '1743-1750', '44', 'https://example.invalid/f/1'))
@@ -162,7 +162,7 @@ class CatalogueTest(unittest.TestCase):
                    'solo\tdos')
         code, out, err = self.run_drafts()
         self.assertEqual(code, 0)
-        self.assertIn('1 líneas de catalogue.tsv', err)
+        self.assertIn('1 lines of catalogue.tsv', err)
 
 
 if __name__ == '__main__':

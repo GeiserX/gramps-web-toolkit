@@ -500,11 +500,11 @@ def run(args):
                            resume=resume, arks=book_arks(args.books))
         if isinstance(limite, int):
             if limite < 1:
-                print('gwt-book-queue: --limite tiene que ser 1 o más', file=sys.stderr)
+                print('gwt-book-queue: --limite has to be 1 or more', file=sys.stderr)
                 return 2
             ready = ready[:limite]
         if skipped and not desde_ultima:
-            print(f'gwt-book-queue: {skipped} folio(s) ya leídos no van en la lista; --desde-ultima los enseña',
+            print(f'gwt-book-queue: {skipped} folio(s) already read stay out of the list; --desde-ultima shows them',
                   file=sys.stderr)
         print('\t'.join(READY))
         for row in ready:

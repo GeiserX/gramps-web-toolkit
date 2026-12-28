@@ -1,0 +1,1 @@
+- `gwt-book-queue` and `gwt-catalogue` print their warnings and refusals in English: the limit below 1, the folios already read that stay out of the list, the unreadable lines of `catalogue.tsv`, the row with no note, and the catalogue with nothing to fix. Column names, field names and exit codes are untouched.

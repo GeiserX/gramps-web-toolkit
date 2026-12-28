@@ -198,7 +198,7 @@ class Folios(unittest.TestCase):
             Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready'])
         vistas = [int(line.split('\t')[7]) for line in out.getvalue().splitlines()[1:] if line.split('\t')[7] != '-']
         self.assertTrue(all(v > 420 for v in vistas), 'ningún folio que no pase de la última vista leída')
-        self.assertIn('1 folio(s) ya leídos no van en la lista', err.getvalue())
+        self.assertIn('1 folio(s) already read stay out of the list', err.getvalue())
         otra = StringIO()
         with redirect_stdout(otra), redirect_stderr(err):
             Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--desde-ultima'])
