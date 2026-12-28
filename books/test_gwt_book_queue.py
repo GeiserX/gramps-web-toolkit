@@ -1,6 +1,8 @@
 import json
 import tempfile
 import unittest
+
+import pytest
 from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -553,3 +555,41 @@ def test_only_the_last_view_decides_whether_the_read_is_stopped():
                             ['B1\t420\t1765\tparada: falta la cara derecha\t\n',
                              'B1\t430\t1766\tleida entera\t\n'])
     assert cells['vista'] != '420', 'una parada vieja no manda sobre la ultima vista leida'
+
+def _filas_file(tmp_path, lines, header='id_gramps\tsosa\tgen\tnombre\tparroquia\tacta\tanios\tcote\tark_vista1\n'):
+    path = tmp_path / 'filas.tsv'
+    path.write_text(header + ''.join(l + '\n' for l in lines), encoding='utf-8')
+    return path
+
+
+def test_a_ready_list_keeps_its_own_order_and_its_ark(tmp_path):
+    # una lista ya preparada se imprime tal cual: persona, sosa, generacion, acta, parroquia, anios, coleccion y ark
+    path = _filas_file(tmp_path, ['I1\t344\t8\tLucía Demo\tZorvalo\tbautismo\tc. 1778-1780\tDEMO-1 (1773-1796)\thttps://example.invalid/ark/1'])
+    rows, sin_ark = Q.read_filas(str(path))
+    assert sin_ark == 0
+    assert rows[0]['persona'] == 'Lucía Demo' and rows[0]['sosa'] == '344'
+    assert rows[0]['coleccion'] == 'DEMO-1 (1773-1796)'
+    assert rows[0]['visor'] == 'https://example.invalid/ark/1'
+
+
+def test_a_row_without_ark_is_counted(tmp_path, capsys):
+    path = _filas_file(tmp_path, ['I1\t344\t8\tLucía Demo\tZorvalo\tbautismo\t1779\tDEMO-1\t'])
+    code = Q.main(['--filas', str(path)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines()[0] == 'persona\tsosa\tgeneracion\tacta\tparroquia\taños\tcoleccion\tvisor'
+    assert 'Lucía Demo' in out.splitlines()[1]
+    assert out.splitlines()[1].endswith('-'), 'la fila dice un guion en el visor cuando no hay ark'
+    assert '1 fila(s) sin ark' in err
+
+
+def test_a_ready_list_without_a_name_column_is_refused(tmp_path):
+    path = tmp_path / 'filas.tsv'
+    path.write_text('sosa\tacta\n344\tbautismo\n', encoding='utf-8')
+    with pytest.raises(SystemExit):
+        Q.read_filas(str(path))
+
+
+def test_the_old_call_still_asks_for_its_two_files():
+    with pytest.raises(SystemExit):
+        Q.main(['--ready'])

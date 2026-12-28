@@ -101,6 +101,35 @@ def read_books(path):
     return out
 
 
+FILAS = ('persona', 'sosa', 'generacion', 'acta', 'parroquia', 'años', 'coleccion', 'visor')
+FILA_ALIASES = {'nombre': 'persona', 'persona': 'persona', 'sosa': 'sosa', 'gen': 'generacion',
+                'generacion': 'generacion', 'acta': 'acta', 'parroquia': 'parroquia', 'anios': 'años',
+                'años': 'años', 'cote': 'coleccion', 'coleccion': 'coleccion', 'ark_vista1': 'visor',
+                'ark': 'visor', 'visor': 'visor'}
+
+
+def read_filas(path):
+    """Una lista ya preparada de folios listos para abrir: una fila por persona y vista, con su ark. Los nombres de
+    columna se aceptan en espanol y en ingles (`nombre`, `sosa`, `gen`, `acta`, `parroquia`, `anios`, `cote`,
+    `ark_vista1`); una columna que no se reconoce se ignora. Devuelve las filas y cuantas vienen sin ark."""
+    with open(path, encoding='utf-8-sig', newline='') as fh:
+        head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
+        pos = {FILA_ALIASES[h]: i for i, h in enumerate(head) if h in FILA_ALIASES}
+        if 'persona' not in pos:
+            raise SystemExit(f'{path}: want a header with a name column (nombre or persona)')
+        rows, sin_ark = [], 0
+        for line in fh:
+            if not line.strip():
+                continue
+            cells = line.rstrip('\n').split('\t')
+            row = {name: (cells[pos[name]].strip() if name in pos and pos[name] < len(cells) else '')
+                   for name in FILAS}
+            if not row['visor']:
+                sin_ark += 1
+            rows.append(row)
+        return rows, sin_ark
+
+
 def book_copies(path):
     """Los libros que la hoja declara copia de otro (`book` y `copia_de`): el mismo original en dos portales o dos
     catalogos. Sin esa columna nada cambia y la cola ofrece lo que ofrece siempre."""
@@ -357,6 +386,19 @@ def run(args):
     warning = _stale_line()
     if warning:
         print(warning, file=sys.stderr)
+    if isinstance(getattr(args, 'filas', None), str):
+        filas, sin_ark = read_filas(args.filas)
+        if args.json:
+            print(json.dumps(dict(rows=filas, without_view=sin_ark), ensure_ascii=False, indent=2))
+            return 0
+        print('\t'.join(FILAS))
+        for row in filas:
+            print('\t'.join(row[name] or '-' for name in FILAS))
+        if sin_ark:
+            print(f'gwt-book-queue: {sin_ark} fila(s) sin ark: no se pueden abrir tal cual', file=sys.stderr)
+        return 0
+    if not args.missing or not args.books:
+        raise SystemExit('gwt-book-queue: want --missing and --books, or --filas')
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
     books = read_books(args.books)
@@ -423,8 +465,8 @@ def run(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-book-queue', description=__doc__)
-    p.add_argument('--missing', required=True, help='JSON from gwt report missing-acts')
-    p.add_argument('--books', required=True, help='TSV: book, place, first_year, last_year, total, kind (optional)')
+    p.add_argument('--missing', help='JSON from gwt report missing-acts (not needed with --filas)')
+    p.add_argument('--books', help='TSV: book, place, first_year, last_year, total, kind (optional)')
     p.add_argument('--log', help='the gwt-books log (default ./libros.tsv)')
     p.add_argument('--json', action='store_true')
     p.add_argument('--folios', action='store_true',
@@ -436,6 +478,8 @@ def main(argv=None):
     p.add_argument('--ready', action='store_true',
                    help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
                         'the next view first')
+    p.add_argument('--filas', help='una lista ya preparada de folios (nombre, sosa, gen, acta, parroquia, anios, '
+                                   'cote, ark_vista1): se imprime tal cual, con su ark, y se cuentan las que no lo traen')
     return run(p.parse_args(argv))
 
 

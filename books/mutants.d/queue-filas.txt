@@ -1,0 +1,5 @@
+# gwt-book-queue --filas: una lista preparada de folios listos para abrir. file | exact text | replacement | why
+gwt_book_queue.py |         if 'persona' not in pos: |         if False: | a list without a name column is refused
+gwt_book_queue.py |             if not row['visor']: |             if False: | a row with no ark is counted
+gwt_book_queue.py |         print('\t'.join(FILAS)) |         print('\t'.join(FILAS[:-1])) | the table header names the viewer column
+gwt_book_queue.py |             print('\t'.join(row[name] or '-' for name in FILAS)) |             print('\t'.join(row[name] or '-' for name in FILAS[:-1])) | the viewer address is printed
