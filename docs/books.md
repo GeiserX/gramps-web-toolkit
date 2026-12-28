@@ -99,7 +99,7 @@ If recorded dates go backwards, the queue keeps the candidate book but leaves it
 
 ## gwt-books dup-acts: one original in several portals
 
-The same entry can be in two books, two rolls or two portals. `gwt-books dup-acts [--log libros.tsv] [--json]` reads the views log and groups the rows by date across different books: when what was read on them folds to the same words (`bautismos, fol. 3` and `BAUTISMOS fol 3` are the same), it says **one original, several copies**; when only the date matches, it says **review**, because a date alone is not identity. One book twice on a date is not a copy of itself, and two rows with nothing read are no evidence either.
+The same entry can be in two books, two rolls or two portals. `gwt-books dup-acts [--log libros.tsv] [--json]` reads the views log and groups the rows by date across different books: when what was read on them folds to the same words (`bautismos, fol. 3` and `BAUTISMOS fol 3` are the same), it says **one original, several copies**; when only the date matches, it says **review**, because a date alone is not identity. One book twice on a date is not a copy of itself, and two rows with nothing read are no evidence either. With `--books books.tsv` it also reads each book's parish from the catalogue sheet: two books of different parishes are two different acts and never a candidate, because one date in two parishes is a coincidence of the calendar. A book the sheet leaves without a parish could be either, so it is still offered against every parish of that day, and without the sheet the grouping is by date alone, as before.
 
 ```
 gwt-books dup-acts --log libros.tsv

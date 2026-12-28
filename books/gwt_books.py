@@ -758,41 +758,78 @@ def _folded(text):
     return ' '.join(re.sub(r'[^0-9a-z]+', ' ', flat).split())
 
 
-def dup_acts(rows):
+def dup_acts(rows, places=None):
     """The same entry seen in more than one book: one original, several copies. Two rows from different books on
     the same date are a candidate; when what was read on them folds to the same words, the candidate is strong.
+    Two books the catalogue puts in different parishes are two different acts, never a copy: one date in two
+    parishes is a coincidence of the calendar. A book the sheet leaves without a parish could be either, so it is
+    still offered against every parish of that day. Without the sheet nothing changes.
     It never says they are the same act: that takes reading both, so the verdict only says where to look."""
+    places = places or {}
     by_date = {}
     for row in rows:
         by_date.setdefault(row['date'], []).append(row)
     out = []
     for day in sorted(by_date):
-        group = by_date[day]
-        books = sorted({r['book'] for r in group})
-        if len(books) < 2:
-            continue
-        words = {_folded((r.get('acts') or '') + ' ' + (r.get('note') or '')) for r in group}
-        one = len(words) == 1 and all(words)
-        out.append({'date': day, 'books': books,
-                    'views': [f"{r['book']}:{r['image']}" for r in group],
-                    'acts': '; '.join(sorted({r['acts'] for r in group if r.get('acts')})),
-                    'verdict': 'one original, several copies' if one else 'review'})
+        by_place, loose = {}, []
+        for row in by_date[day]:
+            place = (places.get(row['book']) or '').strip()
+            if place:
+                by_place.setdefault(_folded(place), [place, []])[1].append(row)
+            else:
+                loose.append(row)
+        groups = ([(by_place[k][0], by_place[k][1] + loose) for k in sorted(by_place)]
+                  if by_place else [('', by_date[day])])
+        for place, group in groups:
+            books = sorted({r['book'] for r in group})
+            if len(books) < 2:
+                continue
+            words = {_folded((r.get('acts') or '') + ' ' + (r.get('note') or '')) for r in group}
+            one = len(words) == 1 and all(words)
+            out.append({'date': day, 'books': books, 'place': place or '-',
+                        'views': [f"{r['book']}:{r['image']}" for r in group],
+                        'acts': '; '.join(sorted({r['acts'] for r in group if r.get('acts')})),
+                        'verdict': 'one original, several copies' if one else 'review'})
     return out
+
+
+def book_places(path):
+    """The parish of each book, from the catalogue sheet's `book` and `place` columns. A sheet that does not exist,
+    or that has no such columns, is not an error here: `dup-acts` then groups by date alone, as it always did."""
+    if not path:
+        return {}
+    try:
+        with open(path, encoding='utf-8-sig') as fh:
+            head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
+            if 'book' not in head or 'place' not in head:
+                return {}
+            ib, ip = head.index('book'), head.index('place')
+            out = {}
+            for line in fh:
+                cells = line.rstrip('\n').split('\t')
+                if len(cells) <= max(ib, ip):
+                    continue
+                book, place = cells[ib].strip(), cells[ip].strip()
+                if book and place:
+                    out[book] = place
+            return out
+    except OSError:
+        return {}
 
 
 def cmd_dup_acts(args):
     rows = read_log(args.log or 'libros.tsv')
-    found = dup_acts(rows)
+    found = dup_acts(rows, book_places(getattr(args, 'books', None)))
     if args.json:
         print(json.dumps(found, ensure_ascii=False, indent=1))
         return 0
     if not found:
         print('no entry appears in more than one book')
         return 0
-    print('date\tbooks\tviews\tacts\tverdict')
+    print('date\tplace\tbooks\tviews\tacts\tverdict')
     for row in found:
-        print('\t'.join([row['date'], ','.join(row['books']), ','.join(row['views']), row['acts'] or '-',
-                         row['verdict']]))
+        print('\t'.join([row['date'], row['place'], ','.join(row['books']), ','.join(row['views']),
+                         row['acts'] or '-', row['verdict']]))
     return 0
 
 
@@ -833,6 +870,7 @@ def main(argv=None):
     d.add_argument('--log', default=argparse.SUPPRESS,
                    help='the gwt-books log (default ./libros.tsv); accepted here or before the command')
     d.add_argument('--json', action='store_true')
+    d.add_argument('--books', help='the catalogue sheet: two books of different parishes are never the same act')
     r = sub.add_parser('read-so-far', help='what one reader left for the next: views, last one read, next to open')
     r.add_argument('--book', type=book_name, required=True)
     r.add_argument('--from', dest='from_date', help='first date of the stretch, YYYY[-MM[-DD]]')

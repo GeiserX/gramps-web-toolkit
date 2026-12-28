@@ -1,0 +1,5 @@
+# gwt-books dup-acts: una fecha en dos parroquias no es una copia. file | exact text | replacement | why
+gwt_books.py |         groups = ([(by_place[k][0], by_place[k][1] + loose) for k in sorted(by_place)] |         groups = ([('', by_date[day])] if by_place else [('', by_date[day])]) | the sheet's parishes are ignored and one date in two parishes is a duplicate again
+gwt_books.py |                 by_place.setdefault(_folded(place), [place, []])[1].append(row) |                 by_place.setdefault(place, [place, []])[1].append(row) | two spellings of one parish become two parishes
+gwt_books.py |             if place: |             if False: | every book is a wildcard and no parish ever separates two books
+gwt_books.py |             if len(cells) <= max(ib, ip): |             if len(cells) < max(ib, ip): | a short sheet row is read as if it had the parish

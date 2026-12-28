@@ -666,3 +666,47 @@ def test_an_old_log_still_reads_and_a_row_with_extra_columns_is_refused(tmp_path
     with pytest.raises(SystemExit) as refused:
         gb.main(['--log', str(long_row), 'books'])
     assert 'line 2 has 8 columns' in str(refused.value)
+
+
+class TestDupActsParish:
+    """Two books of different parishes on the same date are two acts, not one original seen twice."""
+
+    def row(self, book, image, date, acts='', note=''):
+        return dict(book=book, image=image, date=date, acts=acts, note=note, seen='')
+
+    def test_one_date_in_two_parishes_is_not_a_duplicate(self):
+        rows = [self.row('DEMO-5MI57', 10, '1750-03-04', 'DEMO-ACTA-1'),
+                self.row('DEMO-4E259', 20, '1750-03-04', 'DEMO-ACTA-1')]
+        assert gb.dup_acts(rows, {'DEMO-5MI57': 'Almarzo', 'DEMO-4E259': 'Villazul'}) == []
+
+    def test_two_books_of_one_parish_are_still_a_candidate(self):
+        rows = [self.row('DEMO-5MI57', 10, '1750-03-04', 'DEMO-ACTA-1'),
+                self.row('DEMO-4E259', 20, '1750-03-04', 'DEMO-ACTA-1')]
+        got = gb.dup_acts(rows, {'DEMO-5MI57': 'Almarzo', 'DEMO-4E259': 'almarzo'})
+        assert len(got) == 1
+        assert got[0]['verdict'] == 'one original, several copies'
+        assert got[0]['place'] == 'Almarzo'
+
+    def test_a_book_without_a_parish_is_offered_against_every_parish_of_the_day(self):
+        rows = [self.row('DEMO-5MI57', 10, '1750-03-04'), self.row('DEMO-4E259', 20, '1750-03-04'),
+                self.row('DEMO-LUMBRE', 30, '1750-03-04')]
+        got = gb.dup_acts(rows, {'DEMO-5MI57': 'Almarzo', 'DEMO-4E259': 'Villazul'})
+        assert [g['place'] for g in got] == ['Almarzo', 'Villazul']
+        assert all('DEMO-LUMBRE' in g['books'] for g in got)
+
+    def test_without_the_sheet_the_grouping_by_date_is_the_old_one(self):
+        rows = [self.row('DEMO-5MI57', 10, '1750-03-04'), self.row('DEMO-4E259', 20, '1750-03-04')]
+        got = gb.dup_acts(rows)
+        assert len(got) == 1
+        assert got[0]['place'] == '-'
+
+    def test_the_sheet_is_read_by_its_column_names(self):
+        import tempfile
+        from pathlib import Path
+        sheet = Path(tempfile.mkdtemp()) / 'books.tsv'
+        sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\n'
+                         'DEMO-5MI57\tAlmarzo\t1700\t1800\t640\n'
+                         'DEMO-4E259\t\t1700\t1800\t300\n'
+                         'DEMO-LUMBRE\n', encoding='utf-8')
+        assert gb.book_places(str(sheet)) == {'DEMO-5MI57': 'Almarzo'}
+        assert gb.book_places('/no/existe/books.tsv') == {}
