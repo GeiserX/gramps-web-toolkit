@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ochenta y ocho fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Ochenta y nueve fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -738,3 +738,11 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Un localizador que, sobre un recorte, diga en qué coordenadas aparece un nombre o un año, para ir al detalle en vez de barrer la página entera a ojo.
 
 **Coste.** L
+
+## 89. Una búsqueda de catálogo por apellido y serie no se guarda ni entra en la cola de folios
+
+**Qué pasa.** La búsqueda del catálogo del AD41 por apellido devuelve cotes con parroquia y año, y esa lista es cola de lectura ya hecha: una búsqueda de `Zorvalo` dio 111 noticias, ninguna en la serie 3E. Hoy se lanza a mano en el visor y su resultado se copia de vista a vista: no queda guardado, no se puede repetir para ver qué salió nuevo, y no llega a `gwt-book-queue`.
+
+**Qué haría falta.** Guardar una búsqueda por apellido objetivo y por serie (por ejemplo Zorvalo, Quirell, Almarzo, Villazul y Lumbre en E-dépôt 209 y 259), con la fecha del sondeo, y pasar cada resultado con cote, año y vista —cuando la haya— a la cola de folios listos. Repetirla dice qué cotes aparecieron desde la última vez.
+
+**Coste.** M
