@@ -1,0 +1,7 @@
+# Mutation rows for the in-page snippet (format: file | old | new | why).
+gwt_fetch/ad37_js.py |     if not re.fullmatch(ARK, ark or ''): |     if False: | a malformed ark is refused before the snippet is built
+gwt_fetch/ad37_js.py |     if out: |     if False: | --out writes the snippet to a file
+gwt_fetch/ad37_js.py |         print(f'gwt-fetch ad37-js: {error}', file=sys.stderr) |         pass | a refusal says why on stderr
+gwt_fetch/ad37_js.py |     if (!answer.ok) throw new Error(`${{answer.status}} en ${{url}}; para aqui, sin reintentar`); |     if (!answer.ok) console.log('sigo'); | the snippet stops at the first refusal
+gwt_fetch/ad37_js.py | credentials: 'same-origin' | credentials: 'omit' | the page's own session goes with the request
+gwt_fetch/ad37_js.py | CHUNK = 15 | CHUNK = 1 | the snippet walks the rest in ranges

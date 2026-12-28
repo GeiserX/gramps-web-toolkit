@@ -109,6 +109,20 @@ The view list answers **403 with an empty body** when the request carries no vie
 
 That 403 has two causes and the command cannot tell them apart from outside. One is the missing viewer session, which `--cookie-file` supplies. The other is a wall that asks for a browser's fingerprint (TLS and HTTP): valid viewer cookies from a plain client still get 403, and a `Referer`, `Accept` or `X-Requested-With` that the viewer sends changes nothing. The toolkit does not imitate a browser's fingerprint, so where that wall is up the live network path does not work and the honest route is to enumerate inside the viewer page itself. The message says both things and stops. With saved answers, `gwt-ad37 units` still enumerates a unit offline.
 
+### `ad37-js`: enumerate inside the viewer page
+
+Where the view list answers 403 to a plain client even with a valid viewer session, the wall asks for a
+browser's fingerprint and this toolkit does not imitate it. The honest route is the page the reader already
+has open: `gwt-fetch ad37-js ARK` prints a snippet to paste in the viewer's own console, which asks the same
+two addresses from that page (the browser's own request, its own session), joins the answers and downloads
+`base-ARK.json`, the same file `gwt-ad37 units` reads. `--out FILE` writes the snippet to a file instead of
+stdout.
+
+The snippet asks `archives.touraine.fr` and nothing else, sends `credentials: 'same-origin'` so the page's own
+cookie goes with it without the snippet ever reading it, downloads no image, and throws at the first refusal
+instead of retrying. The command itself never runs the snippet, never touches the network and never reads a
+cookie: it only builds the text. Check what it printed before pasting it.
+
 ## `iiif`: any IIIF manifest, or a viewer URL it knows
 
 Use `gwt-fetch iiif URL --pages 2-5 --list --locators` to print a JSON array of the selected manifest canvases. Each item has `index` (one-based), `label`, `canvas_id` and `permalink`. A canvas ID without an explicit scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, or an HTTP(S) `ligeoPermalink`, is kept only when it is absolute HTTP(S) without credentials. URLs and values with credentials, an unsupported scheme or controls are emptied, not followed or repaired. This check is not general secret detection and a URL may still carry access parameters. Confirm links before sharing them; some AD41 manifests supply `ligeoPermalink`. The command does not construct or open permalinks, download images or create an output folder. It does not change the three-column `--list` TSV. It requires a Presentation manifest or supported viewer, not `--image-base`. A manifest it cannot read is refused with the reason: the HTTP status, and that the archive refused this request (it may want a Referer from its own viewer, or refuse a non-browser client); or a page where JSON was expected (a login, a consent screen or a bot gate); or the JSON error itself, with its position. A refusal stops the run before any image request. Archives du Loir-et-Cher (archives41) refuses a manifest request whose Referer is the manifest URL and accepts its own viewer as Referer, so the reader sends `https://www.archives41.fr/` as Referer there and keeps its own User-Agent: a Referer says where the request comes from, it never pretends to be another client. The reader does not try to get past an anti-bot gate; if the archive answers 403 anyway, the run stops and says which refusal it was.
