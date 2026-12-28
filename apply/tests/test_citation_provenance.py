@@ -124,3 +124,39 @@ def test_a_list_that_landed_skips_after_a_later_correction_by_hand(fake):
     fake.store["citations"][stable_handle("c")]["page"] = "leaf 2 verso"
     assert statuses(run(fake, [CITE])) == ["conflict"]  # no log says this list made it
     assert statuses(run(fake, [CITE], landed={"c"})) == ["skip"]
+
+
+def test_update_citation_by_gramps_id_covers_all_matching_add_keys_and_checks_target_id(fake):
+    ops = [
+        {**CITE, "key": "cit-first", "gramps_id": "C0900", "page": "leaf 2"},
+        update("upd-c", citation="C0900", set={"page": "leaf 3"}, expect="leaf 2"),
+        {**CITE, "key": "cit-second", "gramps_id": "C0900", "page": "leaf 3"},
+    ]
+    assert statuses(run(fake, ops)) == ["done", "done", "skip"]
+    # Replaying without landed must skip all ops, not report a collision on cit-first
+    assert statuses(run(fake, ops)) == ["skip", "skip", "skip"]
+    # A citation found by key whose gramps_id does NOT match C0900 must NOT be excused by update_citation C0900
+    fake.store["citations"][stable_handle("cit-first")]["gramps_id"] = "C0999"
+    res = run(fake, ops[:2])
+    assert res[0].status == "conflict" and any("key collision" in a for a in res[0].actions)
+
+
+def test_update_citation_source_resolves_through_merge_winner_when_loser_id_reused():
+    from test_apply import MergingFake
+    fake = MergingFake()
+    for n in (1, 2, 3):
+        fake.add("sources", {"handle": f"src{n}", "title": f"Invented register {n}"})  # S0001-S0003
+    fake.add("events", {"handle": "ev1", "type": "Baptism"})  # E0001
+    ops = [
+        {**CITE, "key": "cit-m", "source": "S0001", "page": "f. 1"},
+        update("upd-m", citation="key:cit-m", set={"source": "S0002"}, expect_source="S0001"),
+        {"op": "merge_source", "key": "mrg-s", "winner": "S0003", "loser": "S0002", "ruling": "r", "reason": "duplicate register"},
+    ]
+    assert statuses(run(fake, ops)) == ["done", "done", "done"]
+    # Another writer later reuses S0002 for an unrelated source
+    fake.add("sources", {"handle": "src_other", "gramps_id": "S0002", "title": "Unrelated later source"})
+    # Verify mode resolves S0002 through its merge winner S0003 and sees the citation landed cleanly
+    client = Client("https://gw.example", "u", "pw", tree="tree-test", dry_run=True, session=fake)
+    client.login()
+    res = Applier(client, retries=1, retry_wait=0, verify=True).run(ops)
+    assert statuses(res) == ["skip", "skip", "skip"], [(r.status, r.actions) for r in res]

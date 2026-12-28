@@ -72,3 +72,8 @@ class Living(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_from_1900_exact_boundary_keeps_person_living_despite_old_birth():
+    t = tree(('Baptism', year(1850)), ('Birth', {'modifier': 7, 'dateval': [0, 0, 1900, False]}))
+    assert t.living(t.people['I2']) is True

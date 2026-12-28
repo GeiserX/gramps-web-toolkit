@@ -565,7 +565,7 @@ _PARENTS = re.compile(r'^(?:son|daughter|child) of\s+(.+?)(?:\s+and\s+(.+))?$|^(
 
 
 def _labels(key):
-    return [word for code in ('en', 'fr', 'es') for word in rules.load_locale(code)['leads']['geneanet_' + key]]
+    return [word for code in ('en', 'fr', 'es') for word in rules.load_locale(code)['geneanet']['geneanet_' + key]]
 
 
 def _alternatives(key):

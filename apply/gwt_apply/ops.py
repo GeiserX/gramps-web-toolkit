@@ -865,17 +865,22 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
     return out
 
 
-def _citation_updates(ops: list[dict]) -> dict[str, list[dict]]:
-    """add_citation key -> the `set` of every update_citation of the same list on that citation, named as key:<key> or
-    by the Gramps ID the add_citation gives."""
-    ids = {op["gramps_id"]: op["key"] for op in ops if op.get("op") == "add_citation" and op.get("gramps_id")}
-    out: dict[str, list[dict]] = {}
+def _citation_updates(ops: list[dict]) -> dict[str, list[tuple[str | None, dict]]]:
+    """add_citation key -> [(gramps_id or None, `set`)] for every update_citation of the same list on that citation,
+    named as key:<key> (gid=None) or by a Gramps ID one or more add_citations give (gid=ref)."""
+    ids: dict[str, list[str]] = {}
+    for op in ops:
+        if op.get("op") == "add_citation" and op.get("gramps_id"):
+            ids.setdefault(op["gramps_id"], []).append(op["key"])
+    out: dict[str, list[tuple[str | None, dict]]] = {}
     for op in ops:
         if op.get("op") == "update_citation":
             ref = str(op.get("citation", ""))
-            key = ref[4:] if ref.startswith("key:") else ids.get(ref)
-            if key:
-                out.setdefault(key, []).append(op.get("set") or {})
+            if ref.startswith("key:"):
+                out.setdefault(ref[4:], []).append((None, op.get("set") or {}))
+            else:
+                for key in ids.get(ref, ()):
+                    out.setdefault(key, []).append((ref, op.get("set") or {}))
     return out
 
 
@@ -2770,7 +2775,8 @@ class Applier:
         """A key an earlier list made stands for one source and page: a Conflict when the op names another, which would
         hang the first act's citation on the second. A source or page an update_citation of this same list sets on that
         citation fits too, since the list itself changes it."""
-        sets = self._recited.get(op["key"], [])
+        cit_gid = cit.get("gramps_id") or ""
+        sets = [s for gid, s in self._recited.get(op["key"], []) if gid is None or gid == cit_gid]
         page, now = op["page"].strip(), (cit.get("page") or "").strip()
         cites = cit.get("source_handle") or ""
         diffs = []
@@ -2792,7 +2798,15 @@ class Applier:
             found = self.keymap.get(ref[4:]) or stable_handle(ref[4:])
         else:
             found = self.c.handle_for_gramps_id("Source", ref)
-        return found == handle or not found or not self.c.exists("Source", found)
+            self._read_merges_won_by("Source", ref)
+            self._read_merges_lost_by("Source", ref, found)
+            holder = self._gone.get(("Source", ref))
+            if holder is not None:
+                return holder["handle"] == handle
+            if found is None:
+                merged = self._merged_into("Source", ref)
+                return merged == handle if merged is not None else True
+        return found == handle or not self.c.exists("Source", found)
 
     def add_media(self, op):
         data = Path(op["file"]).read_bytes()

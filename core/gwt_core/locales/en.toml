@@ -139,6 +139,7 @@ doubt_elided = []
 doubt_words = []
 doubt_stems = []
 
+[geneanet]
 geneanet_sources = ["Sources"]
 geneanet_tree_heading = ["Family tree"]
 geneanet_tree_owner = ["Family tree of"]

@@ -175,6 +175,7 @@ doubt_elided = []
 doubt_words = []
 doubt_stems = []
 
+[geneanet]
 geneanet_sources = ["Fuentes"]
 geneanet_tree_heading = ["Árbol genealógico"]
 geneanet_tree_owner = ["Árbol de"]

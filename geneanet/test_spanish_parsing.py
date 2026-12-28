@@ -53,3 +53,9 @@ def test_search_archive_keeps_the_collection_range_and_second_date_separate():
     assert row['collection'] == 'Register 1700-1900'
     assert (row['event'], row['year'], row['place']) == ('Nacimiento', 1811, 'Vexmere')
     assert row['extra'] == dict(event='Fecha', year=1812, place='Quorlin')
+
+
+def test_fuentes_heading_with_trailing_colon_stays_a_source_section():
+    page = geneanet.parse_tree('Fuentes:\nNacimiento: Register 2, F 37\nÁrbol genealógico\n')
+    assert page['events'] == []
+    assert page['sources'] == [{'for': 'Nacimiento', 'text': 'Register 2, F 37', 'folio': '37', 'from_member_tree': True}]

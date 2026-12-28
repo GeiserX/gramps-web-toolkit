@@ -405,7 +405,7 @@ class Locales(unittest.TestCase):
             for group in tab["novelty"]["ordinals"]:
                 self.assertTrue(group and all(isinstance(w, str) and w.strip() for w in group),
                                 (code, "novelty", "ordinals"))
-            for sec, skip in (("novelty", {"ordinals", "clue_states", "name_fold", "columns", "coverage_result_aliases", "doubt_sheet_labels"}), ("leads", set())):
+            for sec, skip in (("novelty", {"ordinals", "clue_states", "name_fold", "columns", "coverage_result_aliases", "doubt_sheet_labels"}), ("leads", set()), ("geneanet", set())):
                 for key, words in tab[sec].items():
                     if key in skip:
                         continue

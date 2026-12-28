@@ -109,6 +109,7 @@ doubt_elided = []
 doubt_words = []
 doubt_stems = []
 
+[geneanet]
 geneanet_sources = []
 geneanet_tree_heading = []
 geneanet_tree_owner = []
