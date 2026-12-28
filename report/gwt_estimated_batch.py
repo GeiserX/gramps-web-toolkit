@@ -101,10 +101,13 @@ def person_entry(T, person):
         return None
     rule, year = chosen
     conf, low, high = RULE_CONFIDENCE[rule]
+    act = E.age_with_event(T, person, evidence=evidence) if rule == 'age-in-act' else None
+    age, act_year = (act[1], act[0]) if act else (None, None)
     why = conflict(T, person, year)
     return dict(person=gid(person), birth_year=year, range=[year - low, year + high], rule=rule,
                 confidence='conflict' if why else conf, conflict=why,
                 action='fill-date' if has_undated_birth(T, person) else 'create-event',
+                age=age, act_year=act_year,
                 sources=sources(T, person, rule, evidence=evidence),
                 others={r: y for r, y in cands.items() if r != rule})
 
@@ -146,11 +149,13 @@ def server_rows(T, rows, max_year=1920):
 
 
 def csv_batches(rows, size=40):
-    """CSV text per batch of at most size rows: person, field, year, rule, supporting event id."""
-    lines = ['id_persona,campo,anio_estimado,regla,id_evento']
+    """CSV text per batch of at most size rows: person, field, year, rule, supporting event id, and the age and the
+    death year the age-in-act rule read, so whoever applies the estimate can check the subtraction."""
+    lines = ['id_persona,campo,anio_estimado,regla,id_evento,edad,anio_muerte']
     out = []
     for i in range(0, len(rows), size):
-        body = [f"{r['person']},Birth,{r['birth_year']},{r['rule']},{r['sources'][0]}" for r in rows[i:i + size]]
+        body = [f"{r['person']},Birth,{r['birth_year']},{r['rule']},{r['sources'][0]},"
+                f"{r.get('age') or ''},{r.get('act_year') or ''}" for r in rows[i:i + size]]
         out.append('\n'.join(lines + body) + '\n')
     return out
 

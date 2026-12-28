@@ -1,0 +1,1 @@
+- `gwt-report estimated-batch --csv-dir`: each row now carries `edad` and `anio_muerte`, the age written in the act and the year of that act, when the `age-in-act` rule produced the estimate, so whoever applies it can check the subtraction instead of trusting the number.

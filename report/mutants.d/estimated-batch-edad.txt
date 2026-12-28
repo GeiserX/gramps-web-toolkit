@@ -1,0 +1,3 @@
+# gwt-report estimated-batch: the CSV carries the age and the death year the age-in-act rule read. file | exact text | replacement | why
+gwt_estimated_batch.py |     act = E.age_with_event(T, person, evidence=evidence) if rule == 'age-in-act' else None |     act = None | the age written in the act is read for the age-in-act rule
+gwt_estimated_batch.py |                 f"{r.get('age') or ''},{r.get('act_year') or ''}" for r in rows[i:i + size]] |                 f"," for r in rows[i:i + size]] | the batch carries the age and the year of its act
