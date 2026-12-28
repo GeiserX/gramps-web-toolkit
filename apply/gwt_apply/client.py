@@ -12,6 +12,8 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import Any
 
+from .dates import date_key
+
 import requests
 
 from . import version
@@ -501,8 +503,21 @@ class Client:
             if isinstance(value, list):
                 return [clean(v) for v in value]
             return value
-        return Client._with_ref_defaults(clean({k: v for k, v in obj.items()
-                                                if k not in ("change", "_read", "_snap", "extended", "profile", "backlinks")}))
+        return Client._dates(Client._with_ref_defaults(clean(
+            {k: v for k, v in obj.items()
+             if k not in ("change", "_read", "_snap", "extended", "profile", "backlinks")})))
+
+    @staticmethod
+    def _dates(obj: Any) -> Any:
+        """A date compares by what it means: the modifier, the quality, the values and the calendar, plus the text
+        of a text-only date. The display text and the sort values the server derives are not a difference."""
+        if isinstance(obj, dict):
+            if "dateval" in obj and "modifier" in obj:
+                return {"_date": list(date_key(obj))}
+            return {k: Client._dates(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [Client._dates(v) for v in obj]
+        return obj
 
     @staticmethod
     def _with_ref_defaults(obj: dict) -> dict:

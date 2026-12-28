@@ -1,0 +1,1 @@
+- `gwt-apply`: a check readback compares a date by what it means (modifier, quality, values and calendar, plus the text when the date is text only), not by the display text or the sort values the server derives. Before, a date written with the grammar (`est bef 1717`) answered "PUT succeeded but readback differs" even when the server held it correctly.
