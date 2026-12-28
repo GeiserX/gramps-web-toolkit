@@ -1,1 +1,0 @@
-- Every page of the documentation site has its own title and description for search results. Before, all pages shared one description and the home page was titled "Home". The site check fails when a page lacks either one or repeats another page's.

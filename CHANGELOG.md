@@ -6,6 +6,25 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-28
+
+### Change lists
+
+- `gwt-apply` accepts server-computed date fields and empty spouse handles, recovers interrupted spouse notes, and recognizes edits followed by merges or deletions. An explicit log can confirm unchanged removals in a corrected list. Resuming checks linked siblings and automatic family merges, and a reused single-parent family refuses a second distinct marriage.
+- `gwt-apply` refuses year 0 in every calendar and any reversed date range or span (`bet` or `from`). It also stops with a conflict when an `add_citation` key already made a citation for another source or page, instead of attaching it to the new act. A rerun still skips a citation that a later `update_citation` in the same list updates (by `key:` or Gramps ID). Based on work by Marco Tevar (HALCONDEORO).
+
+### Changed
+
+- Every page of the documentation site has its own title and description for search results. Before, all pages shared one description and the home page was titled "Home". The site check fails when a page lacks either one or repeats another page's.
+
+### Fixed
+
+- `gwt-siblings` and `gwt-fan` could show a living person when an old baptism was linked to them by mistake. A birth, baptism, or christening in 1900 or later now keeps a person with no death or burial hidden, whatever an older event says. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-georef` checks the recorded province before it proposes coordinates for places with the same name. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-geneanet` reads Spanish event labels, section headings, and dates (including forms like `7bre` through `10bre`), keeps colon-delimited source lines separate from events, and still parses events after a sources block. Based on work by Marco Tevar (HALCONDEORO).
+- When dates go backwards, `gwt-books` and `gwt-book-queue` report the first conflicting pair of images and stop suggesting images. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-check` prints `changed: none` and `new: none` for an empty diff, and writes `--json` before the summary so a failed write exits 2 without printing `OK`. Every `--limit` of `gwt-check`, and that of `gwt-queue report`, refuses a negative number with exit 2. Based on work by Marco Tevar (HALCONDEORO).
+
 ## [1.12.0] - 2026-12-25
 
 ### Change lists
