@@ -14,3 +14,4 @@ fs	a marriage index can index a different volume than its dates suggest: check w
 path	gwt_ad41.py and gwt-fetch find their siblings by themselves now; with an older copy, PYTHONPATH must name every subfolder of the repository or they fail with ModuleNotFoundError
 film	before cutting tiles or computing image numbers by hand, use gwt-film, gwt-fulltext and gwt-fetch crop; if the command is missing, install the toolkit (pipx install .), do not rewrite it
 fetch	a 403 from archives.touraine.fr is a deliberate block: stop; never change the User-Agent
+fetch	before calling a face illegible, ask it at 1:1 through IIIF; if it is still illegible, write down the resolution the server gave, not the one you asked for

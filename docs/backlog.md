@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ochenta y nueve fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Noventa fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -766,3 +766,10 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Guardar una búsqueda por apellido objetivo y por serie (por ejemplo Zorvalo, Quirell, Almarzo, Villazul y Lumbre en E-dépôt 209 y 259), con la fecha del sondeo, y pasar cada resultado con cote, año y vista —cuando la haya— a la cola de folios listos. Repetirla dice qué cotes aparecieron desde la última vez.
 
 **Coste.** M
+## 90. Nadie pide la cara a 1:1 antes de declararla ilegible
+
+**Qué pasa.** Tres veces hoy se cerró una cara como ilegible con la ventana de realce y sin pedirla a 1:1 por IIIF, y el servicio sí sirve la región a tamaño nativo. Un negativo así no es del papel: es de la receta o de la resolución servida.
+
+**Qué haría falta.** Que la comprobación sea obligatoria antes de aceptar un «ilegible»: pedir la cara a 1:1 por IIIF (`gwt-fetch iiif --image-base ... --native`, o `gwt-ad41 image --recorte`), y si sigue sin leerse, declararlo anotando la resolución servida, no la que se pidió. `gwt-brief` lo recuerda al lector antes de que abra la página.
+
+**Coste.** S
