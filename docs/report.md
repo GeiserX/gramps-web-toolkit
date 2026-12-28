@@ -468,6 +468,18 @@ Offline and read-only. For each deceased direct ancestor of the root it lists th
 
 `excluded_links` counts, by reason, the parent links the walk dropped: `private-link-excluded`, `conflicting-link-excluded`, `adopted-link-excluded`, `ambiguous-parents-excluded`, `cycle-excluded` and `generation-limit`. A link hidden by privacy is never called an ambiguous parent. `note` says in one line why nobody is listed: a tree whose parents are all private otherwise reads exactly like a tree with nothing missing, and the note names `--include-private-deceased`. `--root` takes a Gramps id or a handle. `--max-generation` goes from 0 to 15 (default 12), here and in `pedigree-completeness`, `evidence-fan`, `estimated-years` and `naming-pattern`. `ancestors_not_listed` counts the ancestors the walk reached but does not list (no death or burial visible at this privacy setting, or marked private). When nobody is listed, `note` says so and is also printed to standard error: that zero does not mean that no act is missing.
 
+### Acts to pay for: the preflight audit
+
+`gwt report preflight DUMP FILAS.tsv [--root I0001] [--json]`
+
+Offline and read-only: it reads a private list of acts someone is about to order and a dump, and gives one verdict per row, `pagar`, `duda` or `no pagar`, with the motives that produced it. It never goes online and writes nothing. Not to be confused with `public-preflight`, which checks a CSV before an upload.
+
+The list is a tab-separated sheet with a header. It needs a `nombre` column or an `id_gramps` column, and reads `sosa`, `acta`, `anios` (also `año`), `parroquia`, `nombrados` and `via_gratuita` when they are there; the English names `name`, `type`, `year`, `parish`, `named` and `free_route` work too. A row is the act to order, not the person alone: the same person can need a baptism and a marriage.
+
+A row is `no pagar` when no person of the tree carries that name (or the id is not there), when the person is not a direct ancestor of `--root` and carries no `sosa`, or when the tree already cites that act. A marriage is looked for on the person and on the family, because that is where a marriage event lives. A row is `duda` when the people the act names do not match the way the tree links them (a wife the act gives the man and the tree does not have, a father or a mother the tree names differently, a person the act names who is not in the tree at all), when the year does not fit the dates the tree already has (a baptism more than a year away from the birth, a marriage before twelve or after sixty years from the birth, a death before the birth), when the parish of a baptism is not one the person's own baptism acts already carry, when a `via_gratuita` is recorded, when the row does not say the year or the parish, when the act type is not recognized, and when the name matches more than one person and no id settles it.
+
+An act that only confirms what the tree already has is still `pagar`: it is worth ordering to confirm, and the row carries a note saying it opens no new direct line. `directos_nuevos` counts what the act would open: the parents the person is missing, or, for a marriage, the parents the spouse is missing, or the spouse herself when the tree has none. Without `--root` the direct-line check falls back to the `sosa` column alone, and the report says so in `note`. `--json` prints the rows with their motives, their notes and the counts by verdict; without it the rows print one per line with their motives indented and a summary at the end.
+
 ### Review correction v5
 
 Default ancestry traversal withholds private Family and ChildRef edges as well as

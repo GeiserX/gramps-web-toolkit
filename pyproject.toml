@@ -285,4 +285,5 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "report/gwt_estimated_batch.py" = "gwt_estimated_batch.py"
 "report/gwt_estimated_years.py" = "gwt_estimated_years.py"
 "report/gwt_missing_acts.py" = "gwt_missing_acts.py"
+"report/gwt_preflight.py" = "gwt_preflight.py"
 "report/gwt_naming.py" = "gwt_naming.py"

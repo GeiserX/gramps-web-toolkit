@@ -1,0 +1,12 @@
+gwt_preflight.py | if not hits: | if False: | una persona que no está en el árbol no puede salir pagar
+gwt_preflight.py | if held(T, person, kinds): | if False: | un acta que ya está citada en el árbol no se vuelve a pagar
+gwt_preflight.py | if handle not in slots and not (sosa.isdigit() and int(sosa) > 0): | if False: | un colateral no es ascendiente directo
+gwt_preflight.py | elif not any(folded in R.fold(other) for other in couple): | elif False: | un cónyuge que el acta nombra y el árbol no tiene no cuadra
+gwt_preflight.py | return 2 - len(parents(T, person)) | return 2 | los directos que abre un bautismo son los padres que le faltan
+gwt_preflight.py | if out['directos_nuevos'] <= 0: | if False: | un acta que solo confirma lo dice en su nota
+gwt_preflight.py | if born and abs(year - born) > 1: | if born and False: | el año del bautismo tiene que cuadrar con el nacimiento del árbol
+gwt_preflight.py | if places and not any(folded in place or place in folded for place in places): | if False: | la parroquia del bautismo tiene que ser una de las que ya tiene
+gwt_preflight.py | if (row.get('via_gratuita') or '').strip(): | if False: | una vía gratuita anotada frena el pago
+gwt_preflight.py | if len(hits) > 1: | if False: | un nombre que son dos personas no se resuelve solo
+gwt_preflight.py | out['veredicto'] = DOUBT | out['veredicto'] = PAY | un motivo de duda no puede acabar en pagar
+gwt_preflight.py | if not years: | if False: | una fila sin año no se puede comprobar y sale duda

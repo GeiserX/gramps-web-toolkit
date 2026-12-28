@@ -4,6 +4,7 @@
 Reads offline files (a `gwt-check dump` or a `gwt-apply` snapshot, gzipped or not) and never touches the tree.
 
   gwt-report kin [--lang en|es|fr] [--json] [--weak-tag TEXT] DUMP A B
+  gwt-report preflight DUMP FILAS.tsv [--root I0001] [--json]
   gwt-report digest --from OLD --to NEW [--root I0001] [--base-url URL] [--told FILE --audience NAME [--mark]]
                     [--format md|html]
 
@@ -1015,6 +1016,12 @@ def build_parser():
     detail.add_argument('--counts-only', action='store_true', help='omit case IDs as well as all texts and object identifiers')
     detail.set_defaults(weak_tag=None)
     o.set_defaults(weak_tag=None)
+    pf = sub.add_parser('preflight', help='audit a list of acts before paying for them: pagar, duda or no pagar')
+    pf.add_argument('dump')
+    pf.add_argument('filas', help='private TSV list of acts to order: nombre or id_gramps, acta, anios, parroquia')
+    pf.add_argument('--root', help='Gramps id of the direct line the list serves')
+    pf.add_argument('--json', action='store_true')
+    pf.set_defaults(weak_tag=None)
     for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts', 'naming-pattern']:
         a = sub.add_parser(command, help='offline deceased direct ancestor report')
         a.add_argument('dump')
@@ -1108,6 +1115,12 @@ def main(argv=None):
     args = p.parse_args(argv)
     weak = tuple(fold(w) for w in args.weak_tag) if args.weak_tag else WEAK_TAGS
     try:
+        if args.cmd == 'preflight':
+            from gwt_preflight import run
+            try:
+                return run(args)
+            except (OSError, ValueError) as exc:
+                raise BadInput('invalid preflight input') from exc
         if args.cmd in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'estimated-batch', 'changes', 'missing-acts', 'naming-pattern']:
             from importlib import import_module
             run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch', 'changes': 'gwt_changes', 'missing-acts': 'gwt_missing_acts', 'naming-pattern': 'gwt_naming'}.get(args.cmd, 'gwt_pedigree_reports')).run
