@@ -1,0 +1,3 @@
+# gwt-book-queue --ready: la fila del libro dice si su rango declarado se sostiene. file | exact text | replacement | why
+gwt_book_queue.py |                     'fiable': 'no' if book.get('unreliable') else 'si'}) |                     'fiable': 'si'}) | a book contradicted by its own readings is shown as trustworthy
+gwt_book_queue.py |                     'fiable': 'no' if book.get('unreliable') else 'si'}) |                     'fiable': 'si' if book.get('unreliable') else 'no'}) | the mark is the wrong way round

@@ -143,7 +143,7 @@ class Folios(unittest.TestCase):
         log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
         out = self.run_folios('--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready')
         lines = out.splitlines()
-        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tultima_vista')
+        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tultima_vista\tfiable')
         cells = [line.split('\t') for line in lines[1:]]
         self.assertTrue(cells, 'the ready view lists the folios to open')
         self.assertEqual(cells[0][2], 'Zorvalo')                                   # the parish, from the sheet
@@ -420,3 +420,34 @@ def test_book_queue_keeps_candidate_without_image_when_dates_decrease():
     row, = rows
     assert row['book'] == 'B1' and row['image'] is None
     assert 'dates go backwards from image 10 (1860-01-01) to image 90 (1840-01-01)' in row['why']
+
+
+class ReadyTrust(unittest.TestCase):
+    """A book whose own readings contradict its declared span is marked in the row, not only on stderr."""
+
+    def files(self, sheet_lines, log_lines=()):
+        miss = Path(tempfile.mkdtemp()) / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+        sheet = Path(tempfile.mkdtemp()) / 'books.tsv'
+        sheet.write_text(HEADER.rstrip('\n') + '\tkind\n' + '\n'.join(sheet_lines) + '\n', encoding='utf-8')
+        log = Path(tempfile.mkdtemp()) / 'l.tsv'
+        log.write_text(LOG_HEADER + ''.join(log_lines), encoding='utf-8')
+        return str(miss), str(sheet), str(log)
+
+    def ready(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            Q.main(list(argv))
+        lines = out.getvalue().splitlines()
+        return lines[0].split('\t'), [dict(zip(lines[0].split('\t'), l.split('\t'))) for l in lines[1:]]
+
+    def test_a_book_with_its_own_readings_outside_its_span_says_so_in_the_row(self):
+        miss, sheet, log = self.files(['B1\t\t1700\t1800\t640\t'], ['B1\t10\t1810\t-\t\n'])
+        head, rows = self.ready('--missing', miss, '--books', sheet, '--log', log, '--ready', '--desde-ultima')
+        self.assertIn('fiable', head)
+        self.assertEqual(rows[0]['fiable'], 'no')
+
+    def test_a_book_whose_readings_fit_its_span_is_trusted(self):
+        miss, sheet, log = self.files(['B1\t\t1700\t1800\t640\t'], ['B1\t10\t1750\t-\t\n'])
+        _, rows = self.ready('--missing', miss, '--books', sheet, '--log', log, '--ready', '--desde-ultima')
+        self.assertEqual(rows[0]['fiable'], 'si')

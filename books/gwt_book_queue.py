@@ -198,7 +198,7 @@ def folio_rows(rows):
     return out
 
 
-READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista')
+READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista', 'fiable')
 
 
 def last_views(log):
@@ -251,7 +251,8 @@ def ready_rows(rows, books, last=None, solo_pendientes=False):
                     'parroquia': book.get('place') or '-', 'años': folio['years'] or '-',
                     'coleccion': collection,
                     'vista': folio['image'] if folio['image'] is not None else '-',
-                    'ultima_vista': last.get(folio['book'], '-')})
+                    'ultima_vista': last.get(folio['book'], '-'),
+                    'fiable': 'no' if book.get('unreliable') else 'si'})
     return out
 
 
