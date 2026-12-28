@@ -1,0 +1,2 @@
+gwt_books.py | return read_notes(log, book, 'direction')[-1:] == ['descending'] | return False | a book declared descending is navigated backwards
+gwt_books.py | for a, b in year_ranges(text) if a <= last and b >= first}) | for a, b in year_ranges(text) if False}) | a declared missing year is never suggested

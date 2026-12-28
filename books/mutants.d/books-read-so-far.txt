@@ -3,7 +3,7 @@ gwt_books.py | if earliest is not None and lo is not None and lo < earliest: | i
 gwt_books.py | if latest is not None and hi is not None and hi > latest: | if False: | a range reaching past the log is not warned about
 gwt_books.py |     if not inside: |     if False: | an empty stretch is handed over as if it had views
 gwt_books.py | inside = sorted(inside, key=lambda r: int(r['image'])) | inside = sorted(inside, key=lambda r: parse_date(r['date'])) | the last view read is the last date, not the furthest image
-gwt_books.py | if issue := chronology_issue(marks): | if False: | views out of image order are not flagged in the handover
+gwt_books.py | if issue := chronology_issue(marks, desc): | if issue := None: | views out of image order are not flagged in the handover
 gwt_books.py | if len(text) == 4: | if len(text) == 5: | a year-only end date is not taken as the end of the year
 gwt_books.py | if lo and hi and lo > hi: | if False: | a backwards range is accepted
 gwt_books.py | latest = max(parse_date(r['date']) for r in vrows) if vrows else None | latest = parse_date(vrows[-1]['date']) if vrows else None | the upper warning uses the last image's date, not the latest date

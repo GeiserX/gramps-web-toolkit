@@ -151,15 +151,16 @@ def views(rows, book):
     return [seen[n] for n in sorted(seen)]
 
 
-def window(marks, target):
+def window(marks, target, desc=False):
     """The tightest images around the target: (lo, hi) where lo is the last landmark dated on or before the
     target and hi the first dated on or after it; None for a side no landmark reaches. A landmark that
     equals the target is both sides."""
     lo = hi = None
     for n, d, _ in marks:
-        if d <= target:
+        before, after = (d >= target, d <= target) if desc else (d <= target, d >= target)
+        if before:
             lo = (n, d)
-        if d >= target and hi is None:
+        if after and hi is None:
             hi = (n, d)
     return lo, hi
 
@@ -173,41 +174,95 @@ def _between(lo, hi, target):
     return guess, f'between {lo[0]} ({lo[1]}) and {hi[0]} ({hi[1]})'
 
 
-def _one_side(lo, hi, total):
+def _one_side(lo, hi, total, desc=False):
     """Landmarks on one side of the target only: move toward the unexplored end."""
+    early, late = ('later', 'earlier') if desc else ('earlier', 'later')   # the dates of a descending register
     if lo:
         if not total:
-            return None, (f'every landmark is earlier than the target and the log stops at image {lo[0]}: '
+            return None, (f'every landmark is {early} than the target and the log stops at image {lo[0]}: '
                           f'give --total with the number of images in the book, or mark an image later than {lo[0]}')
         if lo[0] >= total:
-            return None, (f'every landmark is earlier than the target and image {lo[0]} is the last one of the '
+            return None, (f'every landmark is {early} than the target and image {lo[0]} is the last one of the '
                           f'book (--total {total})')
-        return min(lo[0] + max((total - lo[0]) // 2, 1), total), 'all landmarks are earlier than the target: look later'
+        return min(lo[0] + max((total - lo[0]) // 2, 1), total), f'all landmarks are {early} than the target: look further on'
     if hi[0] <= 1:
-        return None, 'every landmark is later than the target and image 1 is already seen'
-    return max(hi[0] - max(hi[0] // 2, 1), 1), 'all landmarks are later than the target: look earlier'
+        return None, f'every landmark is {late} than the target and image 1 is already seen'
+    return max(hi[0] - max(hi[0] // 2, 1), 1), f'all landmarks are {late} than the target: look further back'
 
 
-def chronology_issue(marks):
-    """First descending pair of dates in image order, or no known conflict."""
-    for (im1, date1, _), (im2, date2, _) in zip(marks, marks[1:]):
-        if date2 < date1:
-            return (f'dates go backwards from image {im1} ({date1}) to image {im2} ({date2}); '
-                    'review the landmarks or book sections before narrowing the search')
-    return None
+def chronology_issues(marks, desc=False):
+    """Every pair of dates, in image order, that goes against the book's direction."""
+    return [(f'dates go {"forwards" if desc else "backwards"} from image {im1} ({date1}) to image {im2} ({date2}); '
+             'review the landmarks or book sections before narrowing the search')
+            for (im1, date1, _), (im2, date2, _) in zip(marks, marks[1:]) if (date2 > date1 if desc else date2 < date1)]
 
 
-def suggest(marks, target, total=None):
+def chronology_issue(marks, desc=False):
+    """The first such pair, or None when no conflict is known."""
+    return next(iter(chronology_issues(marks, desc)), None)
+
+
+def notes_path(log):
+    """What is known about each book beside its landmarks: direction, letters, missing years, what was sought."""
+    return os.path.join(os.path.dirname(os.path.abspath(log)), 'notas.tsv')
+
+
+def read_notes(log, book, kind):
+    """The values of one kind recorded for one book, oldest first."""
+    path = notes_path(log)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as fh:
+        cells = [line.split('\t') for line in fh.read().splitlines()]
+    return [c[2] for c in cells if len(c) == 4 and c[0] == book and c[1] == kind]
+
+
+def add_note(log, book, kind, value):
+    path = notes_path(log)
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+    with open(path, 'a', encoding='utf-8') as fh:
+        fh.write('\t'.join([book, kind, value, datetime.date.today().isoformat()]) + '\n')
+
+
+def descending(log, book):
+    return read_notes(log, book, 'direction')[-1:] == ['descending']
+
+
+YEARS = re.compile(r'(\d{4})(?:-(\d{4}))?')
+
+
+def year_ranges(text):
+    """'1759,1762-1763' as [(1759, 1759), (1762, 1763)]."""
+    out = []
+    for part in text.replace(' ', '').split(','):
+        m = YEARS.fullmatch(part)
+        if not m or int(m[2] or m[1]) < int(m[1]):
+            raise SystemExit(f'bad years {text!r}: use 1759 or 1759,1762-1763')
+        out.append((int(m[1]), int(m[2] or m[1])))
+    return out
+
+
+def missing_years(log, book, first, last):
+    """The declared missing ranges of the book that touch first..last."""
+    return sorted({f'{a}' if a == b else f'{a}-{b}' for text in read_notes(log, book, 'missing')
+                   for a, b in year_ranges(text) if a <= last and b >= first})
+
+
+def missing_warning(log, book, gone):
+    return f'{book} has no {", ".join(gone)} (declared missing): do not count those years as read'
+
+
+def suggest(marks, target, total=None, desc=False):
     """(image, why): the next image to open, or an explanation when it cannot be inferred."""
-    if navigation_warning := chronology_issue(marks):
+    if navigation_warning := chronology_issue(marks, desc):
         return None, navigation_warning
-    lo, hi = window(marks, target)
+    lo, hi = window(marks, target, desc)
     if lo and hi and lo[1] == target:
         return lo[0], f'image {lo[0]} already shows the target date'
     if lo and hi:
         return _between(lo, hi, target)
     if marks:
-        return _one_side(lo, hi, total)
+        return _one_side(lo, hi, total, desc)
     if not total:
         return None, 'no landmarks yet: pass --total (images in the book) to get a first image'
     return max(total // 2, 1), 'no landmarks yet: open the middle of the book'
@@ -253,13 +308,13 @@ def cmd_add(args):
     return 0
 
 
-def zone(marks, target, total=None):
+def zone(marks, target, total=None, desc=False):
     """The images still to review for the target, as (first, last, count). last is None when the book size is
     unknown; count 0 means nothing is left between the landmarks. None when no landmark is known yet or the
     target is already on an image or the order of dates is inconsistent."""
-    if chronology_issue(marks):
+    if chronology_issue(marks, desc):
         return None
-    lo, hi = window(marks, target)
+    lo, hi = window(marks, target, desc)
     if lo and hi:
         count = max(hi[0] - lo[0] - 1, 0)
         return None if lo[1] == target else (lo[0] + 1, hi[0] - 1, count)
@@ -290,9 +345,13 @@ def cmd_next(args):
     total = book_total(args, args.book)
     check_total(marks, total)
     target = parse_date(args.target)
-    image, why = suggest(marks, target, total)
+    if gone := missing_years(log_path(args), args.book, target.year, target.year):
+        print(missing_warning(log_path(args), args.book, gone))
+        return 1
+    desc = descending(log_path(args), args.book)
+    image, why = suggest(marks, target, total, desc)
     print(why if image is None else f'open image {image}: {why}')
-    z = zone(marks, target, total)
+    z = zone(marks, target, total, desc)
     if z:
         print(zone_line(z))
     return 1 if image is None else 0
@@ -307,10 +366,13 @@ def cmd_show(args):
     marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in vrows]
     if args.target:
         target = parse_date(args.target)
-        if bracket_warning := chronology_issue(marks):
+        desc = descending(log_path(args), args.book)
+        if gone := missing_years(log_path(args), args.book, target.year, target.year):
+            print(missing_warning(log_path(args), args.book, gone))
+        if bracket_warning := chronology_issue(marks, desc):
             print(bracket_warning)
             return 0  # the recorded landmarks were shown, but no reliable bracket can be calculated
-        lo, hi = window(marks, target)
+        lo, hi = window(marks, target, desc)
         print(f"target {args.target}: from image {lo[0] if lo else '?'} to image {hi[0] if hi else '?'}")
     return 0
 
@@ -325,9 +387,13 @@ def cmd_status(args):
     print(f'{args.book}: {len(marks)} landmarks, images {marks[0][0]} to {marks[-1][0]}, dates {marks[0][1]} to {marks[-1][1]}')
     if args.target:
         target = parse_date(args.target)
-        image, why = suggest(marks, target, total)
+        if gone := missing_years(log_path(args), args.book, target.year, target.year):
+            print(missing_warning(log_path(args), args.book, gone))
+            return 1
+        desc = descending(log_path(args), args.book)
+        image, why = suggest(marks, target, total, desc)
         print(f'target {args.target}: ' + (f'next open image {image} ({why})' if image else why))
-        z = zone(marks, target, total)
+        z = zone(marks, target, total, desc)
         if z:
             print(zone_line(z))
     return 0
@@ -360,7 +426,7 @@ def cmd_books(args):
     return 0
 
 
-def read_so_far(vrows, lo=None, hi=None):
+def read_so_far(vrows, lo=None, hi=None, desc=False):
     """What a second reader needs to resume: the views whose date falls in the range, the last of them read, the
     image to open next, and the warnings that keep the range from being read as finished when the log only covers
     part of it. A view is a landmark a person recorded after opening the image, so the last one is the furthest
@@ -380,7 +446,7 @@ def read_so_far(vrows, lo=None, hi=None):
         return dict(views=[], last_view=None, next_image=None, warnings=warnings)
     inside = sorted(inside, key=lambda r: int(r['image']))
     marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in inside]
-    if issue := chronology_issue(marks):
+    if issue := chronology_issue(marks, desc):
         warnings.append(issue)
     last = inside[-1]
     return dict(views=inside, last_view=last, next_image=int(last['image']) + 1, warnings=warnings)
@@ -395,7 +461,9 @@ def cmd_read_so_far(args):
     if not vrows:
         print(f'{args.book}: no views recorded yet; there is nothing to hand over', file=sys.stderr)
         return 1
-    got = read_so_far(vrows, lo, hi)
+    got = read_so_far(vrows, lo, hi, descending(log_path(args), args.book))
+    if gone := missing_years(log_path(args), args.book, lo.year if lo else 0, hi.year if hi else 9999):
+        got['warnings'].append(missing_warning(log_path(args), args.book, gone))
     if not got['views']:
         print(f"{args.book}: no view of the book shows a date inside {args.from_date or '-'}..{args.to_date or '-'}; "
               'the range cannot be resumed from this log', file=sys.stderr)
@@ -469,6 +537,122 @@ def cmd_total(args):
             fh.write(f'{name}\t{rows[name]}\n')
     print(f'{args.book}: {args.total} images recorded in {path}')
     return 0
+
+
+def cmd_direction(args):
+    add_note(log_path(args), args.book, 'direction', args.way)
+    print(f'{args.book}: dates run {args.way} with the image number')
+    return 0
+
+
+def cmd_missing(args):
+    year_ranges(args.years)
+    add_note(log_path(args), args.book, 'missing', args.years.replace(' ', ''))
+    print(f'{args.book}: {args.years} declared missing')
+    return 0
+
+
+def cmd_sought(args):
+    add_note(log_path(args), args.book, 'sought', clean(args.text, 'the text'))
+    print(f'{args.book}: noted what is sought')
+    return 0
+
+
+def letters(log, book):
+    """{letter: first image of its block}, the latest record of each letter."""
+    return {value.split()[0]: int(value.split()[1]) for value in read_notes(log, book, 'letter')}
+
+
+def cmd_letter(args):
+    """A marriage index bound by the groom's given name: where the block of one initial starts."""
+    letter = unicodedata.normalize('NFD', args.letter.strip())[:1].upper()
+    if not letter.isalpha():
+        raise SystemExit(f'--letter {args.letter!r}: give the initial of the given name')
+    log = log_path(args)
+    if args.image:
+        add_note(log, args.book, 'letter', f'{letter} {args.image}')
+        print(f'{args.book}: letter {letter} starts at image {args.image}')
+        return 0
+    known = letters(log, args.book)
+    before = max((x for x in known if x < letter), default=None)
+    after = min((x for x in known if x > letter), default=None)
+    end = f'to image {known[after]} (where {after} starts)' if after else 'to the end of the index'
+    if letter in known:
+        print(f'letter {letter}: image {known[letter]} {end}')
+        return 0
+    start = f'from image {known[before]} (where {before} starts)' if before else 'from the first image'
+    print(f'letter {letter} has no recorded start: look {start} {end}')
+    return 1
+
+
+def unrecorded(seen, total):
+    """The images from 1 to total with no landmark, as '3' and '7-9'."""
+    out, previous = [], 0
+    for n in sorted(x for x in seen if x <= total) + [total + 1]:
+        if n > previous + 1:
+            out.append(str(previous + 1) if n == previous + 2 else f'{previous + 1}-{n - 1}')
+        previous = n
+    return out
+
+
+def cmd_relevo(args):
+    """One page per book for whoever picks it up."""
+    log = log_path(args)
+    vrows = views(read_log(log), args.book)
+    marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in vrows]
+    total = book_total(args, args.book)
+    check_total(marks, total)
+    desc = descending(log, args.book)
+    print(f'# Relevo: {args.book}\n\nDirection: {"descending" if desc else "ascending"}')
+    if vrows:
+        last = vrows[-1]
+        print(f'Last view: image {int(last["image"])} ({last["date"]}, recorded {last["seen"]})')
+    else:
+        print('Last view: none recorded')
+    seen = [n for n, _, _ in marks]
+    top = total or max(seen, default=0)
+    gaps = ', '.join(unrecorded(seen, top)) or 'none'
+    print(f'Images with no landmark (1-{top}{"" if total else ", book size not recorded"}): {gaps}')
+    for title, rows in (('Declared missing years', read_notes(log, args.book, 'missing')),
+                        ('Date contradictions (or a second series)', chronology_issues(marks, desc)),
+                        ('Letter blocks', [f'{k}: image {v}' for k, v in sorted(letters(log, args.book).items())]),
+                        ('Sought', read_notes(log, args.book, 'sought'))):
+        print(f'\n## {title}\n' + ('\n'.join(f'- {x}' for x in rows) or '- none recorded'))
+    return 0
+
+
+INDEX_COLUMNS = ('parish', 'tipo', 'first_year', 'last_year', 'estado', 'orden', 'ref', 'checked')
+
+
+def cmd_indices(args):
+    """What indices a parish has, by period, from a versioned TSV."""
+    path = args.map or os.environ.get('GWT_INDICES')
+    if not path:
+        raise SystemExit('indices needs --map FILE or $GWT_INDICES')
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004 - the file the user named
+        reader = csv.DictReader(fh, delimiter='\t')
+        if tuple(reader.fieldnames or ()) != INDEX_COLUMNS:
+            raise SystemExit(f'{path}: the columns are {", ".join(INDEX_COLUMNS)}')
+        rows = list(reader)
+    found = []
+    for number, row in enumerate(rows, 2):
+        if row['estado'] not in ('index', 'no-index') or not (row['first_year'].isdigit() and row['last_year'].isdigit()):
+            raise SystemExit(f'{path}: line {number} needs estado index or no-index and two years')
+        if fold_text(row['parish']) == fold_text(args.parish) and (not args.tipo or row['tipo'] == args.tipo) and \
+                (args.year is None or int(row['first_year']) <= args.year <= int(row['last_year'])):
+            found.append(row)
+    if not found:
+        print('nothing recorded for that parish and period: unknown, not "no index"')
+        return 1
+    print('\t'.join(INDEX_COLUMNS))
+    for row in found:
+        print('\t'.join(row[c] or '' for c in INDEX_COLUMNS))
+    return 0
+
+
+def fold_text(text):
+    plain = unicodedata.normalize('NFD', text.casefold())
+    return ' '.join(''.join(c for c in plain if not unicodedata.combining(c)).split())
 
 
 def cmd_merge(args):
@@ -880,6 +1064,29 @@ def main(argv=None):
     tot.add_argument('--book', type=book_name, required=True)
     tot.add_argument('--total', type=positive, required=True)
 
+    w = sub.add_parser('direction', help='record that a book runs backwards, so next and status follow it')
+    w.add_argument('--book', type=book_name, required=True)
+    w.add_argument('way', choices=('ascending', 'descending'))
+    mi = sub.add_parser('missing', help='declare years the collection does not have: next, status and read-so-far warn')
+    mi.add_argument('--book', type=book_name, required=True)
+    mi.add_argument('--years', required=True, help='1759 or 1759,1762-1763')
+    so = sub.add_parser('sought', help='note what is being looked for in a book, for the relevo page')
+    so.add_argument('--book', type=book_name, required=True)
+    so.add_argument('text')
+    le = sub.add_parser('letter', help="marriage indices by the groom's given name: where each initial starts")
+    le.add_argument('--book', type=book_name, required=True)
+    le.add_argument('--letter', required=True)
+    le.add_argument('--image', type=positive, help='record that the block of this letter starts here')
+    rl = sub.add_parser('relevo', help='one handover page: last view, images without a landmark, missing years, '
+                                       'date contradictions, letter blocks, what is sought')
+    rl.add_argument('--book', type=book_name, required=True)
+    rl.add_argument('--total', type=positive)
+    ix = sub.add_parser('indices', help='what indices a parish has, by period, from a versioned TSV')
+    ix.add_argument('--parish', required=True)
+    ix.add_argument('--year', type=int)
+    ix.add_argument('--tipo')
+    ix.add_argument('--map', help=f'TSV ({", ".join(INDEX_COLUMNS)}; estado index or no-index); default $GWT_INDICES')
+
     m = sub.add_parser('merge', help='unite two or more logs into a third, one row per book, image and date')
     m.add_argument('logs', nargs='+', metavar='TSV')
     m.add_argument('--out', required=True, help='the merged log to write (never one of the inputs)')
@@ -903,7 +1110,8 @@ def main(argv=None):
     run = {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
            'books': cmd_books, 'total': cmd_total, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
            'review-views': cmd_review_views, 'review-locator': cmd_review_locator,
-           'read-so-far': cmd_read_so_far, 'merge': cmd_merge, 'dup-acts': cmd_dup_acts}[args.cmd]
+           'read-so-far': cmd_read_so_far, 'direction': cmd_direction, 'missing': cmd_missing,
+           'sought': cmd_sought, 'letter': cmd_letter, 'relevo': cmd_relevo, 'indices': cmd_indices, 'merge': cmd_merge, 'dup-acts': cmd_dup_acts}[args.cmd]
     if usage is None:  # run on its own, without the package: no notes, exactly as before
         return run(args)
     with usage.timed('gwt-books ' + args.cmd):

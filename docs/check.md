@@ -911,3 +911,7 @@ gwt-check uncited DUMP [--mark-estimated mark.jsonl --note TEXT --ruling TEXT]
 `names.txt` holds one tag name per line. `merge` adds the tag that stays, removes the others and deletes them; `delete` removes and deletes them. A name the dump lacks stops the whole command. `--trace` writes tag, new tag, kind and Gramps ID of every change. Outputs are new files, never overwritten.
 
 `uncited` lists every event that has a date and no citation. With `--mark-estimated`, each one that has no quality yet and whose date can be written back (Gregorian, no dual year) gets `update_event` to `estimated` and a note with `--note`; the rest show `markable no`.
+
+## One dump for several readers (`dump --max-age`)
+
+`gwt-check dump shared.json.gz --max-age 60` keeps the file if it is a full dump of the same tree (`GWT_TREE`) read at most 60 minutes ago, and says its age; otherwise it reads the tree and replaces the file in one step. A second reader that arrives meanwhile waits for the first, through `shared.json.gz.lock`, and reuses its dump.

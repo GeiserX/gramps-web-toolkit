@@ -24,6 +24,10 @@ Agents run `check` before a search and `add` after it, so two lanes never pay fo
   gwt-ledger import-tsv FILE --map COL=FILECOL,... [--control-ok RUN]  append rows from another TSV log
   gwt-ledger scan add|check --source SRC --book ID --start N --end M [--person KEY] [--skip LIST]  images of a
                                                              book read (rows `<book> img N M`); check prints the gaps
+  gwt-ledger seen --ark ARK --image N --reader ME [--days 7]  BEFORE opening a view: did another lane read it lately?
+                                                             warns with lane and date; exit 0 if so, 1 if not
+  gwt-ledger reparto --ark ARK --total N --readers a,b       share the unread images out among lanes, each with the
+                                                             `mark` command its report must end with
   gwt-ledger request add|update|list|due ...                 letters and forms sent to archives
   gwt-ledger costs [--by payer|archive|person]               what the requests cost, per currency
   gwt-ledger finding add --person ID --source SRC --finding "..." [--source-type acta|indice|arbol|texto]
@@ -49,7 +53,7 @@ import-tsv stop (exit 2) when that file does not exist yet, so a logger run from
 stray file. An existing ./buscado.tsv is still written; with --ledger-dir they write the lane file as before.
 Standard library only (`coverage` also uses the toolkit's gwt_core).
 """
-import argparse, collections, datetime, decimal, difflib, fcntl, glob, gzip, hashlib, json, os, re, stat, sys, tempfile, unicodedata
+import argparse, collections, datetime, decimal, difflib, fcntl, glob, gzip, hashlib, json, os, re, shlex, stat, sys, tempfile, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ('person_key', 'person_label', 'source', 'query', 'date', 'result', 'evidence', 'agent', 'next_date',
@@ -1319,6 +1323,33 @@ def bounded_resume(summary, start, end):
                 **pending, next_visual_image=min(firsts, default=None))
 
 
+def recent_readings(rows, ark, first, last, reader, today, days):
+    """Reading marks of other lanes that overlap first..last and are at most `days` old."""
+    since = (datetime.date.fromisoformat(today) - datetime.timedelta(days=days)).isoformat()
+    return [r for r in rows if r.get('ark') == ark and key(r['reader']) != key(reader) and r['date'] >= since
+            and positive_image(r['image_from']) <= last and positive_image(r['image_to']) >= first]
+
+
+def split_pending(ranges, readers):
+    """The pending images shared out in order, as equal as they come: [(reader, [[first, last], ...])]."""
+    total = sum(hi - lo + 1 for lo, hi in ranges)
+    queue, out = [list(r) for r in ranges], []
+    for i, reader in enumerate(readers):
+        want = total // len(readers) + (i < total % len(readers))
+        mine = []
+        while want and queue:
+            lo, hi = queue[0]
+            end = min(hi, lo + want - 1)
+            mine.append([lo, end])
+            want -= end - lo + 1
+            if end == hi:
+                queue.pop(0)
+            else:
+                queue[0][0] = end + 1
+        out.append((reader, mine))
+    return out
+
+
 def lane_path(p, args, lane, message):
     """The main ledger, or this lane's file inside --ledger-dir."""
     if not args.ledger_dir:
@@ -1341,7 +1372,7 @@ def scope_value(text):
 
 def run_reading(p, args):
     """mark and query: offline reading index commands."""
-    for name in (('ark', 'reader', 'ref', 'date') if args.cmd == 'mark' else ('ark',)):
+    for name in {'mark': ('ark', 'reader', 'ref', 'date'), 'seen': ('ark', 'reader')}.get(args.cmd, ('ark',)):
         value = getattr(args, name)
         if not value.strip() or clean(value) != value:
             p.error(f'--{name} must be non-empty with no tabs, newlines or edge spaces')
@@ -1355,6 +1386,24 @@ def run_reading(p, args):
     if args.cmd == 'query' and args.name and not key(args.name):
         p.error('--name %r: nothing left to match after folding' % args.name)
     try:
+        if args.cmd in ('seen', 'reparto'):
+            rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
+            if args.cmd == 'seen':
+                found = recent_readings(rows, args.ark, args.image, args.image, args.reader, args.date, args.days)
+                for r in found:
+                    sys.stderr.write(f"gwt-ledger: warning: {r['reader']} read images {r['image_from']}-{r['image_to']} "
+                                     f"on {r['date']} ({r['result']}, {r.get('scope') or 'full'}, {r['ref']})\n")
+                return 0 if found else 1
+            readers = [r.strip() for r in args.readers.split(',') if r.strip()]
+            if not readers or len({key(r) for r in readers}) != len(readers):
+                p.error('--readers needs distinct lane names separated by commas')
+            unread = reading_coverage(rows, args.ark, args.total)['unread']
+            for reader, ranges in split_pending(unread, readers):
+                print(f'{reader}: ' + (', '.join(f'{a}-{b}' for a, b in ranges) or 'nothing'))
+                for a, b in ranges:
+                    print(f'  report: gwt-ledger mark --ark {shlex.quote(args.ark)} --image-from {a} --image-to {b} '
+                          f'--reader {shlex.quote(reader)} --date YYYY-MM-DD --result negative|found|partial --ref REF')
+            return 0 if unread else 1
         if args.cmd == 'mark':
             path = lane_path(p, args, args.reader, '--reader needs a lane name after normalising')
             row = {c: getattr(args, c) for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
@@ -1596,6 +1645,16 @@ def main(argv=None):
                               help='show only full and pending visual coverage of a known inclusive image range')
     q.add_argument('--total', type=positive_image,
                    help='known final image; without it the tail after known coverage stays unknown')
+    se = sub.add_parser('seen', help='before opening a view: did another lane read it lately? exit 0 if so, 1 if not')
+    se.add_argument('--ark', required=True, help='exact source identifier')
+    se.add_argument('--image', required=True, type=positive_image)
+    se.add_argument('--reader', required=True, help='your lane: its own readings are not reported')
+    se.add_argument('--days', type=int, default=7, help='how far back (default 7)')
+    se.add_argument('--date', default=datetime.date.today().isoformat(), type=iso_date, help='the day to count back from')
+    rp = sub.add_parser('reparto', help='share the unread images of a book among lanes, each with its report command')
+    rp.add_argument('--ark', required=True, help='exact source identifier')
+    rp.add_argument('--total', required=True, type=positive_image, help='images in the book')
+    rp.add_argument('--readers', required=True, help='lane names separated by commas')
     args = p.parse_args(argv)
     if args.cmd == 'assess':
         return run_assess(p, args)
@@ -1610,7 +1669,7 @@ def main(argv=None):
     if unnamed:
         args.ledger = 'buscado.tsv'
 
-    if args.cmd in ('mark', 'query'):
+    if args.cmd in ('mark', 'query', 'seen', 'reparto'):
         return run_reading(p, args)
 
     def stray(path):

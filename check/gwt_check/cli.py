@@ -14,7 +14,7 @@ from .client import ApiError, Client, url_problem
 from .report import check, check_names
 from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
-from . import bulk, media, server
+from . import bulk, media, server, shared_dump
 from .subset import parse_only, parse_since, select
 from .tree import READ_MARGIN, BadInput, Tree, load, save
 
@@ -348,6 +348,11 @@ def _command_dump(args):
     save(data, args.out)
     return 0
 
+def _command_shared_dump(args):
+    if args.max_age is None:
+        return _command_dump(args)
+    return shared_dump.shared(args, _command_dump, read_config(args.config).get("GWT_TREE"))
+
 def _command_links(args):
     from .links import link_report, print_links
     tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
@@ -648,7 +653,7 @@ COMMAND_HANDLERS = {
     'timeline': _command_timeline,
     'selftest': _command_selftest,
     'mark-known': _command_mark_known,
-    'dump': _command_dump,
+    'dump': _command_shared_dump,
     'links': _command_links,
     'parent-note-conflicts': _command_parent_note_conflicts,
     'act': _command_act,
@@ -798,6 +803,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="partial dump: the objects changed on or after DATE (YYYY-MM-DD), with their context")
     p.add_argument("--input", metavar="DUMP", help="cut the part from a full dump on disk instead of the live tree")
     p.add_argument("--download", action="store_true", help="also measure every image's thumbnail (needs Pillow)")
+    p.add_argument("--max-age", type=int, metavar="MINUTES",
+                   help="shared dump: keep OUT if it was read at most this many minutes ago, else read and replace it")
     live_opts(p)
 
     p = sub.add_parser("check", help="run every check on a dump, or on the live tree",

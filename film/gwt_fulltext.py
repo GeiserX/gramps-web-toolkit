@@ -13,6 +13,7 @@
   gwt-fulltext arkmap-check ARKMAP [--total N]
   gwt-fulltext nuevo CANDIDATES.csv YACONSTAN.csv
   gwt-fulltext nuevo --persons PERSONS.tsv --evento Birth YACONSTAN.csv
+  gwt-fulltext cobertura RESULTS.json [...] (--total N | --arkmap FILE) [--ruido 0.8]
   gwt-fulltext ingest RESULTS.json HITS.csv --group DGS [--lugar TEXT]
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
@@ -730,6 +731,58 @@ def cmd_filtra(args):
     return 0 if kept else 1
 
 
+def image_id(reference):
+    """The last part of an ARK or address, so an answer and an arkmap name the same image alike."""
+    return str(reference).split('?')[0].rstrip('/').split('/')[-1]
+
+
+def saved_texts(paths):
+    """{image id: words seen for it} from saved results answers (entries) or sweep results (results)."""
+    seen = {}
+    for path in paths:
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            data = json.load(fh)
+        rows = data.get('entries', data.get('results')) if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            raise ValueError('not a saved results answer or sweep result: ' + path)
+        for row in rows:
+            if not isinstance(row, dict) or not row.get('id'):
+                continue
+            text = entry_row(row)['text'] if 'content' in row else str(row.get('fragment') or '')
+            seen.setdefault(image_id(row['id']), set()).update(w for w in re.findall(r'[^\W\d_]{4,}', plain(text)))
+    return seen
+
+
+def cmd_cobertura(args):
+    """How far a negative reaches: which images of the group answered at all, and which words are everywhere."""
+    if not 0 < args.ruido <= 1:
+        raise ValueError('--ruido is a share above 0 and up to 1')
+    seen = saved_texts(args.files)
+    if args.arkmap:
+        images = {image_id(ref): int(number) for _, number, ref in arkmap_entries(args.arkmap)
+                  if ref and number.strip().isdigit()}
+        here = {images[i] for i in seen if i in images}
+        total, outside = len(set(images.values())), len(set(seen) - set(images))
+        absent = sorted(set(images.values()) - here)
+        print(f'cobertura: {len(here)} of {total} images of the arkmap appear in the answer; {outside} ids are not in it')
+        if absent:
+            print(f'not in the answer: {len(absent)} images, not searched as far as this answer shows')
+    elif args.total:
+        if args.total < len(seen):
+            raise ValueError(f'--total {args.total} is below the {len(seen)} images in the answer')
+        print(f'cobertura: {len(seen)} of {args.total} images appear in the answer')
+    else:
+        raise ValueError('cobertura needs --total or --arkmap')
+    counts = {}
+    for words in seen.values():
+        for word in words:
+            counts[word] = counts.get(word, 0) + 1
+    noisy = sorted(w for w, n in counts.items() if n >= args.ruido * len(seen)) if len(seen) >= 3 else []
+    print('ruido: ' + (', '.join(noisy) if noisy else 'none') +
+          (' (in almost every image: a hit on these alone says nothing)' if noisy else ''))
+    return 0
+
+
 CRUZAR_COLUMNS = ('familia_id', 'padre_id', 'padre_nombre', 'padre_apellidos', 'madre_id', 'madre_nombre',
                   'madre_apellidos', 'boda_anio', 'boda_lugar', 'boda_evento_id', 'n_hijos', 'lado')
 CRUZAR_STATES = ('consta con IDs', 'consta sin IDs')
@@ -1113,6 +1166,13 @@ def main(argv=None):
     m.add_argument('arkmap', help='the arkmap TSV (image number, reference) or a JSON object of image number to reference')
     m.add_argument('--total', type=int, help='the number of images of the film, to catch numbers above it and a missing tail')
     m.set_defaults(fn=cmd_arkmap_check)
+    co = sub.add_parser('cobertura', help='how many images of the group a saved answer covers, and which words are '
+                                          'in almost all of them')
+    co.add_argument('files', nargs='+', metavar='RESULTS.json', help='saved results answers or sweep results')
+    co.add_argument('--total', type=int, help='images in the group')
+    co.add_argument('--arkmap', help='arkmap of the group (image, reference), in place of --total')
+    co.add_argument('--ruido', type=float, default=0.8, help='share of images from which a word is noise (default 0.8)')
+    co.set_defaults(fn=cmd_cobertura)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

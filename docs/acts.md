@@ -174,3 +174,7 @@ dos valores, y la ficha sigue siendo valida: los codigos de salida no cambian y 
 ## A floor for names and ages
 
 `gwt-acts check CARDS.tsv --min-line-px N` rejects a `verificado-zoom` card whose `line_px` column (height in pixels of a line of text in the image it was read on) is missing or below `N`. A name or an age read at page resolution is not a reading. Off by default: the toolkit sets no `N`.
+
+## Opening date and body date
+
+A card may carry `opening_date`: the date in the margin, heading or index. When it differs from `date_iso`, which is what the body of the act says, `gwt-acts` warns on stderr, comparing at the precision both share. The card is not rejected.

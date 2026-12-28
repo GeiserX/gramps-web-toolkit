@@ -1,0 +1,1 @@
+`gwt-books direction`, `missing`, `sought`, `letter`, `relevo` and `indices`; `gwt-ledger seen` and `reparto`; `gwt-check dump --max-age`; `gwt-fulltext cobertura`; `gwt-acts` warns when `opening_date` differs from `date_iso`; `gwt-film` reports a foliation that is not one folio per image.

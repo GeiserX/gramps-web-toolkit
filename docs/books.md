@@ -267,3 +267,20 @@ The operator's result gives counts only. `controls-observed` means all eligible 
 Attest the exact date of the cited act itself, not a date of birth quoted in a baptism or a date of death stated in a burial. Only assert `order_verified` when this section has checked chronological order. An earlier and a later view are both required; the closest anchors must both have verified exact dates. Here `review-view` suggests checking the recorded number, not a replacement view. A date on a bracket edge is `compatible`, which does not confirm the reference. Insufficient provenance, missing exact dates, absent brackets, inverted dates or non-view locators give `insufficient`. No citation IDs or supplied prose are echoed. The tool reads only the given JSON; a valid report exits 0 and malformed input exits 2 with no JSON.
 
 `--log` is accepted before or after the command (`gwt-books --log x next ...` or `gwt-books next --log x ...`); the same holds for `gwt-film`.
+
+## Direction, missing years, letters and the handover page
+
+```sh
+gwt-books direction --book DEMO-209/3 descending      # next, status and read-so-far follow a book that runs backwards
+gwt-books missing --book DEMO-209/3 --years 1759,1762-1763   # they warn, and next refuses to suggest an image for them
+gwt-books letter --book DEMO-IDX --letter J --image 30       # a marriage index by given name: where the J block starts
+gwt-books letter --book DEMO-IDX --letter J                  # the images to open
+gwt-books sought --book DEMO-209/3 "a baptism of 1745"
+gwt-books relevo --book DEMO-209/3 --total 640               # one page to hand the book over
+```
+
+These records live in `notas.tsv`, beside the log. The relevo page gives the last view, the images with no landmark, the declared missing years, every pair of dates that goes against the book's direction (which is also how a second, parallel series shows), the letter blocks and what is sought. Missing years are only the ones a person declared: a year with no landmark is not evidence of a gap.
+
+## Which indices a parish has
+
+`gwt-books indices --parish "San Demo" [--year 1710] [--tipo matrimonios] --map indices.tsv` (or `$GWT_INDICES`) reads a TSV you keep under version control, with the columns `parish`, `tipo`, `first_year`, `last_year`, `estado` (`index` or `no-index`), `orden`, `ref`, `checked`. When nothing matches it exits `1` and says the answer is unknown, which is not the same as `no-index`.

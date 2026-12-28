@@ -196,6 +196,24 @@ def cote_drift(card):
     return [f'cote-ink {ink} differs from cote {catalogue}: the citation keeps the catalogue cote']
 
 
+def date_drift(card):
+    """The opening date of an act (margin, heading or index) when it is not the date of its body; [] otherwise.
+
+    An act opened in one month can be written in another and indexed under either. The card's date_iso is what the
+    body says; opening_date is kept only to find the act again. Compared at the precision both share."""
+    opening, body = (split_date(card.get(k)) for k in ('opening_date', 'date_iso'))
+    if not (card.get('opening_date') or '').strip():
+        return []
+    if opening is None:
+        return ['opening_date is not a date: use YYYY, YYYY-MM or YYYY-MM-DD']
+    if body is None:
+        return []
+    size = min(len(opening[1]), len(body[1]))
+    if opening[1][:size] == body[1][:size]:
+        return []
+    return [f'opening_date {opening[1]} differs from date_iso {body[1]}: check which one the body of the act says']
+
+
 def republican_problems(get):
     out = []
     if get('republican'):
@@ -625,7 +643,7 @@ def main(argv=None):
     for card, verdict, detail, _ in results:
         print(f'{cell(card)}\t{cell(verdict)}\t{cell(detail)}')
     for card in cards:
-        for drift in cote_drift(card):
+        for drift in cote_drift(card) + date_drift(card):
             print(f'gwt-acts: card {cell(card.get("card"))}: {drift}', file=sys.stderr)
     if not args.no_hints:
         for card in cards:

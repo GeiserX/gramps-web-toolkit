@@ -121,6 +121,33 @@ def anchors(rows, film):
     return sorted((number, side, image) for (number, side), image in latest.items())
 
 
+MIN_SPAN = 5   # folios between two anchors before their rate means anything
+
+
+def rates(marks):
+    """[(folio a, folio b, folios per image)] between consecutive anchors far enough apart to measure."""
+    out, start = [], None
+    for n, s, image in marks:
+        if start is None:
+            start = (n, s, image)
+            continue
+        span = (folio_index(n, s) - folio_index(start[0], start[1])) / 2
+        if span >= MIN_SPAN and image > start[2]:
+            out.append((start[0], n, span / (image - start[2])))
+            start = (n, s, image)
+    return out
+
+
+def foliation_warning(marks):
+    """A message when the book does not show about one folio per image, or its rate changes; else None."""
+    found = rates(marks)
+    values = [r for _, _, r in found]
+    if not values or (all(0.8 <= r <= 1.25 for r in values) and max(values) <= 1.25 * min(values)):
+        return None
+    detail = ', '.join(f'{r:.1f} between f.{a} and f.{b}' for a, b, r in found)
+    return f'folios per image: {detail}. The foliation is not one per image: anchor near the folio you want'
+
+
 def candidates(marks, number, side):
     """Images to open for the target folio, best first: (image, why) list. The offset image-minus-folio
     is interpolated between the bracketing anchors — a film shows about one image per folio — and the
@@ -159,6 +186,13 @@ def candidates(marks, number, side):
         d_pred, radius = hi[2] - hi[0], 1
         why = f'offset {int(d_pred):+d} from the nearest anchor, {fmt(hi[0], hi[1])} at image {hi[2]}; unverified drift, radius 1'
         low, high = None, hi[2]
+    found = rates(marks)
+    if found and not (lo and hi) and (lo or hi):
+        rate = (found[-1] if lo else found[0])[2]
+        if not 0.8 <= rate <= 1.25:   # extrapolating one image per folio would miss by the whole difference
+            near = lo or hi
+            d_pred, radius = near[2] + (number - near[0]) / rate - number, 2
+            why = f'{rate:.1f} folios per image measured next to {fmt(near[0], near[1])} (image {near[2]}); radius 2'
     pred = int(round(number + d_pred))
     ordered = [pred]
     for step in range(1, radius + 1):
@@ -224,6 +258,8 @@ def cmd_add(args):
                  'note': note, 'seen': datetime.date.today().isoformat()})
     write_log(path, rows)
     print(f'anchored: image {image} shows {fmt(number, side)} of {film}')
+    if warning := foliation_warning(anchors(rows, film)):
+        print(warning, file=sys.stderr)
     return 0
 
 
@@ -296,6 +332,8 @@ def cmd_show(args):
                 drift = f'  <- offset moved {delta:+d} since {fmt(prev[0], prev[1])}: the film drifts here'
         print(f'{fmt(n, s)}\timage {image}\toffset {offset:+d}{drift}')
         prev = (n, s, image)
+    if warning := foliation_warning(marks):
+        print(warning)
     return 0
 
 

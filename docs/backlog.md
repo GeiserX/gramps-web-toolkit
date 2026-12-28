@@ -121,6 +121,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#878): `gwt-check dump --max-age` comparte un volcado completo y dice su edad.
+
 ## 12. Falta la cobertura y el ruido de una busqueda por palabras
 
 **Que pasa.** Un negativo no dice cuantas imagenes se miraron, y buscar un apellido devuelve el del cura. Con `cobertura` (cuantas imagenes del grupo aparecen en la respuesta guardada) y `ruido` (palabras en casi todas) un negativo pasa a tener alcance.
@@ -128,6 +130,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Una respuesta de `gwt-fulltext` guardada: no hay comando que diga cuantas imagenes del grupo faltan.
 
 **Coste.** S
+
+**Cerrada** (#878): `gwt-fulltext cobertura` da las imagenes cubiertas y las palabras de ruido.
 
 ## 13. Falta un mapa versionado de que indices existen por parroquia y periodo
 
@@ -137,6 +141,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Abierta** (#878): ya existen el formato y `gwt-books indices`, sin datos. Decision de Marco: si el mapa con parroquias reales puede vivir en este repo publico o debe quedarse en privado.
+
 ## 14. Falta el localizador de los indices de matrimonio por letra del nombre de pila
 
 **Que pasa.** Los indices de matrimonios son libros aparte ordenados por nombre de pila del novio y dan folio directo: saber en que bloque de imagenes cae la letra convierte un barrido de 244 imagenes en abrir una.
@@ -144,6 +150,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Hoy se resuelve mirando el libro a mano.
 
 **Coste.** M
+
+**Cerrada** (#878): `gwt-books letter` registra donde empieza cada letra y devuelve el bloque.
 
 ## 15. Falta avisar cuando la fecha de apertura y la del cuerpo del acta no son la misma
 
@@ -153,6 +161,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#878): la tarjeta admite `opening_date` y `gwt-acts` avisa si difiere de `date_iso`.
+
 ## 16. La foliacion de tinta no es regular y nada lo comprueba cuando el lector la mide
 
 **Que pasa.** Unos 4 folios por imagen al principio y unos 2,8 despues; con el folio equivocado se da por no hallado (folio 139 de 1708-1724).
@@ -160,6 +170,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Abrir por folio de indice sin medir la foliacion.
 
 **Coste.** M
+
+**Cerrada** (#878): `gwt-film` mide folios por imagen, avisa y extrapola con ese ritmo.
 
 ## 17. Falta el aviso "esta vista la leyo otro esta semana"
 
@@ -169,6 +181,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#878): `gwt-ledger seen` avisa con carril y fecha antes de abrir la vista.
+
 ## 18. Falta el relevo de una pagina por libro
 
 **Que pasa.** El relevo se cuenta por mensaje y se pierde: falta una pagina por libro con ultima vista, tramos que faltan, huecos declarados, contradicciones de fecha y que se buscaba.
@@ -176,6 +190,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** No hay comando que lo imprima.
 
 **Coste.** M
+
+**Cerrada** (#878): `gwt-books relevo` imprime la pagina del libro.
 
 ## 19. Con Python 3.10 las herramientas fallan sin decir como ejecutarlas
 
@@ -335,6 +351,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#878): `gwt-ledger reparto` reparte desde el ledger y da el `mark` de cada parte.
+
 ## 36. La restriccion de un film se descubre al abrirlo
 
 **Que pasa.** Un film cerrado (004443851) se descubre al pedirlo; una fila de `gwt-access` lo diria antes de abrir.
@@ -487,6 +505,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#878): `gwt-books direction` guarda el sentido por libro y la navegacion lo sigue.
+
 ## 54. No se detectan vistas duplicadas ni vistas que no existen
 
 **Que pasa.** v0099 y v0100 son la misma imagen; v0159 da 404. `dup-acts` cubre actas, no vistas.
@@ -576,6 +596,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un ano que la coleccion no tiene: nada lo dice.
 
 **Coste.** M
+
+**Cerrada** (#878): `gwt-books missing` avisa de los anos declarados ausentes; `relevo` muestra las fechas que retroceden (series paralelas).
 
 ## 64. `gwt-fetch` contra AD37 devuelve 403 sin decir que es un bloqueo deliberado
 

@@ -246,3 +246,7 @@ gwt-fulltext filtra answer.json --lugar Archena --tipo Burial --desde 1900 --has
 ```
 
 Each output line is the image ARK, the date range, the act type and the place, one per kept entry; `--detalle` adds the first 160 characters of the machine transcript, whitespace collapsed. `--ark-prefix` keeps entries whose image ARK starts with a prefix. The year window intersects each entry's date range: an entry dated "1963-1974" survives `--desde 1970 --hasta 1980` and dies under `--desde 1990`; an entry with no year in its date is dropped as soon as a window is given. The count of kept and total entries goes to stderr. Exit 0 when at least one entry was kept, 1 when none matched, 2 when the file is not a saved search answer. Saving the answer is the agent's job, from the tab already signed in; the tool only reads the file. The transcript text is the machine reading: a name in it is a lead to check on the image, never a finding.
+
+## How far a negative reaches (`cobertura`)
+
+`gwt-fulltext cobertura RESULTS.json [...] --total N` (or `--arkmap FILE`) reads saved results answers or sweep results and says how many images of the group appear in them, and `ruido`: the words present in at least 80 % of those images (`--ruido` changes the share; at least 3 images), such as the priest's surname. An image that is not in the answer has not been shown to lack the name.

@@ -1,0 +1,2 @@
+gwt_ledger.py | if r.get('ark') == ark and key(r['reader']) != key(reader) and r['date'] >= since | if r.get('ark') == ark and r['date'] >= since | your own reading is never reported
+gwt_ledger.py | unread = reading_coverage(rows, args.ark, args.total)['unread'] | unread = [[1, args.total]] | reparto shares only what nobody read
