@@ -1,0 +1,12 @@
+# gwt-apply: a citation key stands for one source and page (apply/tests/test_citation_provenance.py). file | exact text | replacement | why
+gwt_apply/ops.py | if op["key"] not in self.landed and cit is not None: | if False: | a reused citation key is compared with the citation it made
+gwt_apply/ops.py | if op["key"] not in self.landed and cit is not None: | if cit is not None: | an op an earlier apply of this list logged as done skips after a correction by hand
+gwt_apply/ops.py | if cites != source and not any( | if False and not any( | a key that made a citation of another source is a conflict
+gwt_apply/ops.py | if now != page and now not in | if False and now not in | a key that made a citation of another page is a conflict
+gwt_apply/ops.py | now not in [s["page"].strip() for s in sets if "page" in s] | now not in [] | a page an update_citation of the same list sets is a skip on a rerun
+gwt_apply/ops.py | now not in [s["page"].strip() for s in sets if "page" in s] | not [s for s in sets if "page" in s] | a page update of the same list excuses only the page it sets
+gwt_apply/ops.py | self._may_be_source(s["source"], cites) for s in sets if "source" in s | False for s in sets | a source an update_citation of the same list sets is a skip on a rerun
+gwt_apply/ops.py | return found == handle or not self.c.exists("Source", found) | return True | a source update of the same list excuses only the source it sets
+gwt_apply/ops.py | sets.extend(self._recited.get(cit_gid, ())) | pass | an update_citation that names the citation by its Gramps ID counts too
+gwt_apply/ops.py | holder = self._gone.get(("Source", ref)) | holder = None | a merged-away update_citation source resolves through its merge winner
+gwt_apply/ops.py | return found == handle or not self.c.exists("Source", found) | return found == handle | an update that names a source made further down the list is a skip on a rerun

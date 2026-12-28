@@ -1,0 +1,6 @@
+# gwt_apply.dates: no year 0 and no reversed range (apply/tests/test_date_order.py). file | exact text | replacement | why
+gwt_apply/dates.py | if not year: | if calendar == CAL_FRENCH and not year: | there is no year 0 in the Gregorian or the Julian calendar
+gwt_apply/dates.py | if _ends_before_start((day, month, year), end): | if False: | a range or span that ends before it starts is refused
+gwt_apply/dates.py |         if not last: |         if False: | an end written with less detail covers its whole month or year
+gwt_apply/dates.py | if first != last: | if last < first: | an earlier month of a later year is in order
+gwt_apply/dates.py | zip(reversed(start), reversed(end)) | zip(start, end) | the year is compared first, then the month, then the day

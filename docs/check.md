@@ -76,10 +76,10 @@ It trusts the stamps for everything else. A change that reaches the database wit
 | `--known FILE` | Findings to accept: an earlier `--json` report, or a list of `{"check", "key"}` |
 | `--ignore-check NAME` | Leaves a whole check out of the exit code (repeatable). For a check that is noise in your tree, such as `private` after an import that marks every living person private on purpose. The report still counts the findings and prints `ignored NAME: N finding(s)`; a name that is not a check exits 2 |
 | `--baseline OLD` | An earlier dump: the findings it already had count as known, so the exit code reflects only what is new since then. The same as running `check OLD --json` and passing that report to `--known`, in one command. The usual call is `--since OLD --baseline OLD`. It runs the checks twice, so a check takes about twice as long |
-| `--json FILE` | The full report as JSON (`-` prints it instead of the text) |
+| `--json FILE` | The full report as JSON (`-` prints it instead of the text). The file is written before the summary is printed: when it cannot be written, the command exits 2 and prints no `OK` |
 | `--save-dump FILE` | Keeps the live dump, to use as `--since` or `--from` next time |
 | `--from OLD` | A dump or `gwt-apply` snapshot of the same tree: start from it and read again only what changed since, instead of the whole tree ([below](#check-after-a-write)). Implies `--baseline OLD` unless `--baseline` or `--known` is given |
-| `--limit N` | Findings printed per check (default 30); the JSON has all of them |
+| `--limit N` | Findings printed per check (default 30); the JSON has all of them. `0` prints only the counts. Every `gwt-check` command with a `--limit` exits 2 on a negative one |
 | `--pagesize`, `--workers` | Objects per request (default 1000) and requests in flight (default 4) |
 | `--live` | The old strict read of the live tree, which stops when the tree changes during it |
 | `--download` | Live tree only: also read each image's 256 px thumbnail for `media-tiny`, `media-uniform` and `media-dup-page` ([below](#media)). Needs Pillow; without it those three are skipped with a note. `gwt-check dump --download` saves the measures in the dump, so a later offline check of it reports them too |

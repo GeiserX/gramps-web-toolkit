@@ -1,0 +1,3 @@
+# gwt-queue report --limit (queue/test_limit_guard.py). file | exact text | replacement | why
+gwt_queue.py | type=zero_or_more, default=20 | type=int, default=20 | a negative limit is refused, never read as "all but the last rows"
+gwt_queue.py | if n < 0: | if n <= 0: | a limit of 0 prints the counts only

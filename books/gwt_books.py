@@ -20,6 +20,7 @@ Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS,
 Standard library only.
 """
 import argparse, csv, datetime, os, re, sys, tempfile
+from itertools import pairwise
 
 try:
     import fcntl
@@ -113,8 +114,19 @@ def _one_side(lo, hi, total):
     return max(hi[0] - max(hi[0] // 2, 1), 1), 'all landmarks are later than the target: look earlier'
 
 
+def chronology_issue(marks):
+    """Report the first reversal among the latest readings in image order."""
+    for (first, start, _), (second, end, _) in pairwise(marks):
+        if end < start:
+            return (f'dates go backwards from image {first} ({start}) to image {second} ({end}). '
+                    'Check the readings and book sections before narrowing the search.')
+    return None
+
+
 def suggest(marks, target, total=None):
-    """(image, why): the next image to open, never one already seen."""
+    """Return the next image and a reason, or explain why there is no suggestion."""
+    if warning := chronology_issue(marks):
+        return None, warning
     lo, hi = window(marks, target)
     if lo and hi and lo[1] == target:
         return lo[0], f'image {lo[0]} already shows the target date'
@@ -176,7 +188,9 @@ def cmd_add(args):
 def zone(marks, target, total=None):
     """The images still to review for the target, as (first, last, count). last is None when the book size is
     unknown; count 0 means nothing is left between the landmarks. None when no landmark is known yet or the
-    target is already on an image."""
+    target is already on an image or the dates go backwards."""
+    if chronology_issue(marks):
+        return None
     lo, hi = window(marks, target)
     if lo and hi:
         count = max(hi[0] - lo[0] - 1, 0)
@@ -221,7 +235,11 @@ def cmd_show(args):
         print(f"{int(r['image']):6d}  {parse_date(r['date'])}" + (f'  {extra}' if extra else ''))
     marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in vrows]
     if args.target:
-        lo, hi = window(marks, parse_date(args.target))
+        target = parse_date(args.target)
+        if issue := chronology_issue(marks):
+            print(issue)
+            return 0
+        lo, hi = window(marks, target)
         print(f"target {args.target}: from image {lo[0] if lo else '?'} to image {hi[0] if hi else '?'}")
     return 0
 

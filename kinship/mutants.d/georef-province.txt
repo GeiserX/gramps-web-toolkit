@@ -1,0 +1,5 @@
+gwt_georef.py | if kind == 'Province' and name_of(current): | if name_of(current): | a district or village name cannot constrain the province
+gwt_georef.py | names.add(fold(name_of(current))) | names.add(name_of(current)) | province names ignore case and accents
+gwt_georef.py | if len(provinces) > 1 or not local: | if not local: | conflicting provinces block a proposal even with a matching row
+gwt_georef.py | if len(provinces) > 1 or not local: | if len(provinces) > 1: | a missing or different register province leaves the name ambiguous
+gwt_georef.py | found = local | pass | a namesake in a different province cannot obscure the local match

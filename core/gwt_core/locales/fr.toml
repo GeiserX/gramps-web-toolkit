@@ -113,3 +113,12 @@ doubt_elided = ["n'"]
 # a word counts anywhere in the clause; one written «{role} word {name}» counts only between a role marker and a name
 doubt_words = ["ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune", "peut-être", "peut être", "peutêtre", "ou", "soit", "{role} présumé {name}", "{role} présumée {name}", "{role} présumés {name}", "{role} présumées {name}", "{role} serait {name}", "{role} seraient {name}"]
 doubt_stems = ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu", "sous réserve de confirmation"]
+
+[geneanet]
+geneanet_sources = []
+geneanet_tree_heading = []
+geneanet_tree_owner = []
+geneanet_archives = []
+geneanet_spouse = []
+geneanet_events = ["Mariage", "Naissance", "Décès", "Baptême", "Sépulture"]
+geneanet_date_join = []

@@ -133,8 +133,13 @@ class Tree:
                 if _s(event.get('type')) in kinds]
 
     def birth_bound(self, person):
-        return min((year for event in self.own_events(person)
-                    if _s(event.get('type')) in BIRTH_TYPES and (year := upper_year(event))), default=None)
+        """The latest year the birth events of a person allow, or None when they give none. The latest event counts,
+        not the oldest: an old baptism on someone born in 1950 is a wrong link, not proof of an old birth."""
+        births = [event for event in self.own_events(person) if _s(event.get('type')) in BIRTH_TYPES]
+        years = [year for event in births if (year := upper_year(event))]
+        if any((year_of(event) or 0) >= LIVING_FROM for event in births):
+            years.append(LIVING_FROM)  # «from 1950» has no last year, but no older event can make that birth an old one
+        return max(years, default=None)
 
     def birth_year(self, person):
         years = [y for kind, y in self.event_years(person, ('Birth', 'Baptism', 'Christening')) if y]
@@ -163,9 +168,6 @@ class Tree:
         birth = self.birth_bound(person)
         if birth:
             return birth >= LIVING_FROM
-        if any((year_of(event) or 0) >= LIVING_FROM for event in self.own_events(person)
-               if _s(event.get('type')) in BIRTH_TYPES):
-            return True  # «from 1950» has no last year, but no older event can make that birth an old one
         if person.get('private'):
             return True
         return not any(0 < upper_year(event) < LIVING_FROM for event in self.own_events(person))

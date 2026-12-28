@@ -1,0 +1,10 @@
+# gwt-check: the empty diff, --limit and --json (check/tests/test_cli_bounds.py). file | exact text | replacement | why
+gwt_check/cli.py | for t, v in d[k].items() if v) or "none")) | for t, v in d[k].items() if v) or "")) | an empty diff says none, not a bare heading
+gwt_check/cli.py |     if n < 0: |     if False: | a limit below 0 is refused before anything is read
+gwt_check/cli.py |     if n < 0: |     if n <= 0: | a limit of 0 is allowed
+gwt_check/cli.py | type=_non_negative, default=30, help="findings printed per check (default 30)" | type=int, default=30, help="findings printed per check (default 30)" | check refuses a negative limit
+gwt_check/cli.py | type=_non_negative, default=15 | type=int, default=15 | insight refuses a negative limit
+gwt_check/cli.py | q.add_argument("--limit", type=_non_negative, default=20) | q.add_argument("--limit", type=int, default=20) | server history refuses a negative limit
+gwt_check/cli.py | p.add_argument("--limit", type=_non_negative, default=200) | p.add_argument("--limit", type=int, default=200) | timeline refuses a negative limit
+gwt_check/cli.py | if args.json:  # before the summary | if print_report(report, args.limit) or args.json:  # before the summary | a report that was not written never prints OK
+gwt_check/cli.py | raise BadInput(f"--json {args.json}: {exc}") from exc | raise | a failed report write names the option and the file

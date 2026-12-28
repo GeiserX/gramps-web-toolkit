@@ -230,10 +230,13 @@ def test_living_refuses_a_dump_from_another_tree(monkeypatch, tmp_path, capsys):
 
 
 def test_negative_limit_never_starts_a_server_request(monkeypatch):
+    import pytest
     from gwt_check import cli
     monkeypatch.setattr(cli, "_client", lambda args: None)
     for args in (["server", "living", "missing"], ["server", "history"], ["timeline", "a"]):
-        assert cli.main([*args, "--limit", "-1"]) == 2
+        with pytest.raises(SystemExit) as stop:
+            cli.main([*args, "--limit", "-1"])
+        assert stop.value.code == 2
 
 
 def test_search_with_a_zero_limit_asks_the_server_nothing():

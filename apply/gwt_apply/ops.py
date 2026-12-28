@@ -865,6 +865,17 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
     return out
 
 
+def _citation_updates(ops: list[dict]) -> dict[str, list[dict]]:
+    """Citation reference (`key:<key>` or Gramps ID) -> the `set` of every update_citation of the same list on it."""
+    out: dict[str, list[dict]] = {}
+    for op in ops:
+        if op.get("op") == "update_citation":
+            ref = str(op.get("citation", ""))
+            if ref:
+                out.setdefault(ref, []).append(op.get("set") or {})
+    return out
+
+
 class Applier:
     def __init__(self, client: Client, *, retries: int = 5, retry_wait: float = 30.0, lock=None, tag: str | None = None,
                  verify: bool = False, private_new: bool = False, landed: frozenset = frozenset(),
@@ -916,6 +927,7 @@ class Applier:
         self._family_pairs: dict[tuple[str, str], tuple[str, str]] = {}
         self._family_merges = False
         self._amended: dict[str, set[str]] = {}  # add_person key -> identity fields a later update_person of the list sets
+        self._recited: dict[str, list[dict]] = {}  # add_citation key -> what each update_citation of the list sets on it
         self._merge_of: dict[str, tuple[int, dict]] = {}  # loser -> (index, merge_* op of the list that names it)
         self._merged_keys: dict[str, str] = {}  # key a rerun found merged away by this list -> the line its ops skip with
         # (class, Gramps ID) of a merge winner a rerun found merged away while that ID names another object now ->
@@ -1326,6 +1338,7 @@ class Applier:
         self._family_pairs.clear()
         self._list_deletes = {}
         self._amended = _amended_people(ops)
+        self._recited = _citation_updates(ops)
         self._merge_of, self._winners, self._losers = {}, {}, {}
         for i, op in enumerate(ops):
             if op["op"] == "delete":
@@ -2772,6 +2785,8 @@ class Applier:
 
         if cit is None and self._merged_away("Citation", op, reuses):
             return
+        if op["key"] not in self.landed and cit is not None:
+            self._same_citation(cit, op, source_of())
         source = source_of()
         handle = cit["handle"] if cit else None
         if handle is None:
@@ -2801,6 +2816,45 @@ class Applier:
             )
             self.keymap[op["key"]] = handle
         self.attach(op["attach"], "citation_list", handle)
+
+    def _same_citation(self, cit: dict, op: dict, source: str) -> None:
+        """A key an earlier list made stands for one source and page: a Conflict when the op names another, which would
+        hang the first act's citation on the second. A source or page an update_citation of this same list sets on that
+        citation fits too, since the list itself changes it."""
+        sets = list(self._recited.get(f"key:{op['key']}", ()))
+        cit_gid = cit.get("gramps_id") or ""
+        if cit_gid:
+            sets.extend(self._recited.get(cit_gid, ()))
+        page, now = op["page"].strip(), (cit.get("page") or "").strip()
+        cites = cit.get("source_handle") or ""
+        diffs = []
+        if cites != source and not any(self._may_be_source(s["source"], cites) for s in sets if "source" in s):
+            shown = (self.c.get("Source", cites) or {}).get("gramps_id") or cites
+            diffs.append(f"source {shown!r} in the tree, {op['source']!r} in this op")
+        if now != page and now not in [s["page"].strip() for s in sets if "page" in s]:
+            diffs.append(f"page {now!r} in the tree, {page!r} in this op")
+        if not diffs:
+            return
+        raise Conflict(f"key collision: {op['key']!r} already made Citation {self.label(cit)}, and it differs: "
+                       f"{'; '.join(diffs)}. If it is the same citation, corrected since, make this op match the tree; "
+                       "if it is another one, give it a new key")
+
+    def _may_be_source(self, ref: str, handle: str) -> bool:
+        """Whether `ref`, the source an update_citation further down sets, is `handle`, or names no source at this
+        point: an op further down can still find it, and a merge of the list can have taken it away."""
+        if ref.startswith("key:"):
+            found = self.keymap.get(ref[4:]) or stable_handle(ref[4:])
+        else:
+            found = self.c.handle_for_gramps_id("Source", ref)
+            self._read_merges_won_by("Source", ref)
+            self._read_merges_lost_by("Source", ref, found)
+            holder = self._gone.get(("Source", ref))
+            if holder is not None:
+                return holder["handle"] == handle
+            if found is None:
+                merged = self._merged_into("Source", ref)
+                return merged == handle if merged is not None else True
+        return found == handle or not self.c.exists("Source", found)
 
     def add_media(self, op):
         data = Path(op["file"]).read_bytes()

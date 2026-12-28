@@ -16,7 +16,7 @@ gwt_gedcom/parse.py | if _latin_line_is_utf8(chunk, codec): | if False: | a UTF-
 gwt_gedcom/parse.py | if any(ord(c) > 0x7F for c in text): | if False: | a UTF-8 line in an ANSEL file is read as UTF-8
 gwt_gedcom/parse.py | out.append(chr(b) + "".join(marks)) | out.append("".join(marks) + chr(b)) | ANSEL accents go after the letter they mark
 gwt_gedcom/parse.py | parent.value += ("\n" if tag == "CONT" else "") + value | parent.value += "\n" + value | CONC joins without a line break, CONT with one
-gwt_gedcom/parse.py | parse_date(out)  # the real calendar check | pass  # | an impossible date such as 31 FEB is kept as text and flagged
+gwt_gedcom/parse.py | parse_date(out)  # the real calendar and range-order check | pass  # | an impossible date such as 31 FEB is kept as text and flagged
 gwt_gedcom/split.py | todo += members[f][0] | pass | a root's tree reaches up through every ancestor
 gwt_gedcom/audit.py | if why and not (w.parents | if False and not (w.parents | audit lists records that look like the same person
 gwt_gedcom/audit.py | if pd and kb and kb > pd + (0 if mother else 280): | if False: | audit flags a child born after a parent died
@@ -26,7 +26,6 @@ gwt_gedcom/parse.py | _mend_conc(chunks, codec) | pass | a character cut in two 
 gwt_gedcom/parse.py | if text_of is not None:  # a line break | if False:  # | a bare line inside a note is kept as a new line of it, not dropped
 gwt_gedcom/parse.py | if codec == "utf-16":  # UNICODE, yet no NUL byte | if False:  # UNICODE, yet no NUL byte | a UNICODE file with no NUL bytes is read as UTF-8, not as UTF-16 gibberish
 gwt_gedcom/parse.py | if int(m.group(2)) != (year + 1) % 100: | if False: | a dual year whose second part is not the next year is kept as text, not read a century off
-gwt_gedcom/parse.py | raise DateError("the range ends before it starts") | pass | a range that ends before it starts is kept as text and flagged
 gwt_gedcom/mapping.py | raise ImportError_(f"--same {x}={gid}: the tree has no person {gid}") | pass | --same with an ID the tree does not have is refused before anything is written
 gwt_gedcom/mapping.py | alike += [(w, "same _UID") for u in uids(p.rec) for w in by_uid.get(u, [])] | pass | a file person whose _UID is on a tree person is held, whatever the name is now
 gwt_gedcom/mapping.py | for u in uids(p.rec)[:1]: | for u in []: | a new person gets their _UID, so the next import finds them
@@ -43,8 +42,6 @@ gwt_gedcom/audit.py | low, high = PARENT_AGE.get(sex, PARENT_AGE_UNKNOWN) | low,
 gwt_gedcom/cli.py | if not os.path.isdir(os.path.dirname(os.path.abspath(p))): | if False: | an output in a folder that does not exist exits 2 before any work, not 1 with a traceback
 gwt_gedcom/cli.py | raise ImportError_("--out, --report and --write-decisions must be different files") | pass | the report never overwrites the change list
 gwt_gedcom/split.py | return [r.xref for r in ged.individuals if r.xref not in kept] | return [] | split says who is in no output
-gwt_gedcom/parse.py | k = 3 if d1 and d2 and m1 and m2 else 2 if m1 and m2 else 1 | k = 3 | a range is compared at the precision both ends have: «BET 12 MAR 1850 AND MAR 1850» is kept
-gwt_gedcom/parse.py | if (y2, m2, d2)[:k] < (y1, m1, d1)[:k]: | if False: | a range that ends before it starts is still flagged at shared precision
 gwt_gedcom/mapping.py | key, new = self.emit(op)  # two records | new = self.emit(op)[1]  # two records | a source record with the title of another is cited as the source made, not a key no op makes
 gwt_gedcom/mapping.py | self.sources[hid] = "key:" + made | self.sources[hid] = "key:" + key | an inline source with the title of a source record is cited as that source
 gwt_gedcom/mapping.py | rkey, _ = self.emit( | _ = self.emit( | a repository with the name of another is linked as the repository made

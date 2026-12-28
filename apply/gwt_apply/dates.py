@@ -13,9 +13,10 @@ Grammar (case-insensitive):
 
 A Julian or French Republican date keeps its own day, month and year, as Gramps stores them; its sortval is the
 Gregorian day it fell on. A French year may be written in Roman numerals after "an" ("french an XII-01-01"); its
-months are 1-12 and 13 for the extra days. "text: ..." is a date Gramps keeps as text only, never sorted: the
-writer says so on purpose. Anything else is refused: a date the tool cannot read is never stored as text by
-accident.
+months are 1-12 and 13 for the extra days. No calendar has a year 0, and a range or span never ends before it
+starts: an end written with less detail covers its whole month or year. "text: ..." is a date Gramps keeps as text
+only, never sorted: the writer says so on purpose. Anything else is refused: a date the tool cannot read is never
+stored as text by accident.
 """
 
 from __future__ import annotations
@@ -68,9 +69,10 @@ def _ymd(text: str, calendar: int = CAL_GREGORIAN) -> tuple[int, int, int]:
     months = 13 if calendar == CAL_FRENCH else 12
     if not 0 <= month <= months or not 0 <= day <= 31 or (day and not month):
         raise DateError(f"impossible date {text!r}")
-    if calendar == CAL_FRENCH and month and not year:
-        raise DateError(f"impossible date {text!r}: the French Republican calendar starts in year 1")
-    if day and year:
+    if not year:
+        why = "the French Republican calendar starts in year 1" if calendar == CAL_FRENCH else "there is no year 0"
+        raise DateError(f"impossible date {text!r}: {why}")
+    if day:
         if calendar == CAL_FRENCH:
             # 30 days a month; the 13th has 5 extra days, 6 in years 3, 7, 11 (as Gramps counts them)
             last = 30 if month < 13 else (6 if (year + 1) % 4 == 0 else 5)
@@ -80,6 +82,17 @@ def _ymd(text: str, calendar: int = CAL_GREGORIAN) -> tuple[int, int, int]:
         if day > last:
             raise DateError(f"impossible date {text!r}: that month has no day {day}")
     return day, month, year
+
+
+def _ends_before_start(start: tuple[int, int, int], end: tuple[int, int, int]) -> bool:
+    """Whether the (day, month, year) `end` lies wholly before `start`, compared only as far as both are written: an
+    end of 1850-03 covers all of March, so it is not before 1850-03-12."""
+    for first, last in zip(reversed(start), reversed(end)):
+        if not last:
+            return False
+        if first != last:
+            return last < first
+    return False
 
 
 def gregorian_sdn(year: int, month: int, day: int) -> int:
@@ -167,7 +180,10 @@ def parse_date(text: str | None) -> dict:
     day, month, year = _ymd(first, calendar)
     dateval: list = [day, month, year, False]
     if second is not None:
-        dateval += [*_ymd(second, calendar), False]
+        end = _ymd(second, calendar)
+        if _ends_before_start((day, month, year), end):
+            raise DateError("the range ends before it starts")  # gwt-import-gedcom reports this same text
+        dateval += [*end, False]
     date = empty_date()
     date.update(
         calendar=calendar,
