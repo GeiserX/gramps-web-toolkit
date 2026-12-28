@@ -924,3 +924,11 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Que el script use el par que sí filtra (`c.collectionId=on` con `f.collectionId`), o que se niegue a imprimirlo sin `--collection`, y que una prueba mire el texto del script y no solo las llamadas de Python.
 
 **Coste.** S
+
+## 92. The AD41 registers publish a IIIF manifest per item and nothing reads it
+
+**What happens.** A register item exposes a IIIF manifest at `.../ark:/57457/<id>/manifest`, with a full-size image URL for every view, and it is readable over plain HTTP without going through the viewer. Nothing in the toolkit asks for it: the reader still opens the viewer and walks view by view, and a check that needs one face at native size has to guess the address.
+
+**What it would take.** Read the manifest for an item and use it as the source of the view list and of the full-size image addresses, with the same invented fixture data the rest of the tests use. Two cautions belong in the code and in the docs: a volume can bind loose yearly booklets out of chronological order, so a year is located by its booklet cover and never by proportion of the volume; and the manifest fetch must rate-limit and stop on 403 or 429 instead of retrying.
+
+**Cost.** S

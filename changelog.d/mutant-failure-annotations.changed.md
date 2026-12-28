@@ -1,0 +1,1 @@
+- CI: the `mutants` job now names a surviving row or a broken row in a GitHub annotation, not only in a log that needs repository admin to read.

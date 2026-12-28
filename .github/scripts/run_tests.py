@@ -61,6 +61,17 @@ PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 MUTANT_TIMEOUT = 120  # seconds the tests may take on one mutant; a mutant that stops the tests from ending is named, not waited for
 
 
+def _annotate(text):
+    """Say why a job is red in a place that needs no log to read: a GitHub annotation.
+
+    The mutants job runs for twenty minutes and its log is only readable with repository admin, so a red job
+    used to say nothing to whoever opened the pull request. An annotation is public on the check run, and it
+    cannot carry a newline, so the text is folded onto one line."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    print("::error::" + " ".join(str(text).split()), flush=True)
+
+
 def _skip(p):
     return any(part in ("node_modules", "__pycache__", ".pytest_cache") for part in p.parts)
 
@@ -362,6 +373,7 @@ def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
             total += 1
             if r.returncode == 0:
                 print(f"SURVIVED {where}: {why}", flush=True)
+                _annotate(f"SURVIVED {where}: {why}")
             elif r.returncode == 1:
                 killed += 1
                 print(f"killed   {where}", flush=True)
@@ -369,6 +381,7 @@ def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
                 problems.append(f"{where}: pytest exit {r.returncode}, not a test failure:\n{summary(r.stdout + r.stderr)}")
     for p in problems:
         print(f"FAIL {p}", flush=True)
+        _annotate(f"FAIL {p}")
     print(f"{total} mutants, {killed} killed" + (f", {skipped} skipped for time" if skipped else ""))
     return (total - killed) + len(problems)
 
