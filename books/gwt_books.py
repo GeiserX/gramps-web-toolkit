@@ -416,13 +416,15 @@ def cmd_books(args):
     if not books:
         print('no books yet: gwt-books add --book B --image N --date D')
         return 1
-    print('book\tlandmarks\timages\tdates\tacts\tpriest')
+    gaps = book_gaps(getattr(args, 'books', None))
+    print('book\tlandmarks\timages\tdates\tacts\tpriest' + ('\tgaps' if gaps else ''))
     for name in sorted(books):
         vs = [books[name][n] for n in sorted(books[name])]
         dates = [parse_date(r['date']) for r in vs]
         acts = sum(1 for r in vs if r['acts'])
         priest = sum(1 for r in vs if r['priest'])
-        print(f"{name}\t{len(vs)}\t{vs[0]['image']}..{vs[-1]['image']}\t{dates[0]}..{dates[-1]}\t{acts}\t{priest}")
+        tail = f"\t{gaps[name]}" if gaps else ''
+        print(f"{name}\t{len(vs)}\t{vs[0]['image']}..{vs[-1]['image']}\t{dates[0]}..{dates[-1]}\t{acts}\t{priest}{tail}")
     return 0
 
 
@@ -613,7 +615,9 @@ def cmd_relevo(args):
     top = total or max(seen, default=0)
     gaps = ', '.join(unrecorded(seen, top)) or 'none'
     print(f'Images with no landmark (1-{top}{"" if total else ", book size not recorded"}): {gaps}')
-    for title, rows in (('Declared missing years', read_notes(log, args.book, 'missing')),
+    gaps_declared = book_gaps(getattr(args, 'books', None)).get(args.book, '')
+    for title, rows in (('Ranges the collection does not have', [gaps_declared] if gaps_declared else []),
+                        ('Declared missing years', read_notes(log, args.book, 'missing')),
                         ('Date contradictions (or a second series)', chronology_issues(marks, desc)),
                         ('Letter blocks', [f'{k}: image {v}' for k, v in sorted(letters(log, args.book).items())]),
                         ('Sought', read_notes(log, args.book, 'sought'))):
@@ -977,6 +981,30 @@ def dup_acts(rows, places=None):
     return out
 
 
+def book_gaps(path):
+    """The ranges each book does not have, from the catalogue sheet's `book` and `gaps` columns: what the collection
+    lacks is written down instead of looked for again. A sheet without that column changes nothing."""
+    if not path:
+        return {}
+    try:
+        with open(path, encoding='utf-8-sig') as fh:
+            head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
+            if 'book' not in head or 'gaps' not in head:
+                return {}
+            ib, ig = head.index('book'), head.index('gaps')
+            out = {}
+            for line in fh:
+                cells = line.rstrip('\n').split('\t')
+                if len(cells) <= max(ib, ig):
+                    continue
+                book, gaps = cells[ib].strip(), cells[ig].strip()
+                if book and gaps:
+                    out[book] = gaps
+            return out
+    except OSError:
+        return {}
+
+
 def book_places(path):
     """The parish of each book, from the catalogue sheet's `book` and `place` columns. A sheet that does not exist,
     or that has no such columns, is not an error here: `dup-acts` then groups by date alone, as it always did."""
@@ -1049,7 +1077,8 @@ def main(argv=None):
     t.add_argument('--book', type=book_name, required=True)
     t.add_argument('--target')
     t.add_argument('--total', type=positive)
-    sub.add_parser('books', help='every book in the log, one line each: how much of it is indexed')
+    b = sub.add_parser('books', help='every book in the log, one line each: how much of it is indexed')
+    b.add_argument('--books', help='the catalogue sheet: its `gaps` column names the ranges the collection lacks')
     d = sub.add_parser('dup-acts', help='the same entry seen in more than one book: one original, several copies')
     d.add_argument('--log', default=argparse.SUPPRESS,
                    help='the gwt-books log (default ./libros.tsv); accepted here or before the command')
@@ -1081,6 +1110,7 @@ def main(argv=None):
                                        'date contradictions, letter blocks, what is sought')
     rl.add_argument('--book', type=book_name, required=True)
     rl.add_argument('--total', type=positive)
+    rl.add_argument('--books', help='the catalogue sheet: its `gaps` column names the ranges the collection lacks')
     ix = sub.add_parser('indices', help='what indices a parish has, by period, from a versioned TSV')
     ix.add_argument('--parish', required=True)
     ix.add_argument('--year', type=int)
