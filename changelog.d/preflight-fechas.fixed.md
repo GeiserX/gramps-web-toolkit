@@ -1,0 +1,1 @@
+- `gwt-report preflight` lee los años como vienen escritos: `1770-1776` es un rango, `antes de 1796` deja el extremo abierto, `después de 1796` deja abierto el otro, y un año aproximado (`c. 1796`, `hacia 1796`) se ensancha en uno por cada lado. Antes un rango se leía como su primer año y un límite como el año exacto, y las dos cosas daban `duda` falsas.

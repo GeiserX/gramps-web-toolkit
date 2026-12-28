@@ -134,6 +134,38 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(row['veredicto'], F.DOUBT)
         self.assertIn('1870', row['motivos'][0])
 
+    def test_a_birth_year_range_that_contains_the_tree_year_is_pagar(self):
+        row = one(tree(), '', 'G', '', 'bautismo', '1838-1842', 'San Pedro')
+        self.assertEqual(row['veredicto'], F.PAY)
+
+    def test_a_birth_year_range_that_leaves_the_tree_year_out_is_duda(self):
+        row = one(tree(), '', 'G', '', 'bautismo', '1850-1856', 'San Pedro')
+        self.assertEqual(row['veredicto'], F.DOUBT)
+        self.assertIn('1850-1856', row['motivos'][0])
+
+    def test_a_bound_before_is_not_read_as_exactly_that_year(self):
+        t = tree()
+        t.T['events']['gb']['date']['dateval'][2] = 1760
+        row = one(t, '', 'G', '', 'matrimonio', 'antes de 1796', 'San Pedro')
+        self.assertEqual(row['veredicto'], F.PAY)
+
+    def test_a_bound_after_that_starts_inside_the_marriage_window_is_pagar(self):
+        row = one(tree(), '', 'F', '', 'matrimonio', 'después de 1880', 'San Pedro')
+        self.assertEqual(row['veredicto'], F.PAY)
+
+    def test_a_bound_that_cannot_reach_the_marriage_window_is_duda(self):
+        row = one(tree(), '', 'F', '', 'matrimonio', 'antes de 1880', 'San Pedro')
+        self.assertEqual(row['veredicto'], F.DOUBT)
+
+    def test_a_bound_is_open_on_the_side_the_word_says(self):
+        # «antes de» deja el año como tope superior y «después de» como suelo: sin esto, el año se lee exacto
+        self.assertEqual(F.act_span('antes de 1796'), (None, 1796))
+        self.assertEqual(F.act_span('después de 1880'), (1880, None))
+        self.assertEqual(F.act_span('1778-1780'), (1778, 1780))
+
+    def test_an_approximate_year_widens_by_one(self):
+        self.assertEqual((F.act_span('c. 1796'), F.act_span('hacia 1778-1780')), ((1795, 1797), (1777, 1781)))
+
     def test_a_birth_parish_that_does_not_match_the_tree_is_duda(self):
         t = tree()
         t.T['places']['p1'] = {'handle': 'p1', 'name': 'San Pedro'}

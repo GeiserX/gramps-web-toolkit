@@ -165,8 +165,41 @@ def known_places(T, person, kinds):
     return {R.fold(place).strip() for kind, _, place in events(T, person) if kind in kinds and place}
 
 
-def act_years(text):
-    return [int(y) for y in re.findall(r'\b(1[5-9]\d\d|20\d\d)\b', text or '')]
+BEFORE = ('antes', 'before', 'anterior', 'previo', 'hasta')
+AFTER = ('despues', 'after', 'desde', 'posterior')
+ABOUT = ('hacia', 'circa', 'aprox', 'estimated', 'estimado', 'sobre')
+
+
+def has_word(folded, words):
+    return any(re.search(r'\b' + word + r'\b', folded) for word in words)
+
+
+def act_span(text):
+    """(low, high) of the years an act row gives: one year, a range, or a bound open on one side.
+    A year marked as approximate widens by one on each side. None when the row gives no year."""
+    folded = R.fold(text or '')
+    years = [int(y) for y in re.findall(r'\b(1[5-9]\d\d|20\d\d)\b', folded)]
+    if not years:
+        return None
+    low, high = min(years), max(years)
+    if has_word(folded, BEFORE):
+        low = None
+    elif has_word(folded, AFTER):
+        high = None
+    elif has_word(folded, ABOUT) or re.search(r'\bc\.?\s*\d', folded):
+        low, high = low - 1, high + 1
+    return (low, high)
+
+
+def within(span, year):
+    low, high = span
+    return (low is None or year >= low) and (high is None or year <= high)
+
+
+def overlaps(span, first, last):
+    """True when the span of the act shares a year with the window this act has to fall in."""
+    low, high = span
+    return (low is None or low <= last) and (high is None or high >= first)
 
 
 def named(row):
@@ -236,25 +269,23 @@ def directs_gained(T, person, types):
 
 
 def date_motives(T, person, types, row):
-    motives = []
-    years = act_years(row.get('anios'))
-    if not years:
-        motives.append('la fila no dice el año del acta: no se pueden comprobar las fechas')
-        return motives
-    year = years[0]
+    """A year that does not fit the dates the tree already has. A range or a bound is compared as one."""
+    span = act_span(row.get('anios'))
+    if span is None:
+        return ['la fila no dice el año del acta: no se pueden comprobar las fechas']
+    shown = (row.get('anios') or '').strip()
+    born = known_year(T, person, M.BIRTH)
+    if not born:
+        return []
     if types is M.BIRTH:
-        born = known_year(T, person, M.BIRTH)
-        if born and abs(year - born) > 1:
-            motives.append(f'el acta es de {year} y el árbol le tiene el nacimiento en {born}')
+        if not within(span, born):
+            return [f'el acta dice {shown} y el árbol le tiene el nacimiento en {born}']
     elif types == ('Marriage',):
-        born = known_year(T, person, M.BIRTH)
-        if born and not born + 12 <= year <= born + 60:
-            motives.append(f'el acta de matrimonio es de {year} y el árbol le tiene el nacimiento en {born}')
-    else:
-        born = known_year(T, person, M.BIRTH)
-        if born and year < born:
-            motives.append(f'el acta es de {year} y el árbol le tiene el nacimiento en {born}')
-    return motives
+        if not overlaps(span, born + 12, born + 60):
+            return [f'el acta de matrimonio dice {shown} y el árbol le tiene el nacimiento en {born}']
+    elif span[1] is not None and span[1] < born:
+        return [f'el acta dice {shown} y el árbol le tiene el nacimiento en {born}']
+    return []
 
 
 def place_motives(T, person, types, row):
