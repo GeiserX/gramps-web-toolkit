@@ -17,6 +17,9 @@ As a CLI (the state lives in --dir, so every process pointed at the same dir sha
     gwt-gate dead <lane> <what>     a 401, the session is dead: every lane pauses, the gap stays, exit 4
     gwt-gate block <hours> <why>    stop every lane for that long (an IP or account block)
     gwt-gate clear <reason>         end a pause or a block now
+    gwt-gate wait <lane> --account A --budget 80   also count and cap A's calls in 24 hours
+    gwt-gate budget --account A --status   used and left
+    gwt-gate park <lane> <why>      park one lane for 24 hours after a block
     gwt-gate status                 the pace, the pause and its reason, the last hit and the last calls
     gwt-gate human <lane> <what> --url U   a captcha only a person can solve: every lane parks until it is
                                     cleared, the gap triples, and the --notify command runs once
@@ -53,6 +56,7 @@ import gwt_retry_after
 # every 5-6 s, so the start and the floor sit well below that pace.
 DEFAULTS = {'start': 15.0, 'floor': 8.0, 'ceil': 60.0, 'step_after': 3600.0, 'pause': 1200.0,
             'share': 3, 'max_wait': 120.0, 'auth_ceiling': 7200.0}
+DAY = 86400.0
 EXIT_PAUSED, EXIT_DEAD, EXIT_STILL_PARKED = 3, 4, 5
 PARKED = float('inf')  # Paused.left while a person or a new session is needed: no timer ends it
 
@@ -128,7 +132,26 @@ class Gate:
                 f'the site allows {self.burst} requests every {round(self.cooldown)} s'
         return ready, why
 
-    def wait(self, lane, account=None):
+    def _spent(self, s, account, now):
+        """The calls of this account in the last 24 hours."""
+        spent = s.setdefault('spent', {})
+        spent[account] = [t for t in spent.get(account, []) if now - t < DAY]
+        return spent[account]
+
+    def park(self, lane, why, hours=24.0):
+        """Park one lane after a block; the other lanes go on."""
+        def h(s):
+            s.setdefault('lanes', {})[lane] = {'until': self.clock() + hours * 3600, 'why': why}
+            self.log(f'PARK {lane} {hours} h: {why}')
+        self._locked(h)
+
+    def budget(self, account, limit):
+        def h(s):
+            used = len(self._spent(s, account, self.clock()))
+            return {'account': account, 'limit': limit, 'used': used, 'left': max(0, limit - used)}
+        return self._locked(h)
+
+    def wait(self, lane, account=None, budget=None):
         """Return when this lane may make one request. Raises Paused when the pause has long to run, while a
         person must solve a captcha (left is PARKED), or while `account`'s session has expired."""
         prio = lane in self.priority
@@ -151,6 +174,14 @@ class Gate:
                     else:
                         return ('paused', PARKED, f'the session of account {account} expired: {auth["why"]}; '
                                                   f'sign in again so {auth["session"]} changes')
+                parked_lane = s.get('lanes', {}).get(lane)
+                if parked_lane and parked_lane['until'] > now:
+                    return ('paused', parked_lane['until'] - now, f'lane {lane} parked: {parked_lane["why"]}')
+                if account and budget:
+                    spent = self._spent(s, account, now)
+                    if len(spent) >= budget:
+                        return ('paused', spent[-budget] + DAY - now,
+                                f'the daily budget of {account} ({budget}) is spent')
                 if prio:  # the claim: other lanes hold back while a priority lane waits or parses an answer
                     s['prio_until'] = now + 1.5 * s['gap']
                 if s.get('why') and s['pause_until'] <= now:  # the pause is over, so is its reason
@@ -168,6 +199,8 @@ class Gate:
                     ready = max(ready, s['prio_until'])
                 elif now >= ready:
                     s['last'] = now
+                    if account:
+                        self._spent(s, account, now).append(now)
                     if self.per_hour or self.burst:
                         s['recent'].append(now)
                     self.log(f'call {lane} gap={round(s["gap"], 2)}')
@@ -228,6 +261,7 @@ class Gate:
                 was = 'a person: ' + s['human']['what'] if s.get('human') else '?'
             else:
                 s['pause_until'] = min(s['pause_until'], self.clock()); s['why'] = ''
+                s['lanes'] = {}
                 if s.get('auth'):  # a sign-in that never rewrites the watched file has no other way out
                     was = '; '.join([was] * (was != '?') + [f'session of {a}' for a in sorted(s['auth'])])
                     s['auth'] = {}
@@ -497,6 +531,8 @@ def main(argv=None):
                    help='command run once per parking for a person; {site} {lane} {url} {what} are filled in')
     sub = p.add_subparsers(dest='cmd', required=True)
     sp = sub.add_parser('wait')
+    sp.add_argument('--budget', type=int, default=int(os.environ.get('GWT_GATE_BUDGET') or 0),
+                    help='with --account: most calls of that account in 24 hours (0: count only)')
     sp.add_argument('lane'); sp.add_argument('--account', help='park while this account\'s session is expired')
     for verb in ('hit', 'denied', 'dead'):
         sp = sub.add_parser(verb)
@@ -505,6 +541,11 @@ def main(argv=None):
     sp.add_argument('hours', type=float); sp.add_argument('why', nargs='*')
     sub.add_parser('clear').add_argument('reason', nargs='+')
     sub.add_parser('status')
+    sp = sub.add_parser('budget', help='what is left of an account\'s daily budget')
+    sp.add_argument('--account', required=True); sp.add_argument('--status', action='store_true')
+    sp.add_argument('--limit', type=int, default=int(os.environ.get('GWT_GATE_BUDGET') or 80))
+    sp = sub.add_parser('park', help='park one lane after a block (24 hours)')
+    sp.add_argument('lane'); sp.add_argument('why', nargs='*'); sp.add_argument('--hours', type=float, default=24.0)
     sp = sub.add_parser('human')
     sp.add_argument('lane'); sp.add_argument('what', nargs='*'); sp.add_argument('--url', default='')
     sp = sub.add_parser('wait-clear')
@@ -561,13 +602,17 @@ def main(argv=None):
                 auth_ceiling=a.auth_ceiling)
     if a.cmd == 'wait':
         try:
-            gate.wait(a.lane, account=a.account)
+            gate.wait(a.lane, account=a.account, budget=a.budget)
         except AuthDead as exc:
             print(str(exc), file=sys.stderr)
             return EXIT_DEAD
         except Paused as exc:
             print(f'{exc}; do work that does not need this API', file=sys.stderr)
             return EXIT_PAUSED
+    elif a.cmd == 'budget':
+        print(json.dumps(gate.budget(a.account, a.limit)))
+    elif a.cmd == 'park':
+        gate.park(a.lane, ' '.join(a.why) or '?', a.hours)
     elif a.cmd == 'hit':
         gate.hit(a.lane, ' '.join(a.what) or '?')
     elif a.cmd == 'denied':

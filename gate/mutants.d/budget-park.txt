@@ -1,0 +1,6 @@
+# gwt-gate: el presupuesto diario por cuenta y el aparcamiento por carril. file | exact text | replacement | why
+gwt_gate.py |                 if len(spent) >= budget: |                 if False: | a spent daily budget stops the account
+gwt_gate.py |         spent[account] = [t for t in spent.get(account, []) if now - t < DAY] |         spent[account] = list(spent.get(account, [])) | the budget is a 24-hour window, not a lifetime count
+gwt_gate.py |                     if account: |                     if False: | a call that went through is counted against its account
+gwt_gate.py |                 if parked_lane and parked_lane['until'] > now: |                 if False: | a parked lane waits instead of going on
+gwt_gate.py |                 s['lanes'] = {} |                 s['lanes'] = s.get('lanes', {}) | clearing the pause also lifts the parked lanes

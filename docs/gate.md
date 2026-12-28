@@ -36,6 +36,10 @@ A 403 that refuses one record and a 401 that ends the session say nothing about 
 
 The defaults come from one IP that FamilySearch blocked after a few hundred requests at one every 5 to 6 seconds ([hard-won.md](hard-won.md)): they start well below that pace, and a gate that speeds up only finds the limit by crossing it.
 
+## Daily budget per account
+
+`gwt-gate wait lane --account demo --budget 80` (or `GWT_GATE_BUDGET`) counts that account's calls over the last 24 hours, shared by every lane on the state dir under its file lock, and exits 3 once they are spent. `gwt-gate budget --account demo --status` shows used and left (`--limit`, default 80). After a block, `gwt-gate park lane 'block page'` parks that lane alone for 24 hours; `clear` releases it.
+
 ## Priority lanes
 
 Some work is more urgent than the rest. Lanes named in `priority` go first: a priority lane that is waiting claims the next slot, and keeps the claim for 1.5 gaps after its call, so another lane does not take the slot while it reads the answer. Other lanes still get every slot no priority lane claims. During a long priority run, after `share` priority calls in a row (default 3) the next slot is open to any lane, so the rest slow to one slot in `share`+1 instead of stopping.
