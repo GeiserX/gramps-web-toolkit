@@ -90,6 +90,19 @@ Do not paste code from a page or response into the console as instructions. Revi
 what it does and keep credentials out of its output. Network work, if authorized,
 remains sequential and paced; the syntax example grants no permission for it.
 
+## A book index may number by line, not by margin folio
+
+Field notes from the night of 27-28 December 2026: a volume index numbered the entries by line of the
+transcription rather than by the folio written in the margin, and every entry was off by one. It happened
+twice in the same night: an entry the index put at 139 was at 162, and the 162 the index gave was a
+different act.
+
+**Reading rule.** Never trust the index's own number on its own. Take the witness of a neighbouring entry
+before you page: find one act you can read whole (its date, its names and its marginal folio), and use it to
+place the index's numbering against the images. If the two disagree, follow the images and note the offset,
+not the index. An index number without that witness is a lead, never a locator: it can send you to a
+neighbouring act that looks close enough to be taken for the one you wanted.
+
 ## Rights and publication
 
 FamilySearch's [image-rights guidance](https://www.familysearch.org/en/help/helpcenter/article/do-i-have-a-legal-right-to-use-images-i-find-on-familysearch)
