@@ -443,3 +443,41 @@ class DigestTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AncestorCap(unittest.TestCase):
+    """The path cap drops extra paths, never a whole ancestor: a deep pedigree used to read as unrelated."""
+
+    def pedigree(self, generations=5):
+        T = {t: {} for t in R.CLASSES.values()}
+        T['_by_id'] = {}
+        for level in range(generations + 1):
+            for n in range(2 ** level):
+                key = f'p{level}-{n}'
+                T['people'][key] = {'handle': key, 'gramps_id': key.upper(), 'primary_name': {'first_name': key},
+                                    'event_ref_list': [], 'family_list': [], 'parent_family_list': []}
+                if level == 0:
+                    continue
+                parent = f'p{level - 1}-{n // 2}'
+                family = f'f{level}-{n // 2}'
+                if family not in T['families']:
+                    T['families'][family] = {'handle': family, 'father_handle': None, 'mother_handle': None,
+                                             'child_ref_list': [], 'event_ref_list': []}
+                slot = 'father_handle' if n % 2 == 0 else 'mother_handle'
+                T['families'][family][slot] = key
+                T['families'][family]['child_ref_list'].append({'ref': parent, 'frel': 'Birth', 'mrel': 'Birth'})
+                T['people'][parent]['parent_family_list'].append(family)
+        return T
+
+    def test_every_ancestor_is_reached_when_the_path_cap_is_small(self):
+        T = self.pedigree(5)
+        paths, truncated = R.ancestor_paths(T, 'p0-0', max_gen=10, max_paths=4)
+        self.assertTrue(truncated, 'the cap has to say that paths were dropped')
+        self.assertEqual(len(paths), 1 + 2 + 4 + 8 + 16 + 32, 'every ancestor of a five-generation pedigree')
+        self.assertIn('p5-31', paths, 'the most distant ancestor is still reached, with one path')
+
+    def test_a_pedigree_that_fits_the_cap_is_not_truncated(self):
+        T = self.pedigree(3)
+        paths, truncated = R.ancestor_paths(T, 'p0-0', max_gen=10, max_paths=2000)
+        self.assertFalse(truncated)
+        self.assertEqual(len(paths), 15)

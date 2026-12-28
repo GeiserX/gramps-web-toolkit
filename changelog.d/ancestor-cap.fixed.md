@@ -1,0 +1,1 @@
+- `gwt-report kin`: when a pedigree has more paths than the cap keeps, the walk used to stop at the cap, so every ancestor past it was missing and a related person could read as unrelated. The cap now drops the extra paths and keeps one path per ancestor, and `truncated` still says that paths were left out.

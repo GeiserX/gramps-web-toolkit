@@ -1,0 +1,3 @@
+# gwt-report kin: the path cap drops extra paths, never a whole ancestor. file | exact text | replacement | why
+gwt_report.py |                 if parent not in out: |                 if False: | a capped pedigree still reaches every ancestor once
+gwt_report.py |                     truncated = True |                     truncated = False | a capped walk says that it dropped paths

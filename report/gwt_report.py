@@ -177,6 +177,7 @@ def ancestor_paths(T, h, max_gen=MAX_GEN, max_paths=MAX_PATHS):
     first, never a whole side. Returns (paths, truncated)."""
     out = {h: [()]}
     count = 0
+    truncated = False
     todo = collections.deque([(h, (), frozenset((h,)))])
     while todo:
         cur, path, seen = todo.popleft()
@@ -185,13 +186,19 @@ def ancestor_paths(T, h, max_gen=MAX_GEN, max_paths=MAX_PATHS):
         for parent, role, fh, ref in parent_steps(T, cur):
             if parent in seen:
                 continue  # a person recorded as their own ancestor: bad data, never an endless walk
-            if count >= max_paths:
-                return out, True
-            count += 1
             p2 = path + ((cur, parent, role, fh, ref),)
+            if count >= max_paths:
+                # The cap drops the extra paths, never the ancestor: a deep pedigree used to lose every
+                # ancestor past it, which reads as "not related" when the person is related.
+                if parent not in out:
+                    out[parent] = [p2]
+                    truncated = True
+                    todo.append((parent, p2, seen | {parent}))
+                continue
+            count += 1
             out.setdefault(parent, []).append(p2)
             todo.append((parent, p2, seen | {parent}))
-    return out, False
+    return out, truncated
 
 
 def ahnentafel(path):
