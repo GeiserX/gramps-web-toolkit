@@ -805,3 +805,7 @@ el ARK del tomo y un ordinal del visor que empieza en 1. No se comparan datos
 de un perfil con los del otro. `gwt-landing` no abre un destino, verifica un
 permiso, descarga ni deduce un folio: coteja observaciones declaradas, sin
 imprimir sus identificadores. Mantén los cortes reales en privado.
+
+## `fs-crop`: only the document, not the viewer
+
+`gwt-fetch fs-crop --js` prints a read-only snippet for the signed-in tab. Save what it returns as `layout.json`, take a screenshot at device pixels, then `gwt-fetch fs-crop shot.png --layout layout.json --out acta.png`. It refuses when a panel, dialog or overlay covers the canvas, when the screenshot was resized, or below `--min-width`. The cut is pixel for pixel; it does not download the server's full-resolution image, so zoom before the screenshot.

@@ -63,7 +63,7 @@ READING_RESULTS = ('negative', 'found', 'partial')
 SCOPE_COLUMNS = ('scope',)  # empty means full; other scopes never close an image
 LEGACY_COLUMNS = COLUMNS[:-1]
 RESULTS = ('hit', 'none', 'partial', 'blocked', 'denied', 'restricted', 'paid', 'in-person', 'out-of-coverage',
-           'unproven')
+           'unproven', 'suspect')
 # results of a search that ran; the rest did not answer it (blocked, denied, restricted, paid, in-person) or did
 # not prove the source could have answered (unproven)
 SEARCHED = ('hit', 'none', 'partial', 'out-of-coverage')

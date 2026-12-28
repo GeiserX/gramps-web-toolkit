@@ -1,0 +1,4 @@
+# gwt-fetch fs-crop: recortar el documento de una captura. file | exact text | replacement | why
+gwt_fetch/fs_crop.py |     if overlays: |     if False: | something covering the document stops the cut
+gwt_fetch/fs_crop.py |     if abs(size[0] - vw * dpr) > 2 or abs(size[1] - vh * dpr) > 2: |     if False: | a screenshot of another moment is not the document
+gwt_fetch/fs_crop.py |         if os.path.exists(args.out): |         if False: | an existing output file is not overwritten

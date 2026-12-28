@@ -197,6 +197,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--max", type=int, help="shrink each piece so its longest side is at most this many pixels")
     s.add_argument("--out", help="write pieces and their manifest.tsv rows here (default: beside each image)")
 
+    s = sub.add_parser("fs-crop", help="cut only the document canvas out of a viewer screenshot (needs Pillow)")
+    s.add_argument("shot", nargs="?", help="the screenshot, at device pixels")
+    s.add_argument("--js", action="store_true", help="print the snippet that writes the layout JSON")
+    s.add_argument("--layout", help="the JSON the snippet returned at the moment of the screenshot")
+    s.add_argument("--out", help="a new PNG file")
+    s.add_argument("--min-width", type=int, default=0, help="refuse a canvas narrower than this many pixels")
+
     s = sub.add_parser("locate", help="where a name or a year appears on a saved image (needs tesseract)",
                        description="Run Tesseract on an image or a box of it and print the coordinates of the words "
                                    "asked for, in pixels of the original. Made for print and clear hands: no hit "
@@ -357,6 +364,9 @@ def main(argv=None, bucket=None) -> int:
         return murcia_cite.run(args)
     if args.cmd == "archive-map":
         return catalogo_fuentes.run(args)
+    if args.cmd == "fs-crop":
+        from . import fs_crop
+        return fs_crop.run(args)
     if args.cmd == "locate":
         from . import locate
         return locate.run(args)

@@ -286,3 +286,7 @@ These records live in `notas.tsv`, beside the log. The relevo page gives the las
 ## Which indices a parish has
 
 `gwt-books indices --parish "San Demo" [--year 1710] [--tipo matrimonios] --map indices.tsv` (or `$GWT_INDICES`) reads a TSV you keep under version control, with the columns `parish`, `tipo`, `first_year`, `last_year`, `estado` (`index` or `no-index`), `orden`, `ref`, `checked`. When nothing matches it exits `1` and says the answer is unknown, which is not the same as `no-index`.
+
+### One ark or waypoint
+
+`gwt-fsrestrict --registro fs.csv --ark 3:1:DEMO-AAAA` says `RESTRICTED` (exit 1), `OPEN` or `UNKNOWN`, with the date it was checked, before you spend a session on it. After opening one, note it: `gwt-fsrestrict apuntar-ark --registro fs.csv --ark 3:1:DEMO-AAAA --estado restringido`. The notes live beside the register, in `fs-arks.csv` (`--arks`).

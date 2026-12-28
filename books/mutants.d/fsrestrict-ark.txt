@@ -1,0 +1,3 @@
+# gwt-fsrestrict --ark: la ficha por el ark del catalogo. file | exact text | replacement | why
+gwt_fsrestrict.py |     if acceso.startswith('restringido'): |     if False: | a restricted book is not restricted
+gwt_fsrestrict.py |     return [(int(a), int(b)) for a, b in RANGE.findall(row.get('anos') or '') if int(a) <= int(b)] |     return [(int(a), int(b)) for a, b in RANGE.findall(row.get('anos') or '')] | a backwards range holds no year

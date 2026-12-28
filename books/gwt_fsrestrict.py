@@ -230,6 +230,61 @@ def cmd_recheck(args, registro):
     return 0
 
 
+ARK_COLUMNS = ('ref', 'estado', 'comprobado_fecha', 'nota')
+ARK = re.compile(r'[123]:[12]:[A-Z0-9]{2,}(?:-[A-Z0-9]+)*', re.I)
+
+
+def ref_key(text):
+    """The ark inside an address, else the text itself (a waypoint id)."""
+    found = ARK.search(text or '')
+    return found.group(0).upper() if found else (text or '').strip()
+
+
+def arks_path(args, registro):
+    return args.arks or os.path.splitext(registro)[0] + '-arks.csv'
+
+
+def cmd_ark(args, registro):
+    """What was last noted about one ark or waypoint. Exit 1 when restricted."""
+    path, ref = arks_path(args, registro), ref_key(args.ark)
+    if not ref:
+        print('gwt-fsrestrict: empty --ark', file=sys.stderr)
+        return 2
+    rows = []
+    if os.path.exists(path):
+        with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004
+            rd = csv.DictReader(f)
+            if not set(ARK_COLUMNS) <= set(rd.fieldnames or []):
+                print(f'gwt-fsrestrict: {path}: want the columns {", ".join(ARK_COLUMNS)}', file=sys.stderr)
+                return 2
+            rows = [r for r in rd if ref_key(r['ref']) == ref]
+    if not rows:
+        print(f'{ref}\tUNKNOWN\t\t')
+        print('gwt-fsrestrict: never checked; after opening it, note it with apuntar-ark', file=sys.stderr)
+        return 0
+    row = rows[-1]
+    status = status_of({'acceso': row['estado']})
+    print(f'{ref}\t{status.upper()}\t{row["comprobado_fecha"]}\t{row["nota"]}')
+    return 1 if status == 'restricted' else 0
+
+
+def cmd_apuntar_ark(args, registro):
+    path = arks_path(args, registro)
+    day = args.comprobado_fecha.strip() or datetime.date.today().isoformat()
+    ref = ref_key(args.ark)
+    if not ref or status_of({'acceso': args.estado}) == 'unknown' or _exact_day(day) is None:
+        print('gwt-fsrestrict: want an ark or waypoint, --estado "restringido ..." or "abierto ...", a YYYY-MM-DD date',
+              file=sys.stderr)
+        return 2
+    fresh = not os.path.exists(path)
+    with open(path, 'a', encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004
+        w = csv.writer(f)
+        if fresh:
+            w.writerow(ARK_COLUMNS)
+        w.writerow((ref, args.estado.strip(), day, args.nota.strip()))
+    return 0
+
+
 def main(argv=None):
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--registro', help='the shared CSV register (default $GWT_FSRESTRICT or ./fs-restringidos.csv)')
@@ -237,6 +292,8 @@ def main(argv=None):
     p.add_argument('--pueblo')
     p.add_argument('--tipo')
     p.add_argument('--film', help='only rows with this film or DGS number: ask before opening it')
+    p.add_argument('--ark', help='an ark or waypoint: is it restricted? ask before opening it')
+    p.add_argument('--arks', help='the register of arks (default: the register name plus -arks.csv)')
     p.add_argument('--year', type=int)
     p.add_argument('--json', action='store_true')
     sub = p.add_subparsers(dest='cmd')
@@ -255,6 +312,12 @@ def main(argv=None):
     a.add_argument('--ubicacion-fisica', default='')
     a.add_argument('--tipo-restriccion', default='')
     a.add_argument('--comprobado-fecha', default='', help='default today')
+    ap = sub.add_parser('apuntar-ark', parents=[subcommon], help='note whether an ark or waypoint opened')
+    ap.add_argument('--ark', required=True, default=argparse.SUPPRESS)
+    ap.add_argument('--arks', default=argparse.SUPPRESS)
+    ap.add_argument('--estado', required=True, help='"restringido ..." or "abierto ..."')
+    ap.add_argument('--nota', default='')
+    ap.add_argument('--comprobado-fecha', default='', help='default today')
     recheck = sub.add_parser('recheck', parents=[subcommon], help='list documented access checks worth rechecking offline')
     recheck.add_argument('--pending', required=True, metavar='JSON')
     recheck.add_argument('--as-of', required=True, metavar='YYYY-MM-DD')
@@ -265,6 +328,10 @@ def main(argv=None):
         return cmd_recheck(args, registro)
     if args.cmd == 'apuntar':
         return cmd_apuntar(args, registro)
+    if args.cmd == 'apuntar-ark':
+        return cmd_apuntar_ark(args, registro)
+    if args.ark:
+        return cmd_ark(args, registro)
     try:
         rows = read_register(registro)
     except FileNotFoundError:
