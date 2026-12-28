@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Setenta y seis fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Setenta y ocho fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -646,3 +646,13 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Cómo comprobarlo.** Pedir la región del acta con `gwt-ad41 image URL --vista N --recorte X,Y,ANCHO,ALTO` y leerla al 1:1; si sigue sin leerse, queda el motivo real escrito.
 
 **Coste.** M
+
+## 78. `gwt-check` no dice de qué fecha es el volcado ni se niega a comprobar con uno viejo
+
+**Qué pasa.** Una comprobación hecha con el volcado de las 22:44 daba las dos casillas nuevas como "sin casilla" y la leyenda se quedaba en 19 sin que nadie supiera por qué: el volcado era anterior a la última escritura de Gramps, así que estaba mirando un árbol que ya no existía. Una comprobación con datos viejos no es una comprobación, y el silencio es lo peor que puede hacer: parece un resultado.
+
+**Cómo comprobarlo.** Escribir en Gramps, volcar, volver a escribir, y comprobar con el volcado viejo: no avisa de nada y da por buenos los estados.
+
+**Qué haría falta.** Que la salida diga la fecha y la hora del volcado que está usando, y que se niegue a dar por buenos los estados cuando el volcado sea anterior a la última escritura de Gramps, diciendo cuál es esa escritura y cómo volcar otra vez.
+
+**Coste.** S
