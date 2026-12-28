@@ -143,7 +143,7 @@ class Folios(unittest.TestCase):
         log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
         out = self.run_folios('--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready')
         lines = out.splitlines()
-        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tultima_vista\tfiable\tgeneracion')
+        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tultima_vista\tfiable\tgeneracion\tretomar')
         cells = [line.split('\t') for line in lines[1:]]
         self.assertTrue(cells, 'the ready view lists the folios to open')
         self.assertEqual(cells[0][2], 'Zorvalo')                                   # the parish, from the sheet
@@ -465,3 +465,39 @@ class ReadyTrust(unittest.TestCase):
         miss, sheet, log = self.files(['B1\t\t1700\t1800\t640\t'], ['B1\t10\t1750\t-\t\n'])
         _, rows = self.ready('--missing', miss, '--books', sheet, '--log', log, '--ready', '--desde-ultima')
         self.assertEqual(rows[0]['fiable'], 'si')
+
+
+def _ready_with_log(people, books_rows, log_lines):
+    tmp = Path(tempfile.mkdtemp())
+    miss = tmp / 'm.json'
+    miss.write_text(json.dumps(dict(people=people)), encoding='utf-8')
+    sheet = tmp / 'books.tsv'
+    sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tkind\n' +
+                     ''.join('\t'.join(r) + '\n' for r in books_rows), encoding='utf-8')
+    log = tmp / 'l.tsv'
+    log.write_text(LOG_HEADER + ''.join(log_lines), encoding='utf-8')
+    out = StringIO()
+    with redirect_stdout(out):
+        Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
+    lines = out.getvalue().splitlines()
+    return dict(zip(lines[0].split('\t'), lines[1].split('\t')))
+
+
+def test_ready_carries_what_the_reader_before_left_to_do_in_that_book():
+    # el relevo exacto: la nota de la ultima vista leida viaja con el folio, sin abrir la pagina del relevo
+    cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
+                            ['B1\t420\t1765\tsigue en 1766\t\n', 'B1\t100\t1750\tfalta el folio 3\t\n'])
+    assert cells['ultima_vista'] == '420'
+    assert cells['retomar'] == 'sigue en 1766', 'la nota es la de la vista mas avanzada, no la de la ultima linea'
+
+
+def test_ready_says_dash_when_the_last_view_left_no_note():
+    # una nota vieja de una vista anterior no es el relevo: lo que queda por hacer es lo de la ultima vista leida
+    cells = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
+                            ['B1\t100\t1750\tfalta el folio 3\t\n', 'B1\t420\t1765\t\t\n'])
+    assert cells['ultima_vista'] == '420'
+    assert cells['retomar'] == '-'
+
+    suelta = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
+                             ['B1\t100\t1750\t-\t\n'])
+    assert suelta['retomar'] == '-'

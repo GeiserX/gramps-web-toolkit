@@ -200,7 +200,8 @@ def folio_rows(rows):
     return out
 
 
-READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista', 'fiable', 'generacion')
+READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista', 'fiable', 'generacion',
+         'retomar')
 
 
 def generation_label(value):
@@ -224,6 +225,29 @@ def last_views(log):
     return out
 
 
+def last_notes(log):
+    """(book -> lo que anotó quien dejó leída la última vista de ese libro) del registro: el relevo viaja con el
+    folio, así el siguiente lector sabe qué quedaba por hacer allí sin abrir la página del relevo."""
+    out, seen = {}, {}
+    for r in log:
+        try:
+            image = int(r['image'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        book = r.get('book')
+        if not book:
+            continue
+        if image >= seen.get(book, 0):
+            # manda la vista mas avanzada: si esa no dejo nota, una nota vieja no es el relevo
+            seen[book] = image
+            note = (r.get('note') or '').strip()
+            if note and note != '-':
+                out[book] = note
+            else:
+                out.pop(book, None)
+    return out
+
+
 def pending_folios(views, last):
     """(los folios que quedan por abrir, cuántos ya están leídos). Un folio con imagen que no pasa de la última
     vista leída en ese libro ya lo abrió alguien: repetirlo es trabajo perdido y ruido en la lista del siguiente."""
@@ -237,7 +261,7 @@ def pending_folios(views, last):
     return kept, skipped
 
 
-def ready_rows(rows, books, last=None, solo_pendientes=False):
+def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None):
     """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
     the collection and the view. The next view to open comes first inside each book, and the books keep the order
     the queue gave them. `books` is the sheet, by book label, for the parish and the collection."""
@@ -261,7 +285,8 @@ def ready_rows(rows, books, last=None, solo_pendientes=False):
                     'vista': folio['image'] if folio['image'] is not None else '-',
                     'ultima_vista': last.get(folio['book'], '-'),
                     'fiable': 'no' if book.get('unreliable') else 'si',
-                    'generacion': folio.get('generacion') or '-'})
+                    'generacion': folio.get('generacion') or '-',
+                    'retomar': (notes or {}).get(folio['book'], '-') or '-'})
     return out
 
 
@@ -288,7 +313,7 @@ def run(args):
         limite = getattr(args, 'limite', None)
         last = last_views(log)
         _, skipped = pending_folios(folio_rows(rows), last)
-        ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima)
+        ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log))
         if isinstance(limite, int):
             if limite < 1:
                 print('gwt-book-queue: --limite tiene que ser 1 o más', file=sys.stderr)
