@@ -105,6 +105,7 @@ gwt-report = "gwt_report:main"
 gwt-queue-audit = "gwt_queue_audit:main"
 gwt-install-doctor = "gwt_install_doctor:main"
 gwt-retry-after = "gwt_retry_after:main"
+gwt-feedback = "gwt_feedback:main"
 
 gwt-act-packet = "gwt_act_packet:main"
 gwt-trios = "gwt_trios:main"
@@ -140,13 +141,14 @@ source = "vcs"
 [tool.hatch.build.targets.wheel]
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
-dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
+dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank", "feedback",
                  "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "graves", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex", "trees", "novelty", "geneanet", "blog"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "queue/gwt_queue_audit.py" = "gwt_queue_audit.py"
 "doctor/gwt_install_doctor.py" = "gwt_install_doctor.py"
 "gate/gwt_retry_after.py" = "gwt_retry_after.py"
+"feedback/gwt_feedback.py" = "gwt_feedback.py"
 "acts/gwt_act_packet.py" = "gwt_act_packet.py"
 "read/gwt_pagination_audit.py" = "gwt_pagination_audit.py"
 "read/gwt_genae_act_link.py" = "gwt_genae_act_link.py"

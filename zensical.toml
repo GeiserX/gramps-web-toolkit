@@ -26,6 +26,7 @@ nav = [
       { "The research pipeline" = "pipeline.md" },
       { "The autonomous research loop" = "agent-loop.md" },
       { "Agent quickstart" = "agent-quickstart.md" },
+      { "Anotar la fricción" = "feedback.md" },
     ] },
   { "Tree tools" = [
       { gwt-apply = "apply.md" },
