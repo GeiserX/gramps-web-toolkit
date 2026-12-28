@@ -160,3 +160,13 @@ def test_update_citation_source_resolves_through_merge_winner_when_loser_id_reus
     client.login()
     res = Applier(client, retries=1, retry_wait=0, verify=True).run(ops)
     assert statuses(res) == ["skip", "skip", "skip"], [(r.status, r.actions) for r in res]
+
+
+def test_update_citation_by_server_assigned_gramps_id_replays_when_add_omits_id(fake):
+    # First run creates citation without gramps_id; server assigns C0001
+    ops = [
+        {**CITE, "key": "cit-auto", "page": "leaf 2"},
+        update("upd-auto", citation="C0001", set={"page": "leaf 3"}, expect="leaf 2"),
+    ]
+    assert statuses(run(fake, ops)) == ["done", "done"]
+    assert statuses(run(fake, ops)) == ["skip", "skip"]

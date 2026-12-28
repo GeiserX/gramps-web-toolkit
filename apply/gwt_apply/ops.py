@@ -865,22 +865,14 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
     return out
 
 
-def _citation_updates(ops: list[dict]) -> dict[str, list[tuple[str | None, dict]]]:
-    """add_citation key -> [(gramps_id or None, `set`)] for every update_citation of the same list on that citation,
-    named as key:<key> (gid=None) or by a Gramps ID one or more add_citations give (gid=ref)."""
-    ids: dict[str, list[str]] = {}
-    for op in ops:
-        if op.get("op") == "add_citation" and op.get("gramps_id"):
-            ids.setdefault(op["gramps_id"], []).append(op["key"])
-    out: dict[str, list[tuple[str | None, dict]]] = {}
+def _citation_updates(ops: list[dict]) -> dict[str, list[dict]]:
+    """Citation reference (`key:<key>` or Gramps ID) -> the `set` of every update_citation of the same list on it."""
+    out: dict[str, list[dict]] = {}
     for op in ops:
         if op.get("op") == "update_citation":
             ref = str(op.get("citation", ""))
-            if ref.startswith("key:"):
-                out.setdefault(ref[4:], []).append((None, op.get("set") or {}))
-            else:
-                for key in ids.get(ref, ()):
-                    out.setdefault(key, []).append((ref, op.get("set") or {}))
+            if ref:
+                out.setdefault(ref, []).append(op.get("set") or {})
     return out
 
 
@@ -2775,8 +2767,10 @@ class Applier:
         """A key an earlier list made stands for one source and page: a Conflict when the op names another, which would
         hang the first act's citation on the second. A source or page an update_citation of this same list sets on that
         citation fits too, since the list itself changes it."""
+        sets = list(self._recited.get(f"key:{op['key']}", ()))
         cit_gid = cit.get("gramps_id") or ""
-        sets = [s for gid, s in self._recited.get(op["key"], []) if gid is None or gid == cit_gid]
+        if cit_gid:
+            sets.extend(self._recited.get(cit_gid, ()))
         page, now = op["page"].strip(), (cit.get("page") or "").strip()
         cites = cit.get("source_handle") or ""
         diffs = []

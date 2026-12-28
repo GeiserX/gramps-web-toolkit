@@ -59,3 +59,15 @@ def test_fuentes_heading_with_trailing_colon_stays_a_source_section():
     page = geneanet.parse_tree('Fuentes:\nNacimiento: Register 2, F 37\nÁrbol genealógico\n')
     assert page['events'] == []
     assert page['sources'] == [{'for': 'Nacimiento', 'text': 'Register 2, F 37', 'folio': '37', 'from_member_tree': True}]
+
+
+def test_spanish_digit_prefixed_month_abbreviation_is_parsed():
+    page = geneanet.parse_tree('Nacimiento: 1 de 7bre de 1800 - Vexmere\n')
+    assert page['events'] == [dict(event='birth', date='1800-09-01', date_raw='1 de 7bre de 1800', place='Vexmere')]
+    assert page['warnings'] == []
+
+
+def test_event_after_sources_block_without_heading_is_preserved():
+    page = geneanet.parse_tree('Sources\nBirth: Index fol 12\nBorn 1800 - Vexmere\n')
+    assert page['sources'] == [{'for': 'Birth', 'text': 'Index fol 12', 'folio': '12', 'from_member_tree': True}]
+    assert page['events'] == [dict(event='birth', date='1800', date_raw='1800', place='Vexmere')]

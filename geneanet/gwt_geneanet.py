@@ -573,7 +573,7 @@ def _alternatives(key):
 
 
 _DATE_JOIN = _alternatives('date_join')
-_DATE = re.compile(r'(?:(?P<day>\d{1,2})\s+' + _DATE_JOIN + r'\s+(?P<month>[^\W\d_]+)\s+' + _DATE_JOIN +
+_DATE = re.compile(r'(?:(?P<day>\d{1,2})\s+' + _DATE_JOIN + r'\s+(?P<month>\d*[^\W\d_]+)\s+' + _DATE_JOIN +
                    r'\s+(?P<year>\d{4})(?!\d)'
                    r'|(?P<d1>\d{1,2})\s+(?P<m1>[^\W\d_]+)\.?,?\s+(?P<y1>\d{4})'
                    r'|(?P<m2>[^\W\d_]+)\.?\s+(?P<d2>\d{1,2}),?\s*(?P<y2>\d{4})'
@@ -758,9 +758,10 @@ def _read_body(lines, rec):
     section, i = '', 0
     while i < len(lines):
         line = lines[i].strip()
-        ev = None if section == 'sources' else _event_at(lines, i)
+        ev = None if section == 'sources' and ':' in line else _event_at(lines, i)
         pm = _PARENTS.match(line)
         if ev:
+            section = ''
             rec['events'].append(_event(ev[0], ev[1]))
             i = ev[2]
             continue

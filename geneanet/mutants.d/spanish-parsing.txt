@@ -9,3 +9,5 @@ gwt_geneanet.py | m = m or re.search(r',\s*F\.?\s*(\d+[rv]?)\s*$', text, re.I) |
 ../core/gwt_core/locales/es.toml | geneanet_archives = ["Archivos"] | geneanet_archives = [] | an archive result names its collection
 ../core/gwt_core/locales/es.toml | geneanet_spouse = ["Cónyuge"] | geneanet_spouse = [] | the spouse stays separate from the person
 ../core/gwt_core/locales/es.toml | "Entierro", "Fecha"] | "Entierro"] | a generic date stays separate from the owner and place
+gwt_geneanet.py | (?P<month>\d*[^\W\d_]+) | (?P<month>[^\W\d_]+) | Spanish digit-prefixed month abbreviations like 7bre parse
+gwt_geneanet.py | ev = None if section == 'sources' and ':' in line else _event_at(lines, i) | ev = None if section == 'sources' else _event_at(lines, i) | an event line after a sources block without a heading is still parsed
