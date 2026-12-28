@@ -487,10 +487,10 @@ def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, s
     return [(n, PAGE.sub(lambda m, page=n: repl(m, page), base)) for n in want]
 
 
-def pixel_width(data: bytes) -> int | None:
-    """Width in pixels of a JPEG or PNG, read from its header; None for anything else."""
+def pixel_size(data: bytes) -> tuple[int, int] | None:
+    """(width, height) in pixels of a JPEG or PNG, read from its header; None for anything else."""
     if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
-        return int.from_bytes(data[16:20], "big")
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
     if data[:2] != b"\xff\xd8":
         return None
     i = 2
@@ -506,9 +506,20 @@ def pixel_width(data: bytes) -> int | None:
             continue
         size = int.from_bytes(data[i + 2:i + 4], "big")
         if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # start of frame
-            return int.from_bytes(data[i + 7:i + 9], "big")
+            return (int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big"))
         i += 2 + size
     return None
+
+
+def pixel_width(data: bytes) -> int | None:
+    """Width in pixels of a JPEG or PNG, read from its header; None for anything else."""
+    size = pixel_size(data)
+    return size[0] if size else None
+
+
+# An archive that answers a 404 with an image answers with its own error picture. The AD41 viewer sends a
+# 256x256 JPEG: any image of exactly that size is a refusal, never a page.
+ERROR_IMAGE = (256, 256)
 
 
 NATIVE_URL = re.compile(r"/full/\d+,/0/default\.jpg$")
@@ -549,6 +560,11 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
     ctype = r.headers.get("Content-Type", "")
     if not r.ok or ctype.startswith("text/"):
         print(f"gwt-fetch: {label}: {url} -> {r.status_code} {ctype}", file=sys.stderr)
+        r.close()
+        return False
+    if pixel_size(r.content) == ERROR_IMAGE:
+        print(f"gwt-fetch: {label}: {url} -> the archive's 256x256 error image, not the page; not saved",
+              file=sys.stderr)
         r.close()
         return False
     got = pixel_width(r.content)

@@ -1,0 +1,4 @@
+# Mutation rows for the archive's error image (format: file | old | new | why).
+gwt_fetch/iiif.py |     if pixel_size(r.content) == ERROR_IMAGE: |     if False: | the 256x256 error image is a refusal, not a page
+gwt_fetch/iiif.py |     return size[0] if size else None |     return size[0] if size else 0 | a header it cannot read is not a width
+gwt_fetch/iiif.py |         return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big") |         return int.from_bytes(data[16:20], "big"), 0 | a PNG's height is read too

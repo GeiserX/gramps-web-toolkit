@@ -1,0 +1,2 @@
+# Mutation rows for the archive's error image (format: file | old | new | why).
+gwt_ad41.py |             if (w, h) == ERROR_IMAGE: |             if False: | el JPEG de error 256x256 no se guarda como si fuera la pagina

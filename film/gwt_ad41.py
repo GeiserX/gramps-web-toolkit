@@ -35,6 +35,7 @@ ARCHIVE = 'Archives départementales de Loir-et-Cher (AD41)'
 MANIFEST_LIMIT = 12 * 1024 * 1024
 IMAGE_LIMIT = 12 * 1024 * 1024
 CANVAS_LIMIT = 3000
+ERROR_IMAGE = (256, 256)  # el JPEG con el que el visor contesta un 404
 PIXEL_LIMIT = 4_000_000
 OUT_WIDTH = 1600
 LANE = 'ad41-iiif'
@@ -283,6 +284,8 @@ def main(argv=None, *, opener=None, gate=None):
             image_url, expected = image_request(service, result['dimensiones_imagen'], a.recorte)
             data = _read(opener, gate, image_url, 'image/jpeg', IMAGE_LIMIT)
             w, h = decode(data)
+            if (w, h) == ERROR_IMAGE:
+                raise Unavailable('el archivo contestó con su imagen de error de 256x256, no con la página pedida')
             height_error = 0 if a.recorte else 1
             if w * h > PIXEL_LIMIT or w != expected[0] or abs(h - expected[1]) > height_error:
                 raise Unavailable('dimensiones JPEG distintas de las solicitadas')

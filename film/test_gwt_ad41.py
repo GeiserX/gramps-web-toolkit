@@ -284,6 +284,18 @@ class ArchiveTest(unittest.TestCase):
             self.assertTrue(a._challenge(page, MANIFEST))
             self.assertFalse(a._challenge(b'<html>a page of the archive</html>', MANIFEST))
 
+    def test_the_archives_256x256_error_image_is_a_refusal_not_a_page(self):
+        with TemporaryDirectory() as root:
+            p = Path(root)/'out.jpg'
+            with patch.object(a, '_decoder', return_value=lambda data: (256, 256)):
+                code, out, err, calls, _ = cli(['image',MANIFEST,'--vista','1','--salida',str(p),
+                                                '--recorte','0,0,32,48'],
+                                               [payload(), Reply(jpeg(256,256), IMAGE+'/0,0,32,48/full/0/default.jpg','image/jpeg')],
+                                               actual_decoder=True)
+            self.assertEqual(code, 3)
+            self.assertIn('256x256', err)
+            self.assertFalse(p.exists())
+
     def test_missing_decoder_stops_before_manifest(self):
         with TemporaryDirectory() as root, patch.object(a, '_decoder', side_effect=a.Unavailable('extra crop')):
             code,_,err,calls,_=cli(['image',MANIFEST,'--vista','1','--salida',str(Path(root)/'out.jpg')],[],actual_decoder=True)

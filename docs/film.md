@@ -293,4 +293,24 @@ So: before writing "the archive does not have it", walk the levels once (fonds, 
 say which level the 404 came from. A malformed address answers 404 exactly like a missing document, and the two
 are only told apart by fixing the address.
 
+### A 404 with an image is the archive's error picture, not a page
+
+The AD41 viewer answers a 404 with a **256x256 JPEG** of its own, not with an empty body. Any image of exactly
+256x256 is that error picture: it is never a page and never a cut. Both readers check it now — `gwt-fetch iiif`
+says the archive sent its 256x256 error image and saves nothing, and `gwt-ad41 image` stops with the same reason
+before writing a file — so a 404 cannot pass for a small page.
+
+### The municipal fonds share one shape
+
+The municipal `E-depot` series of AD41 uses the same shape for every parish, with region and `size=full` for the
+1:1:
+
+```
+.../iiif/FRAD041_E_DEPOT/<PARROQUIA>/<COTE>/<COTE>_NNNN.jpg/<x>,<y>,<w>,<h>/full/0/default.jpg
+```
+
+Checked on the communes of this list, with the unit each one uses: Almarzo (E-depot 209), Authon (007),
+Lunay (120), Longpré (199), Prunay-Cassereau (184) and Saint-Rimay (228). A complete example with the parish and
+the cote spelled out beats a description: change the parish and the cote, keep the rest.
+
 Only the observed AD41 Presentation 2 and same-site Image 2 routes are supported. The manifest and view must positively allow access, and its original-download announcement must identify the same image. Nothing follows redirects, authenticates, requests an alternative image path or retries a refusal. Each command requests at most one manifest and one image. Processes share the existing local request gate for this host (conservative Toolkit caps, not an archive guarantee); 429, server `Retry-After` and recognized challenge pages (including Anubis) are handled by the gate and a restricted or blocked view is never counted as absent. This is local access only: it does not establish rights to republish an image. Confirm the archive's conditions before sharing one. Another archive needs its own verified public example and access rules before adding it.

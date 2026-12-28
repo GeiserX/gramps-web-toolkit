@@ -414,6 +414,26 @@ def test_a_region_is_never_asked_with_a_pixel_width_size(tmp_path):
     assert all(not u.split("/")[-3].endswith(",") for u in asked)
 
 
+def test_the_archives_256x256_error_image_is_a_refusal_not_a_page(tmp_path, capsys):
+    c = FakeClient({
+        f"{AD}/f12/info.json": Resp(json.dumps({"protocol": "http://iiif.io/api/image",
+                                                "width": 3904, "height": 2900}), "application/json"),
+        f"{AD}/f12/full/3904,/0/default.jpg": Resp(jpeg(256, 256), "image/jpeg"),
+    })
+    rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", out=str(tmp_path)), c)
+    assert rc == 1
+    assert "256x256 error image" in capsys.readouterr().err
+    assert not list(tmp_path.glob("*.jpg"))
+
+
+def test_pixel_size_reads_both_sides_of_a_jpeg_and_a_png():
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (64).to_bytes(4, "big") + (48).to_bytes(4, "big")
+    assert iiif.pixel_size(png) == (64, 48)
+    assert iiif.pixel_size(jpeg(256, 256)) == (256, 256)
+    assert iiif.pixel_size(jpeg(3904, 2900)) == (3904, 2900)
+    assert iiif.pixel_size(b"not an image") is None
+
+
 def test_region_native_refuses_a_rescaled_cut(tmp_path, capsys):
     c = FakeClient(_region_native_routes(976))  # half of the half: the server rescaled the cut
     rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", region=REGION, out=str(tmp_path)), c)
