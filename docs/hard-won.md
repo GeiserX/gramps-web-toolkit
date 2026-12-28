@@ -520,3 +520,82 @@ handwritten index references as clues, not acts, and test documented spelling
 variants and filter behaviour. Wait for an explicit result state. Keep the exact
 query and inspected images in the ledger. Stop on challenges or throttling;
 no fixed delay is a guarantee of permitted access.
+
+### 65. "De futur mariage" is the banns clause, not a promise
+
+**What happened.** The formula was read as a promise of marriage wherever it
+appeared, so acts that celebrate a marriage were counted as promises.
+
+**Why.** The clause appears in any marriage act. What marks a promise is that
+the act never reaches "a este espouse" or "benediction nuptiale".
+
+**Rule.** Read the end of the act before counting promises, not the beginning.
+
+### 66. Four readings of one name freeze the list
+
+**What happened.** One name was read four ways in four acts, and each round
+added another form without settling any.
+
+**Why.** Past four readings the problem is no longer the hand of a single act:
+that name cannot be fixed without an act by another hand or without the
+person's burial.
+
+**Rule.** Freeze the list of forms with the act and date each came from, write
+"N readings, none certified", and stop collecting forms. A new form costs a
+round and does not bring the name closer.
+
+### 67. A margin with the body erased proves nothing
+
+**What happened.** A surname legible in the margin of an act whose body was
+erased or cut was taken as proof of the name and of the house.
+
+**Why.** The margin is an access route, and a marginal surname can belong to
+the line above. Only the body of the act certifies.
+
+**Rule.** Take the margin as a clue and look for the act in the body. Amendment:
+the priest's count only signs if it adds up. The number of leaves a notebook
+declares is checked against the real count before it is accepted.
+
+### 68. The recipe belongs to the unit, not to the archive
+
+**What happened.** An enhancement that made one book readable erased another,
+and inside a single book a window could sit above the ceiling of every face.
+
+**Why.** The page was not illegible; the recipe was.
+
+**Rule.** Measure the paper ceiling once per unit, with the p99.9 of the face
+and never the maximum, which is a stray pixel, and note it beside that unit's
+recipe. Flag every signed negative made with a window above the ceiling, and
+reopen it only where it holds a conclusion: the absence of a surname, a closed
+year, a house that falls. Enlarge at the end, not before normalizing. When the
+block is resolution and not window, a face served at 0.58x for instance, the
+recipe does not fix it: write "not legible at the served resolution", not
+"negative unsigned for recipe".
+
+### 69. Apply the rule before reading, not after doubting
+
+**What happened.** The surname or the year being sought was written down after
+the page had been read, and a match was treated as a find.
+
+**Why.** The surname or year sought is the figure that reads worst on the face,
+so a match is exactly what needs checking.
+
+**Rule.** Write down what is being looked for before opening the page, and treat
+a hit as something to check, not as a finding.
+
+### 70. A name seen through the paper is not a reading
+
+**What happened.** In a Villazul unit, "Pierre Zorvalo and Catherine Gadro" was
+read off the neighbouring leaf showing through the page. The act on that face
+belonged to another couple, and withdrawing it took with it the 1662 date, the
+narrowed range for the baptism and the guess at the father's generation.
+
+**Why.** A leaf that shows the next one through it returns names, dates and even
+another act's formula, and it can invent a whole couple that is not on that face.
+
+**Rule.** Three signals are seen before writing anything: strokes that run
+backwards, faint ink with a double edge, and an act formula that does not match
+the names read. When they appear, change face, to the next leaf or to the other
+face of the same folio, before writing a word. An act read this way is not
+corrected, it is withdrawn, and everything derived from its date, generation or
+parentage goes with it.

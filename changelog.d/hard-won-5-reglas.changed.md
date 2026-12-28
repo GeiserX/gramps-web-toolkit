@@ -1,0 +1,1 @@
+`docs/hard-won.md` suma cinco reglas de método (65 a 69): «de futur mariage» es la cláusula de amonestaciones y no una promesa, cuatro lecturas de un nombre congelan la lista, el margen con el cuerpo borrado no prueba nada y la cuenta del cura solo firma si suma, la receta es por unidad con el tope medido al p99,9, y lo que se busca se apunta antes de abrir la página.

@@ -1,0 +1,1 @@
+`docs/hard-won.md` suma la sexta regla (70): un nombre visto en espejo a través del papel no es una lectura. Tres señales antes de escribir (trazos al revés, tinta tenue de doble filo, fórmula que no cuadra con los nombres), se cambia de cara, y el acta leída así no se corrige: se retira con todo lo deducido de su fecha, generación o filiación.
