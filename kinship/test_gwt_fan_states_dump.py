@@ -165,6 +165,26 @@ class CommandTest(unittest.TestCase):
         self.assertIn(F.STATE_FILL['actacierra'], svg)
         self.assertIn('Cerrada por el acta', svg)
 
+    def test_the_tips_table_says_what_the_dump_decided_and_where_from(self):
+        data = with_notes([('I6', 'BLOQUEADA', '03/12/2026')], citations={'I8': 's1'})
+        path = os.path.join(self.dir.name, 'd.json')
+        with open(path, 'w') as fh:
+            json.dump(data, fh)
+        tips = os.path.join(self.dir.name, 'tips.tsv')
+        out = os.path.join(self.dir.name, 'fan.svg')
+        with redirect_stderr(io.StringIO()):
+            code = F.main(['--dump', path, '--root', 'I1', '--out', out, '--generations', '4',
+                           '--states-from-dump', '--tips', tips])
+        self.assertEqual(code, 0)
+        rows = [line.split('\t') for line in open(tips, encoding='utf-8').read().splitlines()]
+        head = rows[0]
+        self.assertIn('derivado', head)
+        self.assertIn('de_donde', head)
+        by_sosa = {r[0]: r for r in rows[1:]}
+        blocked = by_sosa['6']
+        self.assertEqual(blocked[head.index('derivado')], F.STATE_LABEL['bloqueada'])
+        self.assertIn('marca privada', blocked[head.index('de_donde')])
+
     def test_the_dump_mark_survives_the_derived_states(self):
         data = with_notes([('I6', 'BLOQUEADA', '03/12/2026')])
         code, err, out = self.run_fan(data, '--states-from-dump')

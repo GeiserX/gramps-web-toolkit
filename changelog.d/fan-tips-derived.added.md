@@ -1,0 +1,1 @@
+- `gwt-fan --tips` con `--states-from-dump` anade dos columnas: `derivado`, el estado que el volcado da a esa punta, y `de_donde`, si sale de la marca privada o de su propia acta. Asi la tabla de revision dice lo mismo que el dibujo y de donde lo saca.

@@ -905,7 +905,7 @@ def words_of(text):
     return set(re.findall(r'\w+', sib.fold(text)))
 
 
-def tips_table(tree, sosa, rings, states_path=None, names_from=NAMES_FROM, mark=''):
+def tips_table(tree, sosa, rings, states_path=None, names_from=NAMES_FROM, mark='', derived=None):
     """(TSV, counts): every tip of the chart crossed with the dump and with the --states table. A tip is a known
     person who lacks a parent; a row of the table that points anywhere else is listed too, with what is wrong."""
     listed = {}
@@ -917,7 +917,10 @@ def tips_table(tree, sosa, rings, states_path=None, names_from=NAMES_FROM, mark=
     missing = {n: parents_of(tree, sosa[n]) for n in sosa}
     tips = {n for n, (f, m) in missing.items() if n.bit_length() - 1 <= rings and not (f and m)}
     counts = Counter()
-    out = ['sosa\tid\tnombre\tpadres\testado\tpersona_tabla\taviso' + (f'\tmarca {mark}' if mark else '')]
+    head = 'sosa\tid\tnombre\tpadres\testado\tpersona_tabla\taviso'
+    if derived:
+        head += '\tderivado\tde_donde'
+    out = [head + (f'\tmarca {mark}' if mark else '')]
     for n in sorted(tips | set(listed)):
         state, person, gid = listed.get(n, ('', '', ''))
         notes, name, pid = [], '', sosa.get(n, '')
@@ -950,7 +953,11 @@ def tips_table(tree, sosa, rings, states_path=None, names_from=NAMES_FROM, mark=
         if there:
             notes.append('esa persona está en Sosa ' + ','.join(there))
         counts['avisos'] += bool(notes)
-        out.append('\t'.join(tsv_text(x) for x in (n, pid, name, parents, state, person, '; '.join(notes))))
+        cells = [n, pid, name, parents, state, person, '; '.join(notes)]
+        if derived:
+            got = derived.get(n)
+            cells += [STATE_LABEL[got[0]] if got else '', got[1] if got else '']
+        out.append('\t'.join(tsv_text(x) for x in cells))
     return '\n'.join(out) + '\n', counts
 
 
@@ -1146,11 +1153,12 @@ def main(argv=None):
                 continue                      # a person with both parents is the middle of a branch, never a tip
             noted_state = noted.get(str(person.get('handle')))
             state = noted_state[0] if noted_state else own_act_state(tree, person)
+            source = noted_state[1] if noted_state else 'su propia acta'
             if not father and not mother:
-                derived[n] = state
+                derived[n] = (state, source)
             else:                             # a tip missing one parent: the state belongs to the empty slot above it
-                derived[2 * n + (1 if father else 0)] = state
-        for n, key in derived.items():
+                derived[2 * n + (1 if father else 0)] = (state, source)
+        for n, (key, _source) in derived.items():
             states.setdefault(n, key)
     try:
         new = read_new(args.new, tree, sosa) if args.new else set()
@@ -1219,7 +1227,8 @@ def main(argv=None):
             fh.write(table(tree, sosa, new, args.names_from, mark))
     if args.tips:
         try:
-            text, counts = tips_table(tree, sosa, rings, args.states, args.names_from, mark)
+            text, counts = tips_table(tree, sosa, rings, args.states, args.names_from, mark,
+                                      derived if args.states_from_dump else None)
         except (OSError, SystemExit) as e:
             print(f'gwt-fan: cannot read --states: {e}', file=sys.stderr)
             return 2
