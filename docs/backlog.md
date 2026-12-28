@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Setenta y dos fallos, huecos y mejoras del toolkit, compilados el 27 de diciembre de 2026 a partir de lo que
+Setenta y seis fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -592,5 +592,49 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Que pasa.** Con el `User-Agent` descriptivo del toolkit y el `Referer` del visor la respuesta es 200; con el `User-Agent` de curl, 403; un navegador tambien entra, pero no se usa. Hay que dejarlo escrito en la ayuda, porque hoy se sigue parando por miedo al 403.
 
 **Como comprobarlo.** `gwt-fetch --help` y la guia: no dicen que con el UA del toolkit y el Referer basta.
+
+**Coste.** S
+
+## 73. Saber en qué imagen empieza un libro dentro de un film
+
+<!-- feedback:4aa660c17be4 -->
+
+**Qué pasa.** Para saber dónde empieza el libro *Matrimonios 1865-1880* del film 004444147 hubo que buscar el corte a ojo en el visor: el desplegable de waypoints no se abre con un clic programático y no publica rangos de imagen.
+
+**Cómo comprobarlo.** Abrir el film 004444147 en el visor e intentar leer el tramo del libro sin mirar las imágenes una a una.
+
+**Coste.** M
+
+**Origen.** Nota de lector-soriano, 2026-12-28 (hueco). Relacionada con la 45: aquella pide vista a folio, esta pide el tramo del libro.
+
+## 74. `missing-acts` devuelve cero sin decir que ha excluido todo por privacidad
+
+<!-- feedback:75a9238ec3a0 -->
+
+**Qué pasa.** Con un árbol privado devuelve 0 ancestros y 0 actas sin avisar de que ha excluido todo por privacidad: un cero que significa "no he mirado nada" se lee igual que "no falta nada".
+
+**Cómo comprobarlo.** `gwt-report missing-acts` sobre un árbol cuyos ancestros están marcados privados: la salida es un cero limpio.
+
+**Coste.** M
+
+**Origen.** Nota de genealogia-hora-nocturna, 2026-12-28 (hueco).
+
+## 75. `git pull --ff-only` aborta en un clon recién hecho: todos los ficheros salen como modificados
+
+<!-- feedback:adaa2521127e -->
+
+**Qué pasa.** `git pull --ff-only` aborta siempre en un clon recién hecho, porque el clon sale con todos los ficheros marcados como modificados; hay que borrar y volver a clonar cada vez para actualizar a `main`.
+
+**Cómo comprobarlo.** Clonar el repositorio en una caja limpia y ejecutar `git pull --ff-only` sin tocar nada.
+
+**Coste.** M
+
+**Origen.** Nota de genealogia-hora-nocturna, 2026-12-28 (fallo).
+
+## 76. `gwt-feedback` no reconoce lo que la página ya tiene si se escribió a mano
+
+**Qué pasa.** El marcador `<!-- feedback:<id> -->` evita repetir lo que el propio `dump` escribió, pero la lista de 72 se compiló a mano y no lleva marcadores: al volcar las dos primeras tandas de los lectores hubo que cotejar 18 notas a ojo contra los títulos para no duplicar. Falta una forma de dejar apuntado en el almacén que una nota ya está en la página.
+
+**Cómo comprobarlo.** `gwt-feedback dump --page docs/backlog.md` con una nota cuyo contenido ya esté en la página pero sin marcador: la vuelve a escribir.
 
 **Coste.** S
