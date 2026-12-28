@@ -90,3 +90,60 @@ class DupActsTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def sheet(path, rows, header='book\tplace\tportal\n'):
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(header + ''.join('\t'.join(r) + '\n' for r in rows))
+    return str(path)
+
+
+class PortalsTest(unittest.TestCase):
+    """La misma acta vista por dos portales es un original, no dos: la columna portal del catalogo lo dice."""
+
+    def test_two_portals_with_the_same_words_are_one_original(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cat = sheet(os.path.join(tmp, 'c.tsv'),
+                        [('DEMO-1', 'Zorvalo', 'FamiliaSearch'), ('DEMO-2', 'Zorvalo', 'Geneanet')])
+            found = B.dup_acts([row('DEMO-1', 10, '1692-03-02', 'bautismos'),
+                                row('DEMO-2', 55, '1692-03-02', 'bautismos')],
+                               B.book_places(cat), B.book_portals(cat))
+        self.assertEqual(found[0]['portals'], ['FamiliaSearch', 'Geneanet'])
+        self.assertEqual(found[0]['verdict'], 'one original, several portals')
+
+    def test_one_portal_keeps_the_plain_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cat = sheet(os.path.join(tmp, 'c.tsv'),
+                        [('DEMO-1', 'Zorvalo', 'FamiliaSearch'), ('DEMO-2', 'Zorvalo', 'FamiliaSearch')])
+            found = B.dup_acts([row('DEMO-1', 10, '1692-03-02', 'bautismos'),
+                                row('DEMO-2', 55, '1692-03-02', 'bautismos')],
+                               B.book_places(cat), B.book_portals(cat))
+        self.assertEqual(found[0]['portals'], ['FamiliaSearch'])
+        self.assertEqual(found[0]['verdict'], 'one original, several copies')
+
+    def test_a_sheet_without_the_portal_column_says_nothing_about_portals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cat = sheet(os.path.join(tmp, 'c.tsv'), [('DEMO-1', 'Zorvalo'), ('DEMO-2', 'Zorvalo')],
+                        header='book\tplace\n')
+            found = B.dup_acts([row('DEMO-1', 10, '1692-03-02', 'bautismos'),
+                                row('DEMO-2', 55, '1692-03-02', 'bautismos')],
+                               B.book_places(cat), B.book_portals(cat))
+        self.assertEqual(found[0]['portals'], [])
+        self.assertEqual(found[0]['verdict'], 'one original, several copies')
+
+    def test_the_table_names_the_portals_between_the_books_and_the_views(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, 'l.tsv')
+            with open(log, 'w', encoding='utf-8') as fh:
+                fh.write('book\timage\tdate\tnote\tseen\tacts\tpriest\n'
+                         'DEMO-1\t10\t1692-03-02\t\t2026-12-20\tbautismos\t\n'
+                         'DEMO-2\t55\t1692-03-02\t\t2026-12-20\tbautismos\t\n')
+            cat = sheet(os.path.join(tmp, 'c.tsv'),
+                        [('DEMO-1', 'Zorvalo', 'FamiliaSearch'), ('DEMO-2', 'Zorvalo', 'Geneanet')])
+            out = StringIO()
+            with redirect_stdout(out):
+                B.main(['dup-acts', '--log', log, '--books', cat])
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], 'date\tplace\tbooks\tportals\tviews\tacts\tverdict')
+        self.assertIn('FamiliaSearch,Geneanet', lines[1])
+        self.assertIn('one original, several portals', lines[1])

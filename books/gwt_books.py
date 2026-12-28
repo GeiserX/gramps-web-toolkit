@@ -946,7 +946,7 @@ def _folded(text):
     return ' '.join(re.sub(r'[^0-9a-z]+', ' ', flat).split())
 
 
-def dup_acts(rows, places=None):
+def dup_acts(rows, places=None, portals=None):
     """The same entry seen in more than one book: one original, several copies. Two rows from different books on
     the same date are a candidate; when what was read on them folds to the same words, the candidate is strong.
     Two books the catalogue puts in different parishes are two different acts, never a copy: one date in two
@@ -954,6 +954,7 @@ def dup_acts(rows, places=None):
     still offered against every parish of that day. Without the sheet nothing changes.
     It never says they are the same act: that takes reading both, so the verdict only says where to look."""
     places = places or {}
+    portals = portals or {}
     by_date = {}
     for row in rows:
         by_date.setdefault(row['date'], []).append(row)
@@ -974,10 +975,13 @@ def dup_acts(rows, places=None):
                 continue
             words = {_folded((r.get('acts') or '') + ' ' + (r.get('note') or '')) for r in group}
             one = len(words) == 1 and all(words)
-            out.append({'date': day, 'books': books, 'place': place or '-',
+            seen_in = sorted({portals[b] for b in books if portals.get(b)})
+            out.append({'date': day, 'books': books, 'portals': seen_in or [],
+                        'place': place or '-',
                         'views': [f"{r['book']}:{r['image']}" for r in group],
                         'acts': '; '.join(sorted({r['acts'] for r in group if r.get('acts')})),
-                        'verdict': 'one original, several copies' if one else 'review'})
+                        'verdict': ('one original, several portals' if one and len(seen_in) > 1 else
+                                    'one original, several copies' if one else 'review')})
     return out
 
 
@@ -1000,6 +1004,31 @@ def book_gaps(path):
                 book, gaps = cells[ib].strip(), cells[ig].strip()
                 if book and gaps:
                     out[book] = gaps
+            return out
+    except OSError:
+        return {}
+
+
+def book_portals(path):
+    """The portal each book comes from, from the catalogue sheet's `book` and `portal` columns: the same entry in
+    two portals is one original seen twice, and that is worth saying apart from two images of the same book. A
+    sheet that does not exist, or that has no such columns, changes nothing: the copies are then all of one portal."""
+    if not path:
+        return {}
+    try:
+        with open(path, encoding='utf-8-sig') as fh:
+            head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
+            if 'book' not in head or 'portal' not in head:
+                return {}
+            ib, ip = head.index('book'), head.index('portal')
+            out = {}
+            for line in fh:
+                cells = line.rstrip('\n').split('\t')
+                if len(cells) <= max(ib, ip):
+                    continue
+                book, portal = cells[ib].strip(), cells[ip].strip()
+                if book and portal:
+                    out[book] = portal
             return out
     except OSError:
         return {}
@@ -1031,17 +1060,18 @@ def book_places(path):
 
 def cmd_dup_acts(args):
     rows = read_log(args.log or 'libros.tsv')
-    found = dup_acts(rows, book_places(getattr(args, 'books', None)))
+    found = dup_acts(rows, book_places(getattr(args, 'books', None)),
+                     book_portals(getattr(args, 'books', None)))
     if args.json:
         print(json.dumps(found, ensure_ascii=False, indent=1))
         return 0
     if not found:
         print('no entry appears in more than one book')
         return 0
-    print('date\tplace\tbooks\tviews\tacts\tverdict')
+    print('date\tplace\tbooks\tportals\tviews\tacts\tverdict')
     for row in found:
-        print('\t'.join([row['date'], row['place'], ','.join(row['books']), ','.join(row['views']),
-                         row['acts'] or '-', row['verdict']]))
+        print('\t'.join([row['date'], row['place'], ','.join(row['books']), ','.join(row['portals']) or '-',
+                         ','.join(row['views']), row['acts'] or '-', row['verdict']]))
     return 0
 
 
