@@ -307,6 +307,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (PR_REF): `gwt-fulltext url` exige `--collection` y nunca escribe `q.groupName`.
+
 ## 31. `gwt-fulltext` no controla el ritmo y un 429 se lee como "no hay resultados"
 
 **Que pasa.** A las seis llamadas seguidas el servicio contesta "Something Went Wrong"; la doc pide unos 25 s entre llamadas y el ayudante ni duerme ni avisa.
@@ -315,6 +317,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (PR_REF): `sweep-js` espera 25 s entre paginas y consultas y para con aviso ante 429 o una respuesta que no es JSON. Las direcciones de `url` se abren a mano: su ritmo lo pone quien las abre (documentado).
+
 ## 32. Falta documentar el limite de zoom del visor de FamilySearch
 
 **Que pasa.** En deepzoom el nivel 12 es el mas profundo y el 14 da teselas rotas; hay que documentarlo en `familysearch-viewer.md` y guardarlo como limite de legibilidad.
@@ -322,6 +326,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Pedir el nivel 14 de una tesela.
 
 **Coste.** S
+
+**Cerrada** (PR_REF): limite documentado en `familysearch-viewer.md`.
 
 ## 33. `gwt-act-packet` no tiene campo explicito de "no legible" o "parcial" por nombre
 
@@ -361,6 +367,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (PR_REF): `gwt-fsrestrict --film N` antes de abrir. Solo sabe lo que alguien haya apuntado.
+
 ## 37. Un negativo necesita su cautela impresa
 
 **Que pasa.** La doc avisa de que una pagina con mal escaneo no esta en el indice; el resultado vacio deberia repetir siempre esa cautela, no solo la guia.
@@ -397,6 +405,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (PR_REF): `gwt-fetch mosaic` calcula nivel y teselas y monta el PNG con teselas guardadas. La herramienta no descarga teselas de FamilySearch; la descarga desde un `<ark>` la decide Marco.
+
 ## 41. El nivel de zoom nativo no se deduce de `image.xml`
 
 **Que pasa.** El nivel 12 era el nativo y el 13 no existe; hoy se adivina. Deberia salir del propio `image.xml`, que ya lo dice.
@@ -404,6 +414,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Comparar el nivel que se usa a mano con el que declara `image.xml`.
 
 **Coste.** S
+
+**Cerrada** (PR_REF): `gwt-fetch mosaic` deduce el nivel nativo de `image.xml`.
 
 ## 42. El ark de la vista no es el de la portada del tomo y no hay forma documentada de obtenerlo
 
@@ -421,6 +433,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (PR_REF): la doc recoge ambas observaciones y ya no manda montar la cabecera de antemano. No verificado aqui contra el sitio.
+
 ## 44. Falta el recorte entregable cuando el acta no cabe en pantalla
 
 **Que pasa.** Se unieron dos capturas y se busco el desfase por diferencia de pixeles a mano: falta una orden de recorte que una dos capturas (`--shots a b --offset N`, o deteccion automatica) y ponga el ark en el nombre del fichero.
@@ -428,6 +442,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un acta a caballo de dos capturas: se une a mano.
 
 **Coste.** M
+
+**Cerrada** (PR_REF): `gwt-fetch stitch a b --ark ARK [--offset N]`.
 
 ## 45. `gwt-viewmap` mapea vista a ano, pero faltan vista a folio y folio a vista
 

@@ -8,6 +8,7 @@ it reads the register and nothing else, never the site.
 
   gwt-fsrestrict --registro fs.csv                        every row, restricted first
   gwt-fsrestrict --registro fs.csv --pueblo Beniel --tipo Bautismos --year 1790
+  gwt-fsrestrict --registro fs.csv --film 000000042              before opening a film
   gwt-fsrestrict --registro fs.csv --json
   gwt-fsrestrict apuntar --registro fs.csv --pueblo Beniel --parroquia San Bartolome --tipo Bautismos \
       --anos "1781-1863" --pelicula 123 --dgs 456 --acceso "abierto (indice e imagen)"
@@ -235,6 +236,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-fsrestrict', description=__doc__.splitlines()[0], parents=[common])
     p.add_argument('--pueblo')
     p.add_argument('--tipo')
+    p.add_argument('--film', help='only rows with this film or DGS number: ask before opening it')
     p.add_argument('--year', type=int)
     p.add_argument('--json', action='store_true')
     sub = p.add_subparsers(dest='cmd')
@@ -272,6 +274,10 @@ def main(argv=None):
         print(f'gwt-fsrestrict: {e}', file=sys.stderr)
         return 2
     found = ranked(select(rows, args.pueblo, args.tipo, args.year))
+    if args.film:
+        wanted = args.film.strip().lstrip('0')
+        found = [r for r in found
+                 if wanted in ((r.get('pelicula') or '').strip().lstrip('0'), (r.get('dgs') or '').strip().lstrip('0'))]
     if args.json:
         print(json.dumps([entry(r, args.year) for r in found], ensure_ascii=False, indent=1))
     else:

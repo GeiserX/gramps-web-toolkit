@@ -1,0 +1,135 @@
+"""mosaic: a region of a deep-zoom image from its image.xml and saved tiles; stitch: two screenshots into one.
+
+Both are offline: they read files the reader saved and write one PNG. Nothing is requested from any site.
+"""
+import math
+import re
+from pathlib import Path
+
+MAX_TILES = 400  # a region, never a whole film
+MIN_OVERLAP = 20  # rows two screenshots must share for the offset to be found
+MAX_DIFF = 4.0  # mean grey difference above which two screenshots do not overlap
+
+
+def descriptor(text: str) -> dict:
+    """width, height, tile, overlap and format of a deep-zoom image.xml, and its native (deepest) level."""
+    def attr(name, pattern=r"\d+"):
+        m = re.search(rf'\b{name}\s*=\s*"({pattern})"', text)
+        if not m:
+            raise SystemExit(f"gwt-fetch mosaic: the descriptor has no {name}: is it the image.xml?")
+        return m.group(1)
+
+    d = {"width": int(attr("Width")), "height": int(attr("Height")), "tile": int(attr("TileSize")),
+         "overlap": int(attr("Overlap")), "format": attr("Format", "[A-Za-z]+")}
+    if not (d["width"] and d["height"] and d["tile"]):
+        raise SystemExit("gwt-fetch mosaic: the descriptor has a zero size")
+    d["level"] = math.ceil(math.log2(max(d["width"], d["height"])))
+    return d
+
+
+def plan(d: dict, region: str, level=None):
+    """(level, box in that level's pixels, [(column, row)]) for a region given in full-size pixels."""
+    m = re.fullmatch(r"\s*(\d+),(\d+),(\d+),(\d+)\s*", region or "")
+    if not m:
+        raise SystemExit("gwt-fetch mosaic: --region wants x,y,w,h in pixels of the full image")
+    x, y, w, h = map(int, m.groups())
+    if not (w and h and x + w <= d["width"] and y + h <= d["height"]):
+        raise SystemExit(f"gwt-fetch mosaic: the region is not inside the {d['width']}x{d['height']} image")
+    level = d["level"] if level is None else level
+    if not 0 <= level <= d["level"]:
+        raise SystemExit(f"gwt-fetch mosaic: the native level is {d['level']}; there is no level {level}")
+    scale = 2 ** (d["level"] - level)
+    x0, y0, x1, y1 = x // scale, y // scale, math.ceil((x + w) / scale), math.ceil((y + h) / scale)
+    cols = range(x0 // d["tile"], (x1 - 1) // d["tile"] + 1)
+    rows = range(y0 // d["tile"], (y1 - 1) // d["tile"] + 1)
+    if len(cols) * len(rows) > MAX_TILES:
+        raise SystemExit(f"gwt-fetch mosaic: {len(cols) * len(rows)} tiles; narrow the region (at most {MAX_TILES})")
+    return level, (x0, y0, x1, y1), [(c, r) for r in rows for c in cols]
+
+
+def _save(image, path: Path):
+    if path.exists():
+        raise SystemExit(f"gwt-fetch: {path} exists; not overwritten")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path, "PNG")
+    print(path)
+
+
+def mosaic(args) -> int:
+    try:
+        d = descriptor(Path(args.descriptor).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"gwt-fetch mosaic: {args.descriptor}: {exc}") from None
+    level, (x0, y0, x1, y1), tiles = plan(d, args.region, args.level)
+    names = {(c, r): f"{c}_{r}.{d['format']}" for c, r in tiles}
+    if not args.tiles:
+        print(f"native level {d['level']}; level {level}: {len(tiles)} tiles")
+        for c, r in tiles:
+            print(f"{level}/{names[(c, r)]}")
+        return 0
+    if not args.out:
+        raise SystemExit("gwt-fetch mosaic: --tiles needs --out FILE.png")
+    from PIL import Image
+    paths = {key: Path(args.tiles) / str(level) / name for key, name in names.items()}
+    missing = [f"{level}/{p.name}" for p in paths.values() if not p.is_file()]
+    if missing:
+        raise SystemExit("gwt-fetch mosaic: missing tiles: " + " ".join(missing))
+    canvas = Image.new("RGB", (x1 - x0, y1 - y0), "black")
+    ts, ov = d["tile"], d["overlap"]
+    for (c, r), path in paths.items():
+        with Image.open(path) as im:
+            left, top = ov if c else 0, ov if r else 0
+            body = im.crop((left, top, min(im.width, left + ts), min(im.height, top + ts)))
+            canvas.paste(body, (c * ts - x0, r * ts - y0))
+    _save(canvas, Path(args.out))
+    return 0
+
+
+def find_offset(first, second) -> int:
+    """The row of `first` where `second` begins: the one place where the shared rows match, or an error."""
+    from PIL import Image, ImageChops, ImageStat
+    width = min(first.width, 300)
+    a = first.convert("L").resize((width, first.height), Image.BILINEAR)
+    b = second.convert("L").resize((width, second.height), Image.BILINEAR)
+    scores = []
+    for off in range(max(0, a.height - b.height), a.height - MIN_OVERLAP + 1):
+        shared = a.height - off
+        top, bottom = a.crop((0, off, width, a.height)), b.crop((0, 0, width, shared))
+        if ImageStat.Stat(top).stddev[0] < 5:  # blank paper matches anywhere
+            continue
+        scores.append((ImageStat.Stat(ImageChops.difference(top, bottom)).mean[0], off))
+    if scores:
+        best, offset = min(scores)
+        rivals = [s for s, o in scores if abs(o - offset) > 2]
+        if best <= MAX_DIFF and (not rivals or min(rivals) > best * 1.5 + 1):
+            return offset
+    raise SystemExit("gwt-fetch stitch: no single overlap found; give --offset N (the row of the first "
+                     "screenshot where the second begins)")
+
+
+def stitch(args) -> int:
+    from PIL import Image
+    ark = re.sub(r"^.*?ark:/\d+/", "", args.ark.strip())
+    ark = re.sub(r"[^A-Za-z0-9.-]+", "-", ark).strip("-.")
+    if not ark:
+        raise SystemExit("gwt-fetch stitch: --ark is empty")
+    try:
+        with Image.open(args.first) as one, Image.open(args.second) as two:
+            first, second = one.convert("RGB"), two.convert("RGB")
+    except OSError as exc:
+        raise SystemExit(f"gwt-fetch stitch: {exc}") from None
+    if first.width != second.width:
+        raise SystemExit("gwt-fetch stitch: the two screenshots must have the same width")
+    offset = find_offset(first, second) if args.offset is None else args.offset
+    if not 0 < offset <= first.height:
+        raise SystemExit(f"gwt-fetch stitch: --offset is between 1 and {first.height}")
+    out = Image.new("RGB", (first.width, max(first.height, offset + second.height)), "white")
+    out.paste(first, (0, 0))
+    out.paste(second, (0, offset))
+    _save(out, Path(args.out or Path(args.first).parent) / f"stitch_{ark}.png")
+    print(f"offset {offset}")
+    return 0
+
+
+def run(args, client=None) -> int:
+    return mosaic(args) if args.cmd == "mosaic" else stitch(args)

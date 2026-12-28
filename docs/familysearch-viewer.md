@@ -50,11 +50,11 @@ or URLs to construct blindly. No sanitized response fixture is available here:
    representation; do not invent transformations. A metadata response, redirect,
    login page or HTTP 200 alone is not proof that the image loaded. Inspect the
    actual pixels and reference before treating the image as examined.
-4. Deepzoom tiles answer 401 without the viewer's own token: the viewer sends it as
-   a Bearer header it took when the session started. A tile request without it is
-   refused even when the same image shows fine in the viewer. Never write a token
-   into a script, a note or a URL; read it from the live tab each time, and treat
-   a 401 as an expired session (see `gwt-gate dead`), not as a missing image.
+4. Reports about tile authentication differ: one saw 401 without the viewer's
+   Bearer header, a later one loaded 24 tiles with no token at all (perhaps another
+   host). Do not build headers in advance: request what the viewer requests, and
+   only if it answers 401 treat it as an expired session (see `gwt-gate dead`),
+   not as a missing image. Never write a token into a script, a note or a URL.
 5. The viewer's `i` parameter is 0-based: image 66 of the film is `?i=65`. While
    navigating, the viewer's address (`location.href`) carries the ARK of the image
    on screen, which is how an agent records the per-image ARK. A direct deep link
@@ -66,6 +66,12 @@ No live endpoint, film, image, session or user identifier is included here. The
 notes are not a downloader implementation or a guarantee that these fields still
 exist. If the request was not observed or the image is restricted, use the normal
 viewer or an authorized archive route instead.
+
+## Zoom levels, a region and an act across two screens
+
+- The image's `image.xml` gives `Width`, `Height`, `TileSize` and `Overlap`. The deepest real level is `ceil(log2(max(Width, Height)))`: a page between 2049 and 4096 pixels stops at level 12. Levels above it do not exist; asking for them returns broken tiles (user-reported for level 14 on a level-12 image). That is the legibility limit: more zoom is interpolation.
+- `gwt-fetch mosaic image.xml --region x,y,w,h` lists the tiles of a region at that level; with the tiles saved as `DIR/LEVEL/COL_ROW.jpg`, `--tiles DIR --out region.png` assembles them. It is offline: it saves nothing from the site, and the rules above say what may be saved.
+- An act taller than the screen: take two overlapping screenshots and `gwt-fetch stitch top.png bottom.png --ark <ARK>`. It finds the overlap, or asks for `--offset` when it is not unique, and names the file by the ARK. Crop away any fixed toolbar first.
 
 ## Browser-tab JavaScript note
 
@@ -182,4 +188,4 @@ viewer before relying on it; the same access and pacing rules above apply.
 
 ## The whole image at full resolution (user-reported)
 
-An agent reported that opening the deepzoom address `/dz/v1/<ARK>/dist.jpg` in the signed-in tab itself (typed as a navigation, not fetched from a script) renders the whole page as one full-resolution JPEG, and that from that same tab origin the image bytes can be read once, for the record the agent is already looking at. This avoids the pan-and-screenshot loop when a whole index page must be read. The same rules as above apply: the user's own signed-in session, one image at a time, no batch pulls of a film, and stop on any challenge. The tiles themselves answering 401 without the viewer's token stands; a navigation is not a scripted request. Treat the address shape as unverified until it loads, and prefer the viewer's own download control when it offers one.
+An agent reported that opening the deepzoom address `/dz/v1/<ARK>/dist.jpg` in the signed-in tab itself (typed as a navigation, not fetched from a script) renders the whole page as one full-resolution JPEG, and that from that same tab origin the image bytes can be read once, for the record the agent is already looking at. This avoids the pan-and-screenshot loop when a whole index page must be read. The same rules as above apply: the user's own signed-in session, one image at a time, no batch pulls of a film, and stop on any challenge. A navigation is not a scripted request. Treat the address shape as unverified until it loads, and prefer the viewer's own download control when it offers one.

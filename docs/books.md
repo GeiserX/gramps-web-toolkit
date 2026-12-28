@@ -184,6 +184,8 @@ For `observed-jump`, a reader must already have checked the two adjacent date an
 
 ## gwt-fsrestrict: which books FamilySearch will not show
 
+Before opening a film, ask by its number (film or DGS, leading zeros ignored): `gwt-fsrestrict --registro fs.csv --film 000000042`. Exit 1 means restricted; exit 0 with no row means no one has noted it, not that it is open.
+
 Some FamilySearch microfilms are restricted: the images open only from the microfilm in Salt Lake, not at a centre or an affiliate library. Finding that out after planning a search wastes the trip. Agents that catalogue parish books keep one shared CSV, and `gwt-fsrestrict` reads it and says whether the book you are about to need is one of them.
 
 ```bash

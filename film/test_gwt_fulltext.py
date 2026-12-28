@@ -126,11 +126,11 @@ class TableTest(unittest.TestCase):
         self.assertNotIn('larosa', out.splitlines())
         self.assertIn('rrosa', out.splitlines())
         self.assertIn('PARTIAL', err)
-        code, out, err = run('url', '--group', GROUP, '--variants', 'Rosa', '--variants-basic')
+        code, out, err = run('url', '--collection', '1234567', '--variants', 'Rosa', '--variants-basic')
         self.assertEqual(code, 0)
         self.assertNotIn('larosa', out)
         self.assertIn('PARTIAL', err)
-        code, out, err = run('url', '--group', GROUP, '--variants', 'Rosa')
+        code, out, err = run('url', '--collection', '1234567', '--variants', 'Rosa')
         self.assertIn('larosa', out)
         self.assertEqual(err, '')
 
@@ -217,7 +217,7 @@ class TableTest(unittest.TestCase):
         self.assertIn('dovart', out.splitlines())
 
     def test_cli_url_with_table_adds_one_address_per_spelling(self):
-        _, out, _ = run('url', '--group', GROUP, '--variants', 'Dobar', '--table', self.path)
+        _, out, _ = run('url', '--collection', '1234567', '--variants', 'Dobar', '--table', self.path)
         self.assertIn('dovart', out)
         self.assertEqual(len(out.splitlines()), len(F.all_variants('Dobar', self.path)))
 
@@ -384,8 +384,8 @@ class SweepJsTest(unittest.TestCase):
         self.assertIn('"group": "' + GROUP + '"', out)
         self.assertIn('"dobar"', out)
         self.assertIn('"dovar"', out)
-        self.assertIn('"pagePause": 3', out)
-        self.assertIn('"queryPause": 20', out)
+        self.assertIn('"pagePause": 25', out)
+        self.assertIn('"queryPause": 25', out)
 
     def test_table_spellings_become_queries(self):
         path = table_file('{"Dobar": ["Dovart"]}')
@@ -1251,38 +1251,38 @@ class VariantsTest(unittest.TestCase):
 
 
 class UrlTest(unittest.TestCase):
-    def test_group_and_text_are_encoded(self):
-        url = F.query_url(GROUP, 'por nombre Ana')
-        self.assertEqual(url, F.BASE + '?q.groupName=000000042&q.text=por+nombre+Ana')
+    def test_the_collection_filter_pair_is_written_and_never_group_name(self):
+        url = F.query_url('1234567', 'por nombre Ana')
+        self.assertEqual(url, F.BASE + '?c.collectionId=on&f.collectionId=1234567&q.text=por+nombre+Ana')
 
-    def test_leading_zeros_kept(self):
-        self.assertIn('q.groupName=000000042', F.query_url(GROUP, 'x'))
+    def test_without_a_collection_it_refuses(self):
+        for bad in (None, '', '12a'):
+            with self.assertRaises(ValueError):
+                F.query_url(bad, 'x')
 
-    def test_a_short_group_is_refused(self):
-        with self.assertRaises(ValueError):
-            F.query_url('42', 'x')
+    def test_a_film_number_alone_prints_no_address(self):
+        code, out, _ = run('url', '--group', GROUP, '--text', 'x')
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, '')
 
-    def test_a_group_with_letters_is_refused(self):
-        with self.assertRaises(ValueError):
-            F.query_url('00000004a', 'x')
-
-    def test_ten_digits_refused(self):
-        with self.assertRaises(ValueError):
-            F.query_url('0000000421', 'x')
+    def test_sweep_pauses_default_to_25_seconds(self):
+        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        self.assertIn('"pagePause": 25', out)
+        self.assertIn('"queryPause": 25', out)
 
     def test_cli_one_line_per_text_and_variant(self):
-        code, out, _ = run('url', '--group', GROUP, '--text', 'hijo de Ana', '--variants', 'Dobar')
+        code, out, _ = run('url', '--collection', '1234567', '--text', 'hijo de Ana', '--variants', 'Dobar')
         self.assertEqual(code, 0)
         self.assertEqual(len(out.splitlines()), 9)  # the text, then dobar, dovar, dobas, dobal, dober, dobars, ladobar, eldobar; a rr never ends a word
 
     def test_cli_repeated_text_listed_once(self):
-        _, out, _ = run('url', '--group', GROUP, '--text', 'dobar', '--variants', 'Dobar')
+        _, out, _ = run('url', '--collection', '1234567', '--text', 'dobar', '--variants', 'Dobar')
         self.assertEqual(len(out.splitlines()), 8)
 
-    def test_cli_bad_group_exits_2(self):
+    def test_cli_no_collection_exits_2(self):
         code, _, err = run('url', '--group', '7', '--text', 'x')
         self.assertEqual(code, 2)
-        self.assertIn('nine digits', err)
+        self.assertIn('--collection', err)
 
 
 class ScanTest(unittest.TestCase):

@@ -1,0 +1,3 @@
+- `gwt-fulltext url` needs `--collection` and writes `c.collectionId`/`f.collectionId`; it no longer prints `q.groupName` addresses, which do not filter.
+- `gwt-fulltext sweep-js` pauses 25 seconds between pages and queries by default.
+- Docs: FamilySearch viewer zoom limit and tile authentication.

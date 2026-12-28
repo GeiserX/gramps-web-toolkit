@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -156,6 +156,20 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--year-to")
     s.add_argument("--iiif-only", action="store_true", help="only records whose provider serves IIIF")
     s.add_argument("--rows", type=int, default=20)
+
+    s = sub.add_parser("mosaic", help="a region of a deep-zoom image from its image.xml and saved tiles, offline")
+    s.add_argument("descriptor", help="the saved image.xml")
+    s.add_argument("--region", required=True, help="x,y,w,h in pixels of the full image")
+    s.add_argument("--level", type=int, help="zoom level (default: the native one the descriptor implies)")
+    s.add_argument("--tiles", help="folder with LEVEL/COL_ROW.jpg files; without it, the tiles needed are listed")
+    s.add_argument("--out", help="the PNG to write")
+
+    s = sub.add_parser("stitch", help="join two screenshots of one act, naming the file by its ARK (needs Pillow)")
+    s.add_argument("first", help="the upper screenshot")
+    s.add_argument("second", help="the lower screenshot")
+    s.add_argument("--ark", required=True, help="the image's ARK, put in the file name")
+    s.add_argument("--offset", type=int, help="row of the first where the second begins (default: found)")
+    s.add_argument("--out", help="folder (default: beside the first)")
 
     s = sub.add_parser("crop", help="cut a saved image into a box, a grid or a half (needs Pillow)")
     s.add_argument("images", nargs="+", metavar="IMG")
@@ -362,7 +376,7 @@ def main(argv=None, bucket=None) -> int:
         return variants.run(args)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "mosaic": mosaic, "stitch": mosaic}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue

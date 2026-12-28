@@ -1,6 +1,6 @@
 """gwt-fulltext: query URLs for the FamilySearch full-text search, and a check of a pasted image transcript.
 
-  gwt-fulltext url --group DGS --text PHRASE [--text PHRASE ...] [--variants NAME] [--table FILE]
+  gwt-fulltext url --collection ID --text PHRASE [--text PHRASE ...] [--variants NAME] [--table FILE]
   gwt-fulltext variants NAME [--table FILE]
   gwt-fulltext scan FILE --name NAME [--name NAME ...] [--cutoff 0.75]
   gwt-fulltext phrase FILE --phrase PHRASE [--phrase PHRASE ...]
@@ -151,10 +151,12 @@ def all_variants(name, table=None, basic=False):
     return list(dict.fromkeys(found))
 
 
-def query_url(group, text):
-    if not re.fullmatch(r'\d{9}', group):
-        raise ValueError('the DGS number is nine digits, leading zeros included: ' + group)
-    return BASE + '?' + urllib.parse.urlencode({'q.groupName': group, 'q.text': text})
+def query_url(collection, text):
+    """The form that filters: c.collectionId=on with f.collectionId. q.groupName does not, so it is never written."""
+    if not re.fullmatch(r'\d{1,16}', collection or ''):
+        raise ValueError('give --collection with the numeric id of the collection (copy f.collectionId from the '
+                         'address after filtering on the page); a film number (--group) does not filter the search')
+    return BASE + '?' + urllib.parse.urlencode({'c.collectionId': 'on', 'f.collectionId': collection, 'q.text': text})
 
 
 def scan(lines, names, cutoff):
@@ -562,7 +564,7 @@ def cmd_url(args):
     if args.variants and args.variants_basic:
         warn_basic_pass('url')
     for text in dict.fromkeys(texts):
-        print(query_url(args.group, text))
+        print(query_url(args.collection, text))
     return 0
 
 
@@ -1084,7 +1086,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-fulltext', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     u = sub.add_parser('url', help='the full-text search address for a group and a phrase')
-    u.add_argument('--group', required=True, help='the DGS number of the film, nine digits')
+    u.add_argument('--collection', help='numeric collection id (f.collectionId)')
+    u.add_argument('--group', help='not used: a film number does not filter the search')
     u.add_argument('--text', action='append', default=[], help='a phrase to search (repeatable)')
     u.add_argument('--variants', default='', help='also one address per spelling variant of this surname')
     u.add_argument('--table', help='a JSON file of name: [spellings] whose entry for --variants is added')
@@ -1132,8 +1135,8 @@ def main(argv=None):
     w.add_argument('--name', required=True, help='the surname (or words) to search; its spelling variants are searched too')
     w.add_argument('--table', help='a JSON file of name: [spellings] added to the variants')
     w.add_argument('--pages', type=int, default=4, help='pages of 100 results per query (default 4)')
-    w.add_argument('--page-pause', type=float, default=3, help='seconds between pages (default 3, at least 2)')
-    w.add_argument('--query-pause', type=float, default=20, help='seconds between queries (default 20, at least 10)')
+    w.add_argument('--page-pause', type=float, default=25, help='seconds between pages (default 25, at least 2)')
+    w.add_argument('--query-pause', type=float, default=25, help='seconds between queries (default 25, at least 10)')
     w.add_argument('--variants-basic', action='store_true', help='quick first pass without the article spellings; a negative from it is PARTIAL')
     w.set_defaults(fn=cmd_sweep_js)
     j2 = sub.add_parser('sls-scan-js', help='print a script to paste in a signed-in FamilySearch tab: scan the sls transcript of each image of an arkmap range for name variants, returning only the hit lines')

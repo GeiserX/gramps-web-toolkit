@@ -1,0 +1,2 @@
+- `gwt-fetch mosaic` (a region of a deep-zoom image from its `image.xml` and saved tiles, offline) and `gwt-fetch stitch` (two screenshots into one, named by ARK).
+- `gwt-fsrestrict --film`: ask about a film or DGS number before opening it.
