@@ -19,7 +19,7 @@ a label does not fit. The dump is a `gwt-check dump` file. Standard library only
 
 Exit 0 when the image is written, 2 on bad input.
 """
-import argparse, colorsys, math, os, sys
+import argparse, colorsys, math, os, subprocess, sys
 from collections import Counter
 from xml.sax.saxutils import escape
 
@@ -443,8 +443,14 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         fill = STATE_FILL[st] if st else colour(branch_of(n), g, n in new, theme, gap=is_gap, alt=bool(n & 1))
         narrow = compact and r1 * math.radians(a1 - a0) < 2.5
         path = sector_path(cx, cy, r0, r1, a0, a1, digits=4 if compact else 1)
-        border = (f'stroke="{pal["ink"]}" stroke-dasharray="6 3" stroke-width="{0.5 if narrow else 3}"'
-                  if n in again else 'stroke="none"' if narrow else f'stroke="{pal["line"]}" stroke-width="1.5"')
+        if n in again:
+            border = f'stroke="{pal["ink"]}" stroke-dasharray="6 3" stroke-width="{0.5 if narrow else 3}"'
+        elif not is_gap and n in new:
+            # El relleno ambar solo no se ve en un anillo profundo, donde la cuna mide unos pocos píxeles:
+            # la casilla nueva lleva también borde ambar, con el grosor del anillo pero nunca menos de 6.
+            border = f'stroke="{AMBER}" stroke-width="{max((r1 - r0) * 0.30, 6):.1f}" stroke-linejoin="round"'
+        else:
+            border = 'stroke="none"' if narrow else f'stroke="{pal["line"]}" stroke-width="1.5"'
         body.append(f'<path d="{path}" fill="{fill}" {border}><title>Sosa {n}'
                     + (f' (repetido: es el mismo que {again[n]})' if n in again else '') + '</title></path>')
         if st in STATE_PATTERN:
@@ -624,6 +630,61 @@ def table(tree, sosa, new, names_from=NAMES_FROM):
     return '\n'.join(rows) + '\n'
 
 
+RASTERISER = 'magick'
+MIN_SATURATED = 0.002      # proporción de píxeles muestreados que tienen que llevar color
+MIN_COLOURS = 200          # colores distintos en la muestra
+
+
+def png_colour_stats(path):
+    """(proporción con color, colores distintos) de un PNG, por muestreo. OSError si no se puede leer."""
+    from PIL import Image
+    im = Image.open(path).convert('RGB')
+    w, h = im.size
+    px = im.load()
+    total = sat = 0
+    seen = set()
+    for y in range(0, h, 3):
+        for x in range(0, w, 3):
+            r, g, b = px[x, y]
+            total += 1
+            seen.add((r, g, b))
+            if max(r, g, b) - min(r, g, b) > 40:
+                sat += 1
+    return (sat / total if total else 0.0), len(seen)
+
+
+def check_png(path, min_saturated=MIN_SATURATED, min_colours=MIN_COLOURS):
+    """Se niega a entregar un abanico rasterizado que ha perdido el color.
+
+    Un rasterizador que tira todos los rellenos sigue escribiendo un PNG oscuro y plausible con las etiquetas en su
+    sitio: el abanico parece entregado y no lleva ni el color de las ramas ni el ámbar. Contar el color es la prueba;
+    un borde más grueso solo tapa el síntoma. Los dos umbrales cuentan: el PNG malo del 28-XII pasaba el de colores.
+    """
+    share, colours = png_colour_stats(path)
+    if share < min_saturated or colours < min_colours:
+        raise SystemExit(
+            f'gwt-fan: no se entrega {path}: {share * 100:.2f}% de los píxeles muestreados llevan color '
+            f'(hace falta {min_saturated * 100:.2f}%) y hay {colours} colores distintos (hacen falta {min_colours}). '
+            'El rasterizador ha tirado los rellenos: el SVG está bien y el PNG no. Prueba otro rasterizador.')
+    return share, colours
+
+
+def rasterise(svg_path, png_path):
+    """Escribe el PNG con el rasterizador externo y comprueba el color antes de que lo vea nadie."""
+    try:
+        subprocess.run([RASTERISER, svg_path, png_path], check=True, capture_output=True)
+    except FileNotFoundError:
+        raise SystemExit(f'gwt-fan: {RASTERISER} no está instalado; no se escribe {png_path}') from None
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(f'gwt-fan: {RASTERISER} falló con {svg_path}: {exc.stderr.decode()[:300]}') from None
+    try:
+        return check_png(png_path)
+    except SystemExit:
+        if os.path.exists(png_path):
+            os.remove(png_path)  # un abanico sin color es peor que ningún fichero: que nadie lo mande por error
+        raise
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-fan', description='Fan chart of the direct ancestors of a person (SVG, offline).')
     ap.add_argument('--dump', required=True, help='a gwt-check dump (JSON, gzipped or not)')
@@ -641,6 +702,7 @@ def main(argv=None):
     ap.add_argument('--no-ids', action='store_true', help='never write a tree id inside a cell: names and years only')
     ap.add_argument('--private', action='store_true', help='a private export for the owner alone: living people are named too; the default keeps them as ids')
     ap.add_argument('--table', help='write every cell as TSV')
+    ap.add_argument('--png', help='también rasteriza el SVG a este PNG y no lo entrega si ha perdido el color')
     ap.add_argument('--names-from', type=int, default=NAMES_FROM, help=f'ring from which a person with no events is named when a descendant on the line was born before 1900 (default {NAMES_FROM}; a number above --generations turns it off)')
     ap.add_argument('--outer-from', type=int, default=None, help='from this ring on draw colour only, no text (default: every ring that fits a label keeps it); the names stay in --table')
     ap.add_argument('--auto', action='store_true', help='read every known generation and draw one empty ring beyond the deepest one (replaces --generations)')
@@ -741,6 +803,11 @@ def main(argv=None):
         with open(args.out, 'w', encoding='utf-8') as fh:
             fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats, args.names_from, compact=args.compact, center_label=args.root_label, states=states))
         written.append(args.out)
+    if args.png:
+        if len(written) != 1:
+            raise SystemExit('gwt-fan: --png necesita un solo SVG de salida, no el reparto por abuelos de --mobile')
+        share, colours = rasterise(written[0], args.png)
+        print(f'gwt-fan: PNG {args.png}: {share * 100:.1f}% de los píxeles muestreados con color, {colours} colores distintos')
     if args.table:
         with open(args.table, 'w', encoding='utf-8') as fh:
             fh.write(table(tree, sosa, new, args.names_from))

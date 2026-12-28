@@ -1,0 +1,7 @@
+# Mutation rows for the colour test and the amber border (format: file | old | new | why).
+gwt_fan.py |     if share < min_saturated or colours < min_colours: |     if share < min_saturated: | a PNG with almost no palette is refused too, not only one with no colour at all
+gwt_fan.py |     if share < min_saturated or colours < min_colours: |     if colours < min_colours: | a PNG that lost all its colour is refused even if it kept a palette
+gwt_fan.py |             os.remove(png_path) |             pass | a colourless fan is removed, not left to be sent by mistake
+gwt_fan.py |     except FileNotFoundError: |     except ZeroDivisionError: | a missing rasteriser says so instead of writing an unchecked PNG
+gwt_fan.py |         elif not is_gap and n in new: |         elif False: | a new cell carries the amber border as well as the fill
+gwt_fan.py |             border = f'stroke="{AMBER}" stroke-width="{max((r1 - r0) * 0.30, 6):.1f}" stroke-linejoin="round"' |             border = 'stroke="none"' | the amber border is drawn on the new cell

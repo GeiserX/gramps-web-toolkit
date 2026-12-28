@@ -157,7 +157,8 @@ class Chart(Base):
             fh.write('I4, 99\nzzz 6')
         self.assertEqual(self.run_fan('--new', newfile), 0)
         text = self.svg()
-        self.assertEqual(text.count(F.AMBER), 3)    # two cells and the legend swatch
+        # dos casillas con relleno ámbar, sus dos bordes ámbar y la muestra de la leyenda
+        self.assertEqual(text.count(F.AMBER), 5)
         self.assertEqual(text.count(F.GAP['dark']), 7)  # six gaps and the legend swatch
         self.assertIn('Nuevo (2)', text)
         self.assertIn('Hueco: no consta (6)', text)
@@ -425,3 +426,104 @@ class SingleSnapshotLoad(Base):
         self.assertEqual(actual, sib.load_dump(path))
         self.assertEqual(actual['people'], objects['people'])
         self.assertEqual(dumped_at, data['dumped_at'])
+
+
+class ColourTest(Base):
+    """El PNG que ha perdido el color no se entrega: es lo que pasó el 28-XII con un rasterizador que tiró los rellenos."""
+
+    def png(self, name, colour):
+        from PIL import Image
+        im = Image.new('RGB', (60, 60), (255, 255, 255) if colour else (24, 24, 24))
+        if colour:  # un abanico de verdad trae cientos de colores: esto imita eso, no una imagen de tres tonos
+            for x in range(60):
+                for y in range(60):
+                    im.putpixel((x, y), (x * 4 % 256, y * 4 % 256, (x + y) * 2 % 256))
+        path = self.path(name)
+        im.save(path)
+        return path
+
+    def test_a_colourless_png_is_refused_and_a_colourful_one_passes(self):
+        with self.assertRaises(SystemExit) as refused:
+            F.check_png(self.png('gris.png', False))
+        self.assertIn('no se entrega', str(refused.exception))
+        share, colours = F.check_png(self.png('color.png', True))
+        self.assertGreaterEqual(share, F.MIN_SATURATED)
+        self.assertGreaterEqual(colours, F.MIN_COLOURS)
+
+    def test_a_png_with_colour_but_almost_no_palette_is_refused_too(self):
+        """El PNG malo del 28-XII pasaba el conteo de colores: los dos umbrales cuentan."""
+        from PIL import Image
+        im = Image.new('RGB', (40, 40), (245, 158, 11))
+        for x in range(0, 40, 2):
+            for y in range(40):
+                im.putpixel((x, y), (59, 130, 246))
+        path = self.path('dos-colores.png')
+        im.save(path)
+        with self.assertRaises(SystemExit) as refused:
+            F.check_png(path)
+        self.assertIn('colores distintos', str(refused.exception))
+
+    def test_a_png_with_a_wide_palette_but_almost_no_colour_is_refused(self):
+        """Casi todo gris con una paleta ancha: solo lo caza la proporción de color, no el conteo."""
+        from PIL import Image
+        im = Image.new('RGB', (200, 200))
+        for x in range(200):
+            for y in range(200):
+                grey = (x + y * 200) % 256
+                im.putpixel((x, y), (grey, grey, grey))
+        for x in range(5):
+            im.putpixel((x, 0), (245, 158, 11))
+        path = self.path('gris-ancho.png')
+        im.save(path)
+        share, colours = F.png_colour_stats(path)
+        self.assertGreaterEqual(colours, F.MIN_COLOURS)
+        self.assertLess(share, F.MIN_SATURATED)
+        with self.assertRaises(SystemExit) as refused:
+            F.check_png(path)
+        self.assertIn('llevan color', str(refused.exception))
+
+    def test_a_rasteriser_that_drops_the_fills_leaves_no_file_behind(self):
+        png = self.path('fan.png')
+        def fake_run(*args, **kw):
+            from PIL import Image
+            Image.new('RGB', (40, 40), (20, 20, 20)).save(png)
+        original = F.subprocess.run
+        F.subprocess.run = fake_run
+        try:
+            with self.assertRaises(SystemExit):
+                F.rasterise(self.path('fan.svg'), png)
+        finally:
+            F.subprocess.run = original
+        self.assertFalse(os.path.exists(png))
+
+    def test_a_missing_rasteriser_says_so_instead_of_writing_an_unchecked_png(self):
+        def missing(*args, **kw):
+            raise FileNotFoundError('magick')
+        original = F.subprocess.run
+        F.subprocess.run = missing
+        try:
+            with self.assertRaises(SystemExit) as error:
+                F.rasterise(self.path('fan.svg'), self.path('fan.png'))
+        finally:
+            F.subprocess.run = original
+        self.assertIn('no está instalado', str(error.exception))
+
+    def test_the_mobile_split_cannot_ask_for_one_png(self):
+        with self.assertRaises(SystemExit) as error:
+            self.run_fan('--mobile', '--generations', '9', '--png', self.path('fan.png'))
+        self.assertIn('un solo SVG', str(error.exception))
+
+    def test_a_new_cell_carries_the_amber_border_as_well_as_the_fill(self):
+        news = self.path('nuevos.txt')
+        with open(news, 'w', encoding='utf-8') as fh:
+            fh.write('I8\n')
+        self.assertEqual(self.run_fan('--new', news, '--compact'), 0)
+        svg = self.svg()
+        self.assertIn(F.AMBER, svg)
+        self.assertRegex(svg, r'stroke="#f59e0b" stroke-width="[0-9.]+" stroke-linejoin="round"')
+        # el grosor sale del anillo y nunca baja del mínimo de 6, que es lo que se ve a tamaño real
+        self.assertGreaterEqual(float(re.search(r'stroke="#f59e0b" stroke-width="([0-9.]+)"', svg).group(1)), 6.0)
+
+
+if __name__ == '__main__':
+    unittest.main()
