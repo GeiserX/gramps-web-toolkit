@@ -911,7 +911,10 @@ class Applier:
         self._lost = False
         # (verb, class, handle) of the writes of this op whose answer was lost: counted once if a try reads them back
         self._maybe: set[tuple[str, str, str]] = set()
-        self._list_deletes: set[tuple[str, str]] = set()  # (class, ref) of every object a delete op of the list takes
+        self._list_deletes: dict[tuple[str, str], tuple[int, dict]] = {}
+        # (winner ID, loser ID) -> both original handles, before a person merge can combine the families
+        self._family_pairs: dict[tuple[str, str], tuple[str, str]] = {}
+        self._family_merges = False
         self._amended: dict[str, set[str]] = {}  # add_person key -> identity fields a later update_person of the list sets
         self._merge_of: dict[str, tuple[int, dict]] = {}  # loser -> (index, merge_* op of the list that names it)
         self._merged_keys: dict[str, str] = {}  # key a rerun found merged away by this list -> the line its ops skip with
@@ -1319,10 +1322,16 @@ class Applier:
         return results
 
     def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
-        self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
+        self._family_merges = any(op["op"] == "merge_family" for op in ops)
+        self._family_pairs.clear()
+        self._list_deletes = {}
         self._amended = _amended_people(ops)
         self._merge_of, self._winners, self._losers = {}, {}, {}
         for i, op in enumerate(ops):
+            if op["op"] == "delete":
+                self._list_deletes.setdefault(_delete_object(op["object"]), (i, op))
+            elif op["op"] == "delete_place":
+                self._list_deletes.setdefault(("Place", op["place"]), (i, op))
             if "loser" in op:
                 self._merge_of.setdefault(op["loser"], (i, op))  # the first merge of a loser is the one that can land
                 if _GRAMPS_ID.match(op["winner"]):
@@ -1549,6 +1558,31 @@ class Applier:
             if index < at and json.dumps(f"key:{key}", ensure_ascii=False) in json.dumps(op, ensure_ascii=False):
                 self.actions.append(line + ", and this op ran before that merge")
                 return True
+        # A direct edit predating a removal has no value to check on the surviving object.
+        # Limit this to the edited object: a mention in text or a secondary reference is not proof.
+        if op["op"].startswith("update_"):
+            field = op["op"][7:]
+            if field == "child_ref":
+                field = "family"
+            cls, ref = DELETABLE[field], op[field]
+        elif op["op"] in ("add_tag", "remove_tag"):
+            cls, ref = _tag_target(op["target"])
+        elif op["op"] in ("set_attribute", "set_external_id", "dedupe_list", "reorder_refs",
+                          "add_alternate_name", "remove_alternate_name"):
+            cls, ref = _parse_target(op["target"])  # dedupe_list also accepts nested targets
+            if not isinstance(ref, str):
+                return False
+        else:
+            return False
+        at, merge = self._merge_of.get(ref, (-1, None))
+        if (index < at and merge["op"] == "merge_" + cls.lower() and self._find(cls, ref) is None
+                and self._merge_done(cls, merge)):
+            self.actions.append(f"skip: this edit preceded merge {merge['key']!r}")
+            return True
+        at, delete = self._list_deletes.get((cls, ref), (-1, None))
+        if index < at and (self.verify or delete["key"] in self.landed) and self._find(cls, ref) is None:
+            self.actions.append(f"skip: this edit preceded delete {delete['key']!r}")
+            return True
         return False
 
     def _reuse(self, cls: str, candidates: list[dict], matched: str, checks, fix) -> dict | None:
@@ -1787,9 +1821,19 @@ class Applier:
         if event is None and self._merged_away("Event", op, reuses):
             return
         target = owner()
-        if event is None:
-            refs = target.get("event_ref_list") or []
+        family = op.get("family") or ""
+        reused = (family.startswith("key:") and target["handle"] != stable_handle(family[4:])
+                  and not (target.get("father_handle") and target.get("mother_handle")))
+        refs = target.get("event_ref_list") or []
+        if event is None or (reused and etype.lower() == "marriage"):
             events = self.c.get_many("Event", [r["ref"] for r in refs]) if refs else []
+            if reused and etype.lower() == "marriage":
+                marriages = [ev for ev in events if str(ev.get("type")).lower() == "marriage"]
+                matched = any(ev["handle"] == event["handle"] if event else same_date(ev) for ev in marriages)
+                if marriages and not matched:
+                    raise Conflict(f"Family {self.label(target)} was reused by one parent and already has a Marriage; "
+                                   "identify the intended family explicitly before adding another")
+        if event is None:
             roles = {r["ref"]: r.get("role") for r in refs}
             same = []
             for ev in events:
@@ -2195,14 +2239,25 @@ class Applier:
         role = next((r for r in ("father", "mother") if family.get(r + "_handle") == who), None)
         listed = fam in (person.get("family_list") or [])
         retry = op["key"] in self._spouse_unlinks  # an earlier try removed the link, and its answer was lost
+        cut = self.c.spouse_cuts.get(op["key"])
+        if cut and cut != (fam, who):
+            raise Conflict("the earlier spouse unlink named different objects; check the IDs")
+        retry = retry or cut or (self.verify and op.get("expect") != "absent")
         if role is None and not listed and not retry:
             self._absent(op, f"Person {plabel} is not a spouse of Family {flabel}")
             return
-        events = family.get("event_ref_list") or []
+        events = family.get("event_ref_list") if role is not None or listed else []
         if events:
             names = [self.label(e) if e else r["ref"] for r in events for e in [self.c.get("Event", r["ref"])]]
             raise Conflict(f"Family {flabel} lists {', '.join(names)}, which describe this couple; "
                            "unlink_event or move_event them first")
+        note_key = op["key"] + "#unlinked"
+        text = f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}"
+        handle = stable_handle(note_key)
+        if self.c.exists("Note", handle):
+            note = self.c.get("Note", handle) or {}
+            if (note.get("text") or {}).get("string") != text:
+                raise Conflict(f"the reason note for unlinking Person {plabel} from Family {flabel} differs")
         self._spouse_unlinks.add(op["key"])  # before the first write: the reason note is owed from here on
         if role is not None:
             before = copy.deepcopy(family)
@@ -2211,8 +2266,7 @@ class Applier:
             if not listed:
                 self.actions.append(f"the tree was inconsistent: Person {plabel} did not list Family {flabel}; "
                                     "fixed the family's side only")
-        self.add_note({"key": op["key"] + "#unlinked", "type": "Research",
-                       "text": f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}",
+        self.add_note({"key": note_key, "type": "Research", "text": text,
                        "attach": [{"person": op["spouse"]}]})
         person = self.c.get("Person", who)  # again: the note went on it
         person.setdefault("_class", "Person")
@@ -3062,16 +3116,39 @@ class Applier:
 
     # -- merges -----------------------------------------------------------
 
-    def _merge_note(self, op, cls: str, loser_label: str, loser: str):
+    def _matching_families(self, winner, loser):
+        """Record the exact families that would have the same parents after this person merge.
+        The server can combine them in that same request, leaving no family merge note."""
+        pairs = {}
+        if not self._family_merges:
+            return pairs
+        partners = {}
+        for person in (winner, loser):
+            for handle in person.get("family_list") or []:
+                family = self.c.get("Family", handle) or {}
+                for role, other in (("father_handle", "mother_handle"), ("mother_handle", "father_handle")):
+                    if family.get(role) != person["handle"] or not family.get(other):
+                        continue
+                    partner = (role, family[other])
+                    if person is winner:
+                        partners[partner] = family
+                    elif partner in partners:
+                        kept = partners[partner]
+                        pairs[self.label(kept), self.label(family)] = (kept["handle"], handle)
+        return pairs
+
+    def _merge_note(self, op, cls: str, loser_label: str, loser: str, pairs=None):
         """The note on the winner that says what was merged into it, written before the merge itself. Its last line
         is the loser's handle: once the merge frees the loser's Gramps ID another object can get it, and only the
         handle tells a rerun that this object is not the loser."""
         reason = f" {op['reason'].strip()}" if str(op.get("reason") or "").strip() else ""
+        families = "".join(f"Family pair: {a} {b} {h} {k}\n" for (a, b), (h, k) in sorted((pairs or {}).items()))
         self.add_note(
             {
                 "key": op["key"] + "#merge",
                 "type": "Research",
                 "text": f"Merged {loser_label} into this {cls.lower()} (ruling {op['ruling']}).{reason}\n"
+                        f"{families}"
                         f"{_LOSER_LINE}{loser}",
                 "attach": [{cls.lower(): op["winner"]}],
             }
@@ -3125,6 +3202,7 @@ class Applier:
         """A rerun: the loser is gone and the winner carries this op's merge note. A winner a later merge took away,
         or whose Gramps ID names another object now, is read on the object that holds the note now."""
         ref, replaced = op["loser"], False
+        pair = self._family_pairs.get((op["winner"], ref)) if cls == "Family" else None
         if ref.startswith("key:"):
             present = self.c.exists(cls, self.keymap.get(ref[4:]) or stable_handle(ref[4:]))
         else:  # an ID a rerun found merged away by this list is gone, even when another object has it now
@@ -3133,15 +3211,29 @@ class Applier:
             # unrelated object got it after the run
             replaced = handle is not None and self._loser_replaced(op, handle)
             present = handle is not None and not replaced
+            if pair and present and (pair[1] != handle or self.c.handle_for_gramps_id(cls, op["winner"]) != pair[0]):
+                raise Conflict("a family ID now names a different family than at the person merge")
         if present:
             return False
         note = stable_handle(op["key"] + "#merge")
         winner = self._merge_winner(cls, op)
         now = f", and {ref} names another {cls.lower()} now" if replaced else ""
         if note in (winner.get("note_list") or []):
+            if cls == "Person" and self._family_merges:
+                text = ((self.c.get("Note", note) or {}).get("text") or {}).get("string") or ""
+                for a, b, h, k in re.findall(r"^Family pair: (\S+) (\S+) (\S+) (\S+)$", text, re.MULTILINE):
+                    self._family_pairs[a, b] = (h, k)
+                    self.c.unsure.add(("Family", k))
             self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}{now}")
             return True
+        if cls == "Family" and not replaced:
+            recorded = any(a.get("type") == "Merged Gramps ID" and a.get("value") == ref
+                           for a in winner.get("attribute_list") or [])
+            # The pair predicts the merge. The surviving family must also record receiving the loser.
+            if recorded and (not pair or pair[0] == winner["handle"]):
+                self.actions.append(f"skip: Gramps already combined Family {ref} with {self.label(winner)}")
+                return True
         if replaced:
             raise Conflict(f"{cls} {ref} is another {cls.lower()} than the one this merge took, and "
                            f"{self.label(winner)} has no note of this merge")
@@ -3172,7 +3264,8 @@ class Applier:
         name = loser.get("primary_name") or {}
         label = f"Person {self.label(loser)} ({name.get('first_name', '')} " + " ".join(
             s.get("surname", "") for s in name.get("surname_list") or []) + ")"
-        self._merge_note(op, "Person", label, loser["handle"])
+        pairs = self._matching_families(winner, loser)
+        self._merge_note(op, "Person", label, loser["handle"], pairs)
         # the loser's vitals go on the winner before the merge, so a rerun after a crash finds them there
         for vital in op.get("use_loser") or []:
             idx = loser.get(USE_LOSER[vital], -1)
@@ -3192,6 +3285,10 @@ class Applier:
         winner.setdefault("_class", "Person")
         self._show_merge(winner, loser)
         self.merge("Person", winner["handle"], loser["handle"], {"family_merger": True})
+        self._family_pairs.update(pairs)
+        if pairs and not self.c.dry_run:
+            # A cached ID or snapshot can still list a family consumed by family_merger.
+            self.c.unsure.update(("Family", h) for h in loser.get("family_list") or [])
         self.wrote = True
 
     def merge_event(self, op):

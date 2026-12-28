@@ -8,7 +8,7 @@ gwt_apply/ops.py | if (saved.get("type") != etype or date_key(saved.get("date"))
 gwt_apply/cli.py | pending, keymap=keymap)} | pending)} | a partial reread must resolve keys from earlier operations that reused existing objects
 gwt_apply/act.py | "confidence": f.get("confidence", 4) | "confidence": int(f.get("confidence", 4)) | a malformed confidence must not be rounded down or converted from a boolean
 gwt_apply/act.py | if not isinstance(d, dict) or not {"page", "attach"} <= d.keys(): | if False: | a malformed declaration reports a command error
-gwt_apply/cli.py | for e in lines if not e.get("dry_run") | for e in lines if True | a verify pass inside a write log cannot prove a merge landed
+gwt_apply/cli.py | if not key or e.get("dry_run"): | if not key: | a verify pass inside a write log cannot prove a merge landed
 gwt_apply/cli.py | if tree and lines[0].get("tree") != tree: | if False: | a run on a different tree cannot prove a merge landed
 gwt_apply/cli.py | client.log(event="op", key=r.key, op=r.op, ruling=r.ruling, status="done", actions=r.actions) | pass | a confirmed removal must skip on the next run
 gwt_apply/place_ops.py | applier._absent(op, f'the tree has no Place {ref}') | raise conflict('missing') | a completed removal is recognized on verification and retry

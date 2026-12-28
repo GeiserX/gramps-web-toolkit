@@ -168,7 +168,7 @@ gwt_apply/ops.py | and r[0] < r[2] and r[1] < r[3]): | ): | validate refuses an 
 gwt_apply/ops.py | if (ocls, oref) in self._list_deletes and self._find(ocls, oref) is None: | if self._find(ocls, oref) is None: | a detach whose note is gone passes only when a delete op of the list took it
 gwt_apply/ops.py | if (ocls, oref) in self._list_deletes and self._find(ocls, oref) is None: | if self.verify and (ocls, oref) in self._list_deletes and self._find(ocls, oref) is None: | a rerun of a landed detach-then-delete with expect absent skips, not only under --verify
 gwt_apply/ops.py | elif op["key"] in self.landed: | elif False: | a removal an earlier apply of the same list logged as done is a skip on a rerun
-gwt_apply/cli.py | or lines[0].get("list_sha256") != sha | or False | only the logs of the same list (same sha256) count as an earlier run of it
+gwt_apply/cli.py | same = lines[0].get("list_sha256") == sha | same = True | implicit logs must match the entire list
 gwt_apply/ops.py | set(_QUOTED.findall(json.dumps(o))) & known: | {k for k in known if k in json.dumps(o)}: | offline, a handle that only starts with the object's handle does not hold it
 gwt_apply/ops.py | {UNREFERENCE[cls]}, nothing was | detach it first, nothing was | delete's conflict names the op that takes that kind of reference off
 gwt_apply/ops.py | if role in f and not isinstance(f[role], str): | if False: | validate refuses a null father or mother, where the run crashed
@@ -180,7 +180,7 @@ gwt_apply/ops.py | if cls == "Person" and self._alt_matches(obj.get("primary_nam
 gwt_apply/ops.py | not (self.verify or self._lost or op["key"] in self.landed): | not (self.verify or self._lost): | a rerun of the same list skips the link its earlier --apply made with attach_existing expect: absent
 gwt_apply/cli.py | or lines[0].get("dry_run"): | : | a dry run's log never counts as an earlier apply of the list
 gwt_apply/cli.py | lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag, landed=landed), | lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag), | the plan on a --snapshot of a rerun skips the removals that landed too
-gwt_apply/cli.py | e.get("event") == "op" and e.get("status") == "done" and e.get("key")} | e.get("event") == "op" and e.get("key")} | only the ops an earlier apply logged as done count as landed
+gwt_apply/cli.py | if e.get("event") == "op" and e.get("status") == "done": | if e.get("event") == "op": | only the ops an earlier apply logged as done count as landed
 gwt_apply/ops.py | if not at: | if False: | reorder_refs refuses a reference the list lacks
 gwt_apply/ops.py | if len(at) > 1: | if False: | reorder_refs refuses a reference the list holds twice
 gwt_apply/ops.py | raise Conflict(f"winner and loser are the same {cls.lower()}") | pass | merge_place, merge_source and merge_citation refuse one object as winner and loser
