@@ -1,1 +1,1 @@
-Añade una consulta local y optativa para ordenar dos tomos a partir de sus asientos extremos comprobados, sin descartar ninguno.
+Adds an optional local check to order two volumes from their verified outermost entries, without discarding either.

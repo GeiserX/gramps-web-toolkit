@@ -1,1 +1,1 @@
-Un 403 del facsímil ya puede dejar pendiente la ruta exacta aunque la ficha y las miniaturas sean visibles, sin bloquear las otras copias del portal.
+A 403 from the facsimile can now leave the exact route pending even when the record page and the thumbnails are visible, without blocking the portal's other copies.

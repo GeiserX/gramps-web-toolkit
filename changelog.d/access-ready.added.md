@@ -1,1 +1,1 @@
-La cola de lectura exige la parroquia histórica y la primera rúbrica pendiente; conserva las restricciones de la misma copia entre alias declarados y no muestra localizadores ni referencias de las dianas no listas.
+The reading queue requires the historical parish and the first pending rubric; it keeps the restrictions of the same copy across declared aliases and shows neither locators nor references of the targets that are not ready.

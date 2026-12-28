@@ -1,1 +1,1 @@
-gwt-book-gaps rechaza un rango invertido aunque un solo límite venga de las opciones. Adaptación de GeiserX/gramps-web-toolkit#302.
+`gwt-book-gaps` refuses an inverted range even when only one bound comes from the options. Ported from GeiserX/gramps-web-toolkit#302.

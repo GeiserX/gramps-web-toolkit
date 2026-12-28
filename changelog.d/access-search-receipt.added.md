@@ -1,1 +1,1 @@
-Añade un comprobante local común que conserva por separado cobertura declarada de una fuente, control del índice y lectura del original, sin traducir un cero en ausencia.
+Adds a common local receipt that keeps a source's declared coverage, the index check and the reading of the original apart, without turning a zero into absence.

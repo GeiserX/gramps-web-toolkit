@@ -1,1 +1,1 @@
-`gwt-access ready --same-original` acepta un TSV `group, archive, shelfmark` con las copias de un mismo original y marca cada original listo con `same_original` y `same_original_preferred`, para no abrir dos veces los mismos asientos; sin el fichero la salida no cambia.
+`gwt-access ready --same-original` accepts a TSV `group, archive, shelfmark` with the copies of one original and marks each ready original with `same_original` and `same_original_preferred`, so the same entries are not opened twice; without the file the output does not change.

@@ -1,1 +1,1 @@
-`gwt-books` rechaza un fichero que no es un registro de vistas (por ejemplo el libro de busquedas de FamilySearch, de 16 columnas) diciendo el fichero y la linea que no puede leer, en vez de reventar con `ValueError`; un registro antiguo que acaba en `note` o `seen` se sigue leyendo.
+`gwt-books` refuses a file that is not a log of views (for example the FamilySearch search log, sixteen columns wide) by naming the file and the line it cannot read, instead of dying with a `ValueError`; an old log that ends at `note` or at `seen` is still read.

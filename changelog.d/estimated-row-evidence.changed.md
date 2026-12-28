@@ -1,1 +1,1 @@
-El informe de años estimados reutiliza en cada fila los mismos actos propios y los años de los hijos. No cambia las reglas, el filtrado de privacidad ni las fechas propuestas.
+The estimated-years report reuses the same own acts and the same children's years on every row. It changes neither the rules, nor the privacy filter, nor the dates it proposes.

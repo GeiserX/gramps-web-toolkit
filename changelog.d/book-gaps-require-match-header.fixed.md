@@ -1,1 +1,1 @@
-`gwt-book-gaps --require-match` distingue un catálogo sin libros de una cabecera inválida: el primero devuelve cobertura desconocida y la segunda devuelve un error de entrada sin emitir cobertura.
+`gwt-book-gaps --require-match` tells a catalogue with no books from an invalid header: the first returns unknown coverage and the second returns an input error without emitting coverage.

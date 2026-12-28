@@ -1,1 +1,1 @@
-`gwt-film locate` indica qué cara de una vista revisar cuando no quedan candidatos y solo está anclado el folio contiguo. La sugerencia no confirma el folio buscado.
+`gwt-film locate` says which face of a view to look at when no candidates are left and only the adjoining leaf is anchored. The suggestion does not confirm the leaf being looked for.

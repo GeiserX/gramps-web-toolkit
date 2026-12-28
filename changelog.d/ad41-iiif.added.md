@@ -1,1 +1,1 @@
-Añadido `gwt-ad41` para citar una vista IIIF pública de Loir-et-Cher y guardar un JPEG o recorte local, sin sesión, reintentos, acceso a Gramps ni descargas por lotes.
+Adds `gwt-ad41` to cite a public IIIF view of Loir-et-Cher and save a local JPEG or crop, with no session, no retries, no access to Gramps and no batch downloads.

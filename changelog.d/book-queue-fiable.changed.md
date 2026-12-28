@@ -1,1 +1,1 @@
-`gwt-book-queue --ready` cierra cada fila con `fiable`: `si` cuando las lecturas del libro caben en el rango que declara su fila del catálogo y `no` cuando lo contradicen, para que el lector lo vea en la fila y no solo en el aviso de stderr.
+`gwt-book-queue --ready` closes every row with `fiable`: `si` when the book's readings fit the range its catalogue row declares and `no` when they contradict it, so the reader sees it on the row and not only in the warning on stderr.

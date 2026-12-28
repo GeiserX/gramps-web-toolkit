@@ -1,1 +1,1 @@
-`gwt-books status` y `next` ya no dicen que el libro acaba donde acaba el registro: con marcas solo anteriores al objetivo dicen hasta donde llega el registro y piden `--total`, y la zona pendiente se lee como «desde la imagen N en adelante» cuando el tamano del libro no se conoce.
+`gwt-books status` and `next` no longer say the book ends where the log ends: with marks that are all before the target they say how far the log reaches and ask for `--total`, and the pending stretch reads as "from image N onwards" when the size of the book is unknown.

@@ -1,1 +1,1 @@
-`gwt-film images-save` calcula el sha256 de cada imagen: una pagina que llega como copia de otra no se escribe ni se da por leida (codigo 3, aviso y `F.hashes.tsv`); nuevo `gwt-film images-check` para revisar una carpeta ya descargada.
+`gwt-film images-save` works out the sha256 of every image: a page that arrives as a copy of another is neither written nor counted as read (exit code 3, a warning and `F.hashes.tsv`); new `gwt-film images-check` to review a folder that was already downloaded.

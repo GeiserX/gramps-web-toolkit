@@ -1,1 +1,1 @@
-`gwt-books merge` une dos o mas registros en un tercero: una fila por libro, imagen y fecha, la lectura mas antigua, y avisa por stderr cuando dos filas de una misma vista no coinciden en nota, actos u oficiante.
+`gwt-books merge` joins two or more logs into a third: one row per book, image and date, the earliest reading, and it warns on stderr when two rows of the same view disagree on note, acts or officiant.

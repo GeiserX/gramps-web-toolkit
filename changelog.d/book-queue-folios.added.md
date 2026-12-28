@@ -1,1 +1,1 @@
-`gwt-book-queue` gana la vista `--folios`: una fila por libro e imagen con las personas a las que sirve, para abrir una vez la imagen que necesitan varias, y `--json` añade el array `folios` junto a `rows` sin cambiar las claves que ya habia.
+`gwt-book-queue` gains the `--folios` view: one row per book and image with the people that image serves, so an image several of them need is opened once, and `--json` adds a `folios` array beside `rows` without changing the keys that were already there.

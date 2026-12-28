@@ -1,1 +1,1 @@
-Contrasta una localización de vista de una cita con hitos comprobados del mismo tomo, edición y sección, sin reescribir la referencia.
+Checks the view location of a citation against verified landmarks of the same volume, edition and section, without rewriting the reference.

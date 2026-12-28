@@ -1,1 +1,1 @@
-Añade una comprobación local de dos vistas contiguas para señalar posibles discontinuidades de foliación o pedir una copia legible, sin dar por perdida ninguna hoja.
+Adds a local check of two adjoining views to point at possible foliation breaks or to ask for a legible copy, without writing off any leaf.

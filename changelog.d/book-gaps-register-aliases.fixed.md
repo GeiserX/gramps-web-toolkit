@@ -1,1 +1,1 @@
-`gwt-book-gaps` reconoce etiquetas bilingües equivalentes en `tipo` y `--kind` sin confundir entierros con defunciones ni bautismos con nacimientos.
+`gwt-book-gaps` recognises equivalent bilingual labels in `tipo` and `--kind` without confusing burials with deaths or baptisms with births.

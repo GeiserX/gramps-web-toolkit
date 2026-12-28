@@ -1,1 +1,1 @@
-`gwt-book-gaps --on` separa el título del catálogo, la rúbrica detallada y los saltos observados por ejemplar, sin confirmar ni descartar el acta.
+`gwt-book-gaps --on` keeps the catalogue title, the detailed rubric and the jumps seen per copy apart, without confirming or ruling out the act.

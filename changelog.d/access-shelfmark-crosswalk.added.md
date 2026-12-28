@@ -1,1 +1,1 @@
-Consulta equivalencias de signaturas aportadas por el custodio sin mezclar fondos, inventar enlaces ni confirmar que un libro se pueda leer.
+Looks up shelfmark equivalences supplied by the custodian without mixing collections, inventing links or confirming that a book can be read.

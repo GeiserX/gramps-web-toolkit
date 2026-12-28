@@ -1,1 +1,1 @@
-`gwt-books read-so-far` avisa del extremo superior del tramo con la fecha mas alta del registro, no con la del ultimo asiento: si las fechas no van en orden de imagen, el aviso ya no nombra una fecha que no es la mayor.
+`gwt-books read-so-far` announces the top of the span with the highest date in the log, not with the date of the last entry: when dates do not run in image order the warning no longer names a date that is not the latest one.

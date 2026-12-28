@@ -1,1 +1,1 @@
-Añade un cotejo local de si un enlace de AD37 abre en el tomo y la vista esperados, separando apertura directa, ficha y salto manual.
+Adds a local check of whether an AD37 link opens on the volume and the view expected, keeping a direct opening, a record page and a manual jump apart.

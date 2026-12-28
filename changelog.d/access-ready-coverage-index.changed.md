@@ -1,1 +1,1 @@
-Acelera `gwt-access ready` agrupando las filas de cobertura por archivo, parroquia histórica y tipo de registro exactos. No cambia la salida ni valida menos filas.
+Speeds up `gwt-access ready` by grouping the coverage rows by file, historical parish and exact record type. It changes neither the output nor how many rows are checked.

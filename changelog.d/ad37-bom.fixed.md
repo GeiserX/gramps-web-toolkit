@@ -1,1 +1,1 @@
-gwt-ad37 segments y gaps leen tambien ficheros guardados con marca BOM (Excel, Bloc de notas).
+`gwt-ad37 segments` and `gaps` also read files saved with a BOM (Excel, Notepad).

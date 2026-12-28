@@ -1,1 +1,1 @@
-- `gwt-book-gaps` y `gwt-book-queue` rechazan una fila de libros con `first_year` posterior a `last_year`, nombrando la línea: un rango al revés nunca cubre un año y antes pasaba sin avisar.
+- `gwt-book-gaps` and `gwt-book-queue` refuse a books row whose `first_year` comes after its `last_year`, naming the line: an inverted range never covers a year and used to pass without a word.

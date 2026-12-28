@@ -1,1 +1,1 @@
-Nueva ficha de libro en docs/ (Santomera, bautismos 1835-1844): ruta en FamilySearch, tabla de calibración imagen a fecha, mecánica del visor y límite conocido, para no redescubrir la ruta ni confundir las dos rutas al mismo libro.
+A new book sheet in docs/ (Santomera, baptisms 1835-1844): the FamilySearch path, the calibration table from image to date, how the viewer behaves and the limit that is known, so the path does not have to be worked out again and the two routes to the same book are not confused.

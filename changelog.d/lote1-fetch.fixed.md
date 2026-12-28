@@ -1,1 +1,1 @@
-`gwt-fetch` dice que un 403 de AD37 es un bloqueo deliberado y no reintenta; una descarga vacía o una página web en lugar de un PDF o imagen ya no se guarda; la ayuda recoge el caso AD41.
+`gwt-fetch` says that a 403 from AD37 is a deliberate block and does not retry it; an empty download or a web page where a PDF or an image was expected is no longer saved; the help covers the AD41 case.

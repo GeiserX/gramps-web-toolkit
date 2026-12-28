@@ -1,1 +1,1 @@
-docs/ad37.md: cuatro recetas de campo para los archivos de Indre-et-Loire (listar los ark de una comuna, leer un registro por los nombres del margen, usar las tablas decenales, qué hacer ante SSL EOF), con datos inventados.
+`docs/ad37.md`: four field recipes for the Indre-et-Loire archives (listing the arks of a commune, reading a register by the names in the margin, using the decennial tables, what to do on SSL EOF), with invented data.

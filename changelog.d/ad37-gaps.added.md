@@ -1,1 +1,1 @@
-gwt-ad37 gaps marca los huecos largos de fecha entre actas vecinas de un registro de lectura (image,date), para volver a mirar las imagenes de en medio.
+`gwt-ad37 gaps` marks the long date gaps between neighbouring acts of a reading log (image,date), so the images in between can be looked at again.

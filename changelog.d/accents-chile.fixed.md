@@ -1,1 +1,1 @@
-`gwt-fulltext variants` prueba tambien el apellido sin tildes y varia sobre esa forma (Oyarzun con tilde llega a Oyarzo); la n con tilde se conserva.
+`gwt-fulltext variants` also tries the surname without accents and varies from that form (Oyarzun with an accent reaches Oyarzo); the n with a tilde is kept.

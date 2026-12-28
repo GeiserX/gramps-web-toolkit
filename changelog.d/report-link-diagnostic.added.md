@@ -1,1 +1,1 @@
-`gwt-report link-diagnostic` resume conexiones familiares recíprocas, unilaterales y ausentes respecto de una raíz, sin mostrar identificadores ni autorizar cambios. Adaptado del diagnóstico de Sergio Fernández en GeiserX #298.
+`gwt-report link-diagnostic` summarises family links that are reciprocal, one-sided or absent with respect to a root, without showing identifiers or authorising any change. Adapted from Sergio Fernandez's diagnostic in GeiserX #298.
