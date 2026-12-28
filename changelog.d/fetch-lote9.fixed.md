@@ -1,0 +1,1 @@
+- Two pull request templates differed only in case, so a clone on a case-insensitive disk showed a change that blocked `git pull --ff-only`.

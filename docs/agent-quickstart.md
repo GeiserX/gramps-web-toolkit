@@ -20,7 +20,7 @@ Each tool is one Python file that finds its neighbours by its own path, so it ru
 
 ### Tools for images: do not rebuild them
 
-Before cutting tiles by hand or with ImageMagick, use these (same checkout, or `gwt-*` once installed): `gwt-film` (image numbers from verified anchors), `gwt-fulltext` (FamilySearch full-text addresses and transcript checks), `gwt-ad37` and `gwt-ad41` (archive addresses), `gwt-fetch crop` (boxes, grids, halves) and `gwt-fetch locate` (where a word is). `gwt-install-doctor` checks an install.
+Before cutting tiles by hand or with ImageMagick, use these (same checkout, or `gwt-*` once installed): `gwt-film` (image numbers from verified anchors), `gwt-fulltext` (FamilySearch full-text addresses and transcript checks), `gwt-ad37` and `gwt-ad41` (archive addresses), `gwt-fetch crop` (boxes, grids, halves) and `gwt-fetch locate` (where a word is). Evidence crops for an act are not assembled by hand either: `gwt-act-packet acts.tsv --root evidence/` ([act-packet](act-packet.md)) resolves each image and crop and writes the review table. `gwt-install-doctor` checks an install.
 
 ## 2. Get a tree dump
 

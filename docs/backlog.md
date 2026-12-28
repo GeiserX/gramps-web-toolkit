@@ -289,6 +289,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#880): ya lo hacia `set_attribute` sobre la cita (no toca pagina ni fuente); documentado en `apply.md`, con test.
+
 ## 29. El toolkit no les llega instalado a los lectores, ni se les dice que existe
 
 **Que pasa.** Un lector rehizo `gwt-film` y `gwt-fulltext` a mano con teselas e ImageMagick porque no estaba en el PATH ni era importable. El fallo no es de codigo: es de reparto.
@@ -386,6 +388,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Montar un paquete con recortes: se hace a mano.
 
 **Coste.** S
+
+**Cerrada** (#880): `gwt-act-packet` citado en la guia rapida de agentes.
 
 ## 39. `gwt-fan` no estampa la fecha del volcado cuando el JSON no la trae
 
@@ -753,6 +757,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Origen.** Nota de genealogia-hora-nocturna, 2026-12-28 (fallo).
 
+**Abierta** (#880): quitada una plantilla de PR duplicada que solo diferia en mayusculas (deja un fichero modificado en discos que no distinguen mayusculas). No reproducido que salgan TODOS los ficheros: un clon limpio en Linux sale sin cambios con `core.autocrlf` true, false e input. Hace falta `git config --list` y `git diff --summary` de la caja que falla.
+
 ## 76. `gwt-feedback` no reconoce lo que la página ya tiene si se escribió a mano
 
 **Qué pasa.** El marcador `<!-- feedback:<id> -->` evita repetir lo que el propio `dump` escribió, pero la lista de 72 se compiló a mano y no lleva marcadores: al volcar las dos primeras tandas de los lectores hubo que cotejar 18 notas a ojo contra los títulos para no duplicar. Falta una forma de dejar apuntado en el almacén que una nota ya está en la página.
@@ -853,6 +859,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#880): `gwt-ad37 crop-js` se niega en una pestana de otro origen y dice cuando la sesion ha muerto. El script de carril que usaba la pestana 1 no esta en este repo.
+
 ## 86. El tope del recorte (unos 5800 px de ancho efectivo) no está documentado
 
 **Qué pasa.** `fw x ancho x sc` por debajo de unos 5800 px: por encima, el recorte falla. Se descubrió por fallo y no está escrito en ninguna parte, así que cada lector lo vuelve a descubrir.
@@ -860,6 +868,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Documentar el límite y hacer que la herramienta lo compruebe antes de pedir, diciendo cuál es el máximo que sí cabe.
 
 **Coste.** S
+
+**Cerrada** (#880): tope de 5800 px documentado y comprobado por `gwt-ad37 crop-js`, que dice la escala maxima.
 
 ## 87. El inventario de una serie puede bajar con 0 bytes y nadie lo nota
 
@@ -880,6 +890,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Coste.** L
 
 **Abierta, hecha a medias** (#867): `gwt-fetch locate` da coordenadas en impresos y letra clara con Tesseract. En manuscrito falla casi siempre: falta que Marco elija motor y modelo HTR.
+
+**Sigue abierta** (#880): sin cambios; el motor y el modelo HTR los elige Marco.
 
 ## 89. Una búsqueda de catálogo por apellido y serie no se guarda ni entra en la cola de folios
 

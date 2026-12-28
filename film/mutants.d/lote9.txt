@@ -1,0 +1,2 @@
+gwt_ad37.py |         if round(box[2] * width * scale) > MAX_CROP_WIDTH: |         if False: | the cap is checked before pasting
+gwt_ad37.py |                              and box[0] + box[2] <= 1 and box[1] + box[3] <= 1): |                              ): | a region stays inside the image

@@ -196,6 +196,12 @@ All people here are invented.
 {"op": "set_attribute", "key": "a-john-occupation", "ruling": "R-12", "target": {"person": "key:p-john-smith"}, "type": "Occupation", "value": "miller"}
 ```
 
+To put an IIIF region on a citation that already exists, set an attribute on it; its page and source stay as they are. One attribute per type, so a second region takes another type (`IIIF 2`):
+
+```json
+{"op": "set_attribute", "key": "a-iiif", "ruling": "R-12", "target": {"citation": "C0012"}, "type": "IIIF", "value": "https://img.example/iiif/2/DEMO/10,20,300,400/full/0/default.jpg"}
+```
+
 The dry-run prints one block per op:
 
 ```

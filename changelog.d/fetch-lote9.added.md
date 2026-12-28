@@ -1,0 +1,2 @@
+- `gwt-ad37 crop-js`: a crop made in the viewer tab, which says when the session ended and keeps under the 5800 px cap.
+- Docs: an IIIF region on an existing citation; `gwt-act-packet` in the agent quickstart.

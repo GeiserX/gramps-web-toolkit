@@ -387,6 +387,61 @@ def landing_main(argv):
     return 0 if status == 'same-view' else 1
 
 
+MAX_CROP_WIDTH = 5800  # effective output width (fraction x image width x scale) above which the crop fails
+
+CROP_JS = r"""(async () => {
+  // gwt-ad37 crop-js: paste in the console of an archives.touraine.fr tab. One image, cut in the browser.
+  const CFG = __CFG__;
+  if (location.origin !== CFG.host) throw new Error('this tab is ' + location.origin + ': run it in a tab of ' + CFG.host);
+  const res = await fetch(CFG.url, { credentials: 'same-origin' });
+  if (res.status === 401 || res.status === 403) throw new Error('http ' + res.status + ': the session of this tab has ended (not a missing image); open the register again, then rerun. No retry.');
+  if (res.status !== 200) throw new Error('http ' + res.status + ' for ' + CFG.url);
+  if (!(res.headers.get('content-type') || '').startsWith('image/')) throw new Error('not an image: the session may have ended, or a challenge page');
+  const img = await createImageBitmap(await res.blob());
+  const [fx, fy, fw, fh] = CFG.region;
+  const width = Math.round(fw * img.width * CFG.scale);
+  if (width > CFG.max) throw new Error('the crop would be ' + width + ' px wide, above ' + CFG.max + ': use a scale of at most ' + (Math.floor(1000 * CFG.max / (fw * img.width)) / 1000));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = Math.round(fh * img.height * CFG.scale);
+  canvas.getContext('2d').drawImage(img, fx * img.width, fy * img.height, fw * img.width, fh * img.height, 0, 0, canvas.width, canvas.height);
+  const link = document.createElement('a');
+  link.href = canvas.toDataURL('image/jpeg', 0.92);
+  link.download = CFG.name;
+  link.click();
+  return width + 'x' + canvas.height;
+})();
+"""
+
+
+def crop_js(uuid, region, scale, width=None):
+    """The console script for one crop. With `width` (the image's) the cap is checked here, before any request."""
+    url = image_url(uuid)
+    try:
+        box = [float(p) for p in region.split(',')]
+    except ValueError:
+        box = []
+    if len(box) != 4 or not (0 <= box[0] and 0 <= box[1] and box[2] > 0 and box[3] > 0
+                             and box[0] + box[2] <= 1 and box[1] + box[3] <= 1):
+        raise ValueError('--region is fx,fy,fw,fh as fractions of the image, inside 0..1')
+    if not 0 < scale <= 20:
+        raise ValueError('--scale is above 0 and at most 20')
+    if width is not None:
+        if width < 1:
+            raise ValueError('--width is above 0')
+        if round(box[2] * width * scale) > MAX_CROP_WIDTH:
+            most = int(1000 * MAX_CROP_WIDTH / (box[2] * width)) / 1000
+            raise ValueError(f'the crop would be wider than {MAX_CROP_WIDTH} px: the largest --scale that fits is {most}')
+    cfg = {'host': HOST, 'url': url, 'region': box, 'scale': scale, 'max': MAX_CROP_WIDTH,
+           'name': f'ad37-{uuid}-{"-".join(f"{v:g}" for v in box)}.jpg'}
+    return CROP_JS.replace('__CFG__', json.dumps(cfg))
+
+
+def cmd_crop_js(args):
+    print(crop_js(args.uuid, args.region, args.scale, args.width))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ['check-landing']:
@@ -413,6 +468,12 @@ def main(argv=None):
     im = sub.add_parser('image', help='the address of one full image')
     im.add_argument('--uuid', required=True)
     im.set_defaults(fn=cmd_image)
+    cj = sub.add_parser('crop-js', help='a console script that cuts one image in the viewer tab (nothing is requested here)')
+    cj.add_argument('--uuid', required=True)
+    cj.add_argument('--region', required=True, help='fx,fy,fw,fh as fractions of the image')
+    cj.add_argument('--scale', type=float, default=1.0)
+    cj.add_argument('--width', type=int, help="the image's width, to check the 5800 px cap before pasting")
+    cj.set_defaults(fn=cmd_crop_js)
     ha = sub.add_parser('halves', help='the boxes to cut a double page into its two pages')
     ha.add_argument('--width', type=int, required=True)
     ha.add_argument('--height', type=int, required=True)

@@ -5504,3 +5504,14 @@ def test_the_couple_index_finds_a_couple_written_the_other_way_round():
     assert index.near(straight) == [made]
     other = Couple("key:f-zz", Who("key:p-zed", "Zed", "Else"), anna, ("h-zed", "h-anna"))
     assert index.near(other) == [], "a couple that shares no given name is not compared"
+
+
+def test_an_iiif_region_is_added_to_an_existing_citation_and_nothing_else_changes(fake):
+    fake.add("citations", {"handle": "cit0", "source_handle": "src1", "page": "folio DEMO, no. 4"})
+    url = "https://img.example/iiif/2/DEMO/10,20,300,400/full/0/default.jpg"
+    ops = [{"op": "set_attribute", "key": "iiif", "ruling": R, "target": {"citation": "C0001"}, "type": "IIIF",
+            "value": url}]
+    assert [r.status for r in run(fake, ops)] == ["done"]
+    cit = fake.store["citations"]["cit0"]
+    assert (cit["page"], cit["source_handle"]) == ("folio DEMO, no. 4", "src1")
+    assert [(a["type"], a["value"]) for a in cit["attribute_list"]] == [("IIIF", url)]
