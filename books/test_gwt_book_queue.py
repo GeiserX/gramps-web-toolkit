@@ -501,3 +501,33 @@ def test_ready_says_dash_when_the_last_view_left_no_note():
     suelta = _ready_with_log([person('P1', 1770)], [('B1', '', '1700', '1800', '640', '')],
                              ['B1\t100\t1750\t-\t\n'])
     assert suelta['retomar'] == '-'
+
+
+def test_a_copy_of_a_book_that_also_serves_the_person_is_not_offered():
+    # la hoja declara que DEMO-2 es copia de DEMO-1: abrir las dos seria abrir dos veces el mismo original
+    miss = dict(people=[person('P1', 1770)])
+    rows, _ = Q.queue_rows(miss, books(('DEMO-1', 'Zorvalo', 1700, 1800, 640), ('DEMO-2', 'Zorvalo', 1700, 1800, 500)),
+                           [], {'DEMO-2': 'DEMO-1'})
+    assert [r['book'] for r in rows] == ['DEMO-1']
+
+
+def test_the_copy_is_offered_when_the_original_does_not_serve_that_person():
+    miss = dict(people=[person('P1', 1790, 'Villazul')])
+    rows, _ = Q.queue_rows(miss, books(('DEMO-1', 'Zorvalo', 1700, 1800, 640), ('DEMO-2', 'Villazul', 1700, 1800, 500)),
+                           [], {'DEMO-2': 'DEMO-1'})
+    assert [r['book'] for r in rows] == ['DEMO-2']
+
+
+def test_without_the_copia_de_column_both_books_are_offered_as_before():
+    miss = dict(people=[person('P1', 1770)])
+    rows, _ = Q.queue_rows(miss, books(('DEMO-1', 'Zorvalo', 1700, 1800, 640), ('DEMO-2', 'Zorvalo', 1700, 1800, 500)), [])
+    assert sorted(r['book'] for r in rows) == ['DEMO-1', 'DEMO-2']
+
+
+def test_a_book_that_names_itself_as_its_own_copy_is_not_a_copy(tmp_path):
+    sheet = tmp_path / 'books.tsv'
+    sheet.write_text('book\tplace\tcopia_de\nDEMO-1\tZorvalo\tDEMO-1\n', encoding='utf-8')
+    assert Q.book_copies(str(sheet)) == {}
+    rows, _ = Q.queue_rows(dict(people=[person('P1', 1770)]),
+                           books(('DEMO-1', 'Zorvalo', 1700, 1800, 640)), [], Q.book_copies(str(sheet)))
+    assert [r['book'] for r in rows] == ['DEMO-1']

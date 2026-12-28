@@ -52,7 +52,7 @@ def _usage():
 
 usage = _usage()
 
-COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo', 'url')
+COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo', 'url', 'copia_de')
 KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
          'transcripcion': 'transcription', 'transcription': 'transcription'}
 KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2}
@@ -99,6 +99,30 @@ def read_books(path):
         row['kind'] = kind
         out.append(row)
     return out
+
+
+def book_copies(path):
+    """Los libros que la hoja declara copia de otro (`book` y `copia_de`): el mismo original en dos portales o dos
+    catalogos. Sin esa columna nada cambia y la cola ofrece lo que ofrece siempre."""
+    if not path:
+        return {}
+    try:
+        with open(path, encoding='utf-8-sig') as fh:
+            head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
+            if 'book' not in head or 'copia_de' not in head:
+                return {}
+            ib, ic = head.index('book'), head.index('copia_de')
+            out = {}
+            for line in fh:
+                cells = line.rstrip('\n').split('\t')
+                if len(cells) <= max(ib, ic):
+                    continue
+                book, orig = cells[ib].strip(), cells[ic].strip()
+                if book and orig and book != orig:
+                    out[book] = orig
+            return out
+    except OSError:
+        return {}
 
 
 def read_years(log, name):
@@ -149,8 +173,17 @@ def next_image(log, book, year):
     return image, why
 
 
-def queue_rows(missing, books, log):
+def drop_copies(candidates, copies):
+    """Los libros que la hoja declara copia de otro que tambien sirve a esa persona: abrir las dos es abrir dos
+    veces el mismo original. Se queda el original; la copia solo se ofrece cuando el original no sirve."""
+    served = {b['book'] for b in candidates}
+    kept = [b for b in candidates if copies.get(b['book']) not in served]
+    return kept, len(candidates) - len(kept)
+
+
+def queue_rows(missing, books, log, copies=None):
     """One row per (missing person, covering book); people with no year hint come back separately."""
+    copies = copies or {}
     mark_coverage(books, log)
     rows, no_year, seen = [], [], set()
     for person in sorted(missing.get('people', []), key=lambda p: p.get('slot', 0)):
@@ -161,7 +194,8 @@ def queue_rows(missing, books, log):
         if not year:
             no_year.append(person['person'])
             continue
-        for book in candidates(books, person):
+        chosen, _ = drop_copies(candidates(books, person), copies)
+        for book in chosen:
             if book['kind'] == 'image':
                 image, why = next_image(log, book, year)
             else:  # an index or a transcription is searched by name: no image to open
@@ -298,7 +332,7 @@ def run(args):
         missing = json.load(fh)
     books = read_books(args.books)
     log = B.read_log(args.log or 'libros.tsv')
-    rows, no_year = queue_rows(missing, books, log)
+    rows, no_year = queue_rows(missing, books, log, book_copies(args.books))
     unreliable = [b for b in books if b.get('unreliable')]
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     folios = folio_rows(rows)

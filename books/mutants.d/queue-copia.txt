@@ -1,0 +1,5 @@
+# gwt-book-queue: la copia declarada no se ofrece si el original sirve. file | exact text | replacement | why
+gwt_book_queue.py |     served = {b['book'] for b in candidates} |     served = set() | the original in the queue is what makes the copy unnecessary
+gwt_book_queue.py |     kept = [b for b in candidates if copies.get(b['book']) not in served] |     kept = list(candidates) | a declared copy of a book already in the queue is not offered again
+gwt_book_queue.py |                 if book and orig and book != orig: |                 if book and orig: | a book is not a copy of itself
+gwt_book_queue.py |             if 'book' not in head or 'copia_de' not in head: |             if 'book' not in head: | a sheet without the copia_de column says nothing about copies
