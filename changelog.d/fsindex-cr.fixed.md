@@ -1,0 +1,1 @@
+- `gwt-fsindex`: a bare carriage return inside a field (a copy-paste from another tool) used to end the record for the csv reader, so every column after it shifted and the row was silently wrong. It is now read as a line break inside the cell, and the row keeps its columns.

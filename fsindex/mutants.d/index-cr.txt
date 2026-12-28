@@ -1,0 +1,2 @@
+# gwt-fsindex: a lone carriage return inside a field must not split the row. file | exact text | replacement | why
+gwt_fsindex.py |     text = re.sub(r'\r(?!\n)', ' ', text) |     text = text | a bare carriage return inside a cell does not end the record

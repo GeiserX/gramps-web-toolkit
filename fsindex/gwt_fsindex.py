@@ -21,7 +21,7 @@ worth a search ("hueco: posible hijo no indexado"), and two less than nine month
 ("revisar fechas"). Exit 0 with children found, 1 when the couple has none in the index, 2 on input it cannot
 use. Offline: it reads the file and nothing else, and writes nothing.
 """
-import argparse, csv, datetime, json, os, re, sys, unicodedata
+import argparse, csv, datetime, io, json, os, re, sys, unicodedata
 
 COLUMNS = ('given', 'surname', 'father', 'mother', 'date_iso', 'type', 'place', 'ref')
 REQUIRED = ('given', 'father', 'mother', 'date_iso')
@@ -54,7 +54,11 @@ def read_index(path):
         print(f'gwt-fsindex: {path}: no such file', file=sys.stderr)
         return None
     with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+        text = fh.read()
+    # A lone carriage return inside a field ends the record for the csv reader, so every column after it
+    # shifts and the row is silently wrong. It is a line break inside a cell: keep the space, not the split.
+    text = re.sub(r'\r(?!\n)', ' ', text)
+    rows = list(csv.DictReader(io.StringIO(text, newline=''), delimiter='\t'))
     if not rows:
         print(f'gwt-fsindex: {path}: a header with no rows', file=sys.stderr)
         return None

@@ -1,5 +1,6 @@
 import io, json, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+import gwt_fsindex as F
 from gwt_fsindex import main
 
 INDEX = """given\tsurname\tfather\tmother\tdate_iso\ttype\tplace\tref
@@ -241,3 +242,17 @@ class Transcribir(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_lone_carriage_return_inside_a_field_does_not_split_the_row(tmp_path, capsys):
+    """A copy-paste can leave a bare CR inside a cell. The csv reader ends the record there, so every column
+    after it shifts and the row is silently wrong."""
+    sheet = tmp_path / 'index.tsv'
+    sheet.write_bytes(b'given\tfather\tmother\tdate_iso\nZorvalo\tKalvo\rBeltro\tMarvera\t1750-01-02\n'
+                      b'Quirell\tGadro\tLumbre\t1751-02-03\n')
+    rows = F.read_index(str(sheet))
+    assert len(rows) == 2
+    assert (rows[0]['given'], rows[0]['father'], rows[0]['mother'], rows[0]['date_iso']) == \
+        ('Zorvalo', 'Kalvo Beltro', 'Marvera', '1750-01-02')
+    assert rows[1]['date_iso'] == '1751-02-03'
+    assert capsys.readouterr().err == ''
