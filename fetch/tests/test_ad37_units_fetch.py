@@ -1,4 +1,6 @@
 """The AD37 view list, in the two calls the API needs, written where gwt-ad37 units reads it (invented data)."""
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -76,6 +78,49 @@ class Units(unittest.TestCase):
     def test_an_answer_without_counts_media_is_refused(self):
         with self.assertRaises(ValueError):
             U.collect(ARK, lambda url: {'media': []}, self.out)
+
+    def test_a_cookies_file_gives_the_session_header_in_either_shape(self):
+        netscape = ('# Netscape HTTP Cookie File\n'
+                    '.archives.touraine.fr\tTRUE\t/\tFALSE\t0\tSESSION\tabc123\n'
+                    'other.example\tTRUE\t/\tFALSE\t0\tOTRA\tnope\n')
+        path = Path(self.dir.name) / 'cookies.txt'
+        path.write_text(netscape, encoding='utf-8')
+        self.assertEqual(U.session_headers(path), {'Cookie': 'SESSION=abc123'})
+        path.write_text('Cookie: SESSION=abc123; OTRA=1\n', encoding='utf-8')
+        self.assertEqual(U.session_headers(path), {'Cookie': 'SESSION=abc123; OTRA=1'})
+        self.assertEqual(U.session_headers(None), {})
+        path.write_text('nada que ver\n', encoding='utf-8')
+        self.assertEqual(U.session_headers(path), {})
+
+    def test_an_httponly_session_cookie_is_still_the_session(self):
+        path = Path(self.dir.name) / 'httponly.txt'
+        path.write_text('# Netscape HTTP Cookie File\n'
+                        '#HttpOnly_.archives.touraine.fr\tTRUE\t/\tFALSE\t0\tSESSION\tabc\n',
+                        encoding='utf-8')
+        self.assertEqual(U.session_headers(path), {'Cookie': 'SESSION=abc'})
+
+    def test_a_refusal_says_the_viewer_session_is_what_is_missing(self):
+        def refused(url):
+            raise U.Refused('403')
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = U.run(ARK, self.out, fetch=refused)
+        self.assertEqual(code, 3)
+        self.assertIn('--cookie-file', err.getvalue())
+        self.assertIn('sesión del visor', err.getvalue())
+
+    def test_a_refusal_with_the_session_in_hand_says_the_session_did_not_work(self):
+        def refused(url):
+            raise U.Refused('403')
+        path = Path(self.dir.name) / 'cookies.txt'
+        path.write_text('# Netscape HTTP Cookie File\n'
+                        '.archives.touraine.fr\tTRUE\t/\tFALSE\t0\tSESSION\tabc\n', encoding='utf-8')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = U.run(ARK, self.out, fetch=refused, cookie_file=path)
+        self.assertEqual(code, 3)
+        self.assertIn('sigue contestando 403 con la sesión que le pasas', err.getvalue())
+        self.assertNotIn('pasa --cookie-file', err.getvalue())
 
     def test_a_bad_ark_is_refused_before_any_request(self):
         with self.assertRaises(ValueError):

@@ -25,8 +25,11 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def read_manifest(policy, opener, gate, lane, url):
-    """Fetch one JSON document. The archive adapter supplies its matcher and its own gate."""
+def read_manifest(policy, opener, gate, lane, url, headers=None):
+    """Fetch one JSON document. The archive adapter supplies its matcher and its own gate.
+
+    `headers` carries what the session already has and the archive asks for (a viewer cookie, for instance);
+    it never replaces the policy's own headers, so the honest User-Agent and the Accept stay as they are."""
     if not policy.accepts(url):
         raise Refused('manifest URL outside this profile')
     from gwt_gate import challenge
@@ -34,6 +37,7 @@ def read_manifest(policy, opener, gate, lane, url):
     gate.wait(lane)
     try:
         req = Request(url, method='GET', headers={'Accept': policy.accept, 'Accept-Encoding': 'identity',
+                                                 **(headers or {}),
                                                  'User-Agent': policy.agent})
         with opener.open(req, timeout=20) as response:
             if response.status != 200 or response.geturl() != url:

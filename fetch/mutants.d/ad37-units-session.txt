@@ -1,0 +1,8 @@
+gwt_fetch/ad37_units.py |         if line.lower().startswith('cookie:'): |         if False: | a file with a Cookie line is read as it is
+gwt_fetch/ad37_units.py |         if len(fields) >= 7 and fields[0].endswith('archives.touraine.fr') and fields[5]: |         if len(fields) >= 7 and fields[5]: | only the archive's own cookies are sent
+gwt_fetch/ad37_units.py |     return {'Cookie': '; '.join(pairs)} if pairs else {} |     return {} | the session header is built from the file
+gwt_fetch/ad37_units.py |             tail = ('La lista de vistas pide la sesión del visor: pasa --cookie-file con las cookies de tu ' |             tail = ('La lista de vistas se ha detenido ' | the refusal names the session and the flag that carries it
+gwt_fetch/ad37_units.py |         if session: |         if False: | a session that does not work is told apart from carrying none
+gwt_fetch/ad37_units.py |     session = bool(headers) |     session = False | the refusal knows whether a session went with the request
+gwt_fetch/ad37_units.py |         if raw.startswith('#HttpOnly_'): |         if False: | a session cookie a browser marks HttpOnly is still sent
+gwt_fetch/ad37_units.py |             raw = raw[len('#HttpOnly_'):] |             continue | the HttpOnly prefix is stripped, not skipped

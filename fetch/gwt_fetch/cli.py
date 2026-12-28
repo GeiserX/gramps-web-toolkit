@@ -66,6 +66,7 @@ def parser() -> argparse.ArgumentParser:
                        allow_abbrev=False)
     s.add_argument("ark", help="the 12 letters and digits of the unit's ark")
     s.add_argument("--out", required=True, help="folder for base.json and the range files gwt-ad37 units reads")
+    s.add_argument("--cookie-file", help="cookies of the viewer session (Netscape file, or a line `Cookie: a=b; c=d`); the view list answers 403 without it")
 
     s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL")
     s.add_argument("url", nargs="?", help="manifest URL or viewer URL (omit with --image-base)")
@@ -288,7 +289,7 @@ def main(argv=None, bucket=None) -> int:
         return iiif_ad37.run(args.manifest, args.vista)
     if args.cmd == "ad37-units":
         from . import ad37_units
-        return ad37_units.run(args.ark, args.out)
+        return ad37_units.run(args.ark, args.out, cookie_file=args.cookie_file)
     if args.cmd == "murcia" and args.action == "cite":
         from . import murcia_cite
         return murcia_cite.run(args)

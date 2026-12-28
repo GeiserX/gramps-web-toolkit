@@ -77,7 +77,34 @@ def collect(ark, fetch, out):
     return written, total
 
 
-def run(ark, out, *, opener=None, gate=None):
+def session_headers(path):
+    """The `Cookie` header a saved viewer session gives, from a cookies file (Netscape format) or a line that
+    already reads `Cookie: a=b; c=d`. The session belongs to the person who opened the viewer; this only carries it."""
+    if path is None:
+        return {}
+    text = Path(path).read_text(encoding='utf-8', errors='replace')
+    for line in text.splitlines():
+        line = line.strip()
+        if line.lower().startswith('cookie:'):
+            value = line.split(':', 1)[1].strip()
+            if value:
+                return {'Cookie': value}
+    pairs = []
+    for line in text.splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        if raw.startswith('#HttpOnly_'):
+            raw = raw[len('#HttpOnly_'):]  # a browser marks the session cookie HttpOnly; it still belongs to it
+        elif raw.startswith('#'):
+            continue
+        fields = raw.split('\t')
+        if len(fields) >= 7 and fields[0].endswith('archives.touraine.fr') and fields[5]:
+            pairs.append(f'{fields[5]}={fields[6]}')
+    return {'Cookie': '; '.join(pairs)} if pairs else {}
+
+
+def run(ark, out, *, opener=None, gate=None, fetch=None, cookie_file=None):
     if not re.fullmatch(ARK, ark or ''):
         print('gwt-fetch ad37-units: el ark son 12 letras y digitos', file=sys.stderr)
         return 2
@@ -86,10 +113,16 @@ def run(ark, out, *, opener=None, gate=None):
     except ModuleNotFoundError:
         print('gwt-fetch ad37-units: instala el Toolkit para disponer del control de acceso', file=sys.stderr)
         return 3
-
-    def fetch(url):
-        return json.loads(read_manifest(TRANSPORT, opener or build_opener(ProxyHandler({}), NoRedirect),
-                                        gate or _gate(), LANE, url))
+    try:
+        headers = session_headers(cookie_file)
+    except OSError as exc:
+        print(f'gwt-fetch ad37-units: no puedo leer el fichero de cookies: {exc}', file=sys.stderr)
+        return 2
+    session = bool(headers)
+    if fetch is None:
+        def fetch(url):
+            return json.loads(read_manifest(TRANSPORT, opener or build_opener(ProxyHandler({}), NoRedirect),
+                                            gate or _gate(), LANE, url, headers))
 
     try:
         written, total = collect(ark, fetch, out)
@@ -97,7 +130,13 @@ def run(ark, out, *, opener=None, gate=None):
         print(f'gwt-fetch ad37-units: {exc}', file=sys.stderr)
         return 2
     except (Refused, Paused, OSError):
-        print('gwt-fetch ad37-units: consulta detenida; sin reintento ni alternativa', file=sys.stderr)
+        if session:
+            tail = ('La lista de vistas sigue contestando 403 con la sesión que le pasas: revísala o vuelve a '
+                    'abrir el visor en el navegador y copia las cookies otra vez')
+        else:
+            tail = ('La lista de vistas pide la sesión del visor: pasa --cookie-file con las cookies de tu '
+                    'navegador (sin ella el archivo contesta 403)')
+        print(f'gwt-fetch ad37-units: consulta detenida; sin reintento ni alternativa. {tail}', file=sys.stderr)
         return 3
     print(f'gwt-fetch ad37-units: {written} vistas en {out} (counts.media {total})', file=sys.stderr)
     return 0
