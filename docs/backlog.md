@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Setenta y nueve fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Ochenta y ocho fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -666,3 +666,75 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Cómo comprobarlo.** `gwt-ad41 manifest` con el enlace de cada uno de los dos libros: hoy no hay enlace que pasar. Después, la sonda tiene que dar 138 vistas para 259/3 y cuadrar con lo que el lector ve en el visor.
 
 **Coste.** M
+
+## 80. Falta una sonda de unidades: `gwt-fetch iiif` descarga pero no dice si una unidad existe
+
+**Qué pasa.** El mapa de las cuarenta unidades de un fondo (treinta digitalizadas, y de la 027 a la 036 contestando 404) se hizo a mano contra el `info.json` IIIF, con control negativo inventado (probar la 099 y la 999 para comprobar que la sonda distingue). `gwt-fetch iiif` descarga lo que le dan, pero no responde a la pregunta «¿existe esta unidad?».
+
+**Qué haría falta.** Una sonda (`--probe`, por ejemplo) que recorra un rango de números de unidad y devuelva el código de cada uno, con el control negativo incluido en la propia salida, para que el inventario deje de hacerse a mano.
+
+**Coste.** M
+
+## 81. Falta una herramienta de vista con la receta por unidad
+
+**Qué pasa.** La cadena de lectura de una vista (percentiles, dividir y normalizar, recortar y ampliar) vive en scripts sueltos y el lector rehace los mismos parámetros para cada unidad. Lo que se aprendió en una unidad no queda en ningún sitio que la siguiente pueda leer.
+
+**Qué haría falta.** Un comando de vista (sin prefijo `gwt-` hasta que exista) que guarde y aplique la receta de una unidad: con qué parámetros se lee su papel, su tinta y su escala, y que la repita sin volver a deducirla.
+
+**Coste.** M
+
+## 82. Los píxeles por centímetro de una unidad no se saben hasta sufrirla
+
+**Qué pasa.** En 259/5 cada página viene a 0,58x: los nombres se localizan pero no se certifican, y el año del bloque v0130-v0133 quedó sin certificar en parte por eso. La resolución real de la unidad debería saberse antes de empezar a leer, no después de una noche.
+
+**Qué haría falta.** Que la unidad traiga, junto a sus medidas, los píxeles por centímetro de papel y el factor respecto al original, para decidir de entrada si una unidad se puede certificar o solo localizar.
+
+**Coste.** S
+
+## 83. El aumento efectivo de un recorte no lo dice ninguna herramienta
+
+**Qué pasa.** El «800 %» de la regla 94 no se alcanza ampliando: la imagen se topa en unos 1300 px de ancho, así que el aumento efectivo es 1300/ancho del recorte y el lector lo calcula a mano.
+
+**Qué haría falta.** Que la herramienta devuelva ese número con cada recorte, o que se niegue a dar un recorte que no llega al aumento que la regla pide. Así la regla 94 se comprueba sola.
+
+**Coste.** S
+
+## 84. No hay forma de preguntar qué imagen del ark es la vue N
+
+**Qué pasa.** El visor y la API no comparten numeración: la vue que enseña el visor no es la que devuelve la API para el mismo ark, y de ahí vienen las dudas de /008 y /009. Verificar una cote obliga a abrir la imagen y leer la fecha del acta.
+
+**Qué haría falta.** Una traducción documentada y comprobada entre la vue del visor y la imagen del ark, con el caso que la fija, para no depender de abrir cada imagen.
+
+**Coste.** M
+
+## 85. El recorte depende de que el lease siga vivo en una pestaña del archivo
+
+**Qué pasa.** `curl` a `/images/<uuid>.jpg` contesta 403: el recorte solo funciona con `fetch` dentro de la pestaña, así que todo depende de que el lease siga vivo en una pestaña de archives.touraine.fr, y el script lleva la pestaña 1 fija: funciona por suerte cuando el resultado abre pestaña nueva.
+
+**Qué haría falta.** Que el carril del navegador elija la pestaña por su origen y no por su número, y que diga claro cuándo el lease ha muerto en vez de fallar como si fuera un 404.
+
+**Coste.** S
+
+## 86. El tope del recorte (unos 5800 px de ancho efectivo) no está documentado
+
+**Qué pasa.** `fw x ancho x sc` por debajo de unos 5800 px: por encima, el recorte falla. Se descubrió por fallo y no está escrito en ninguna parte, así que cada lector lo vuelve a descubrir.
+
+**Qué haría falta.** Documentar el límite y hacer que la herramienta lo compruebe antes de pedir, diciendo cuál es el máximo que sí cabe.
+
+**Coste.** S
+
+## 87. El inventario de una serie puede bajar con 0 bytes y nadie lo nota
+
+**Qué pasa.** El PDF del inventario E-depot 203, que daría el mapa de años sin barrer, bajó con 0 bytes. Sin él, el mapa de cobertura se hace a pie de imagen.
+
+**Qué haría falta.** Que toda descarga compruebe el tamaño y el tipo antes de darla por buena, y que un fichero vacío sea un error visible en vez de un fichero que existe.
+
+**Coste.** S
+
+## 88. No hay localizador de palabras sobre la imagen
+
+**Qué pasa.** No hay OCR sobre el JPEG: todo lo lee la vista del lector. Un localizador de palabras sobre la imagen cambiaría la noche entera.
+
+**Qué haría falta.** Un localizador que, sobre un recorte, diga en qué coordenadas aparece un nombre o un año, para ir al detalle en vez de barrer la página entera a ojo.
+
+**Coste.** L
