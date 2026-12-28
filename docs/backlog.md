@@ -657,12 +657,12 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
-## 79. `gwt-ad41` exige el ARK del manifiesto y los lectores no lo tienen para Villazul 259/3 y 259/4
+## 79. `gwt-ad41` exige el ARK del manifiesto, y esas unidades no tienen manifiesto
 
-**Qué pasa.** `gwt-ad41` pide el enlace `/manifest` de la unidad, y quien lee no lo tiene para Villazul 259/3 (bautismos 1621-1650) ni para 259/4 (matrimonios desde 1642). La ruta IIIF directa funciona mientras tanto, pero el lector de una vista se queda sin la comprobación que hace el comando.
+**Qué pasa.** `gwt-ad41` pide el enlace `/manifest` de la unidad. Para Villazul 259/3 (bautismos 1621-1650) y 259/4 (matrimonios desde 1642) ese manifiesto **no existe**: las dos formas que se probaron contestan 404, y lo que sí responde es la Image API (`info.json` da 200 con 2688x1978 y 2607x1726). Perseguir el ARK de presentación es un callejón sin salida; la ruta IIIF directa por región funciona mientras tanto.
 
-**Qué haría falta.** Sacar los dos ARK de manifiesto de la ficha del catálogo de AD41, que es de donde salen, y dejar la herramienta lista para esos dos libros: que el manifiesto de cada uno quede en el registro de libros junto a su cote, para no volver a buscarlo cada noche.
+**Qué haría falta.** Que `gwt-ad41` acepte la dirección `info.json` de la unidad como entrada, que es de donde salen las medidas, y que sepa contar las vistas **por sondeo**: pedir vistas sucesivas hasta el 404 (en 259/3, v0139 da 404, así que son 138 vistas), reconociendo ese 404 como la imagen de error de 256x256 y sin guardarla nunca como página. Es la pareja que necesita el lector: `info.json` para las medidas y sondeo para el final del libro.
 
-**Cómo comprobarlo.** `gwt-ad41 manifest` con el enlace de cada uno de los dos libros: hoy no hay enlace que pasar; después, los dos tienen que responder el número de vistas y cuadrar con el que da el catálogo.
+**Cómo comprobarlo.** `gwt-ad41 manifest` con el enlace de cada uno de los dos libros: hoy no hay enlace que pasar. Después, la sonda tiene que dar 138 vistas para 259/3 y cuadrar con lo que el lector ve en el visor.
 
-**Coste.** S
+**Coste.** M
