@@ -57,6 +57,12 @@ def by_plural(objects):
 
 def load_dump_with_timestamp(path):
     """Read objects and their dump timestamp from the same JSON snapshot."""
+    objs, meta = load_dump_with_meta(path)
+    return objs, meta.get('dumped_at') or ''
+
+
+def load_dump_with_meta(path):
+    """(objects, everything else the file says about itself) from the same JSON snapshot."""
     with open(path, 'rb') as fh:  # skipcq: PTC-W6004 - the file the user named
         raw = fh.read()
     if raw[:2] == b'\x1f\x8b':
@@ -69,7 +75,7 @@ def load_dump_with_timestamp(path):
         raise ValueError(f'{path}: not a gwt-check dump ({exc})') from None
     if not isinstance(objs, dict) or not objs.get('people'):
         raise ValueError(f'{path}: not a gwt-check dump (no objects.people)')
-    return objs, data.get('dumped_at') or ''
+    return objs, {k: v for k, v in data.items() if k != 'objects'}
 
 
 def load_dump(path):

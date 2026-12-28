@@ -70,6 +70,7 @@ class Tree:
             self.objs[t] = {o["handle"]: o for o in rows or [] if o["handle"] != APPLY_LOCK}
         self.has_tags = data.get("tags") is not None
         self.partial = partial  # from a backup: handles, ids, change times and family links only
+        self.subset = False  # a part of the tree (`gwt-check dump --only/--since`): no whole-tree check runs on it
         self.source = source
         self.tree_id: str | None = None  # the tree the file says it was read from
         self.read_started: int | None = None  # Unix time the read began, to compare with change stamps
@@ -134,6 +135,7 @@ def load(path: str) -> Tree:
     status = meta.get("media_status")
     tree = Tree(data, source=path, media_status=status if isinstance(status, dict) else None)
     tree.tree_id = meta.get("tree")
+    tree.subset = bool(meta.get("partial"))
     tree.read_started, tree.read_started_guessed = _read_started(meta)
     return tree
 

@@ -1,0 +1,2 @@
+gwt_check/cli.py | if tree.subset: | if False: | check never runs on a partial dump
+gwt_check/subset.py | if hit and value not in keep and hit[0] not in ("people", "families"): | if hit and value not in keep: | a partial dump never follows references into other people and families

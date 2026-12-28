@@ -89,6 +89,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (rama `fix/fan-lote-2`): `gwt-fan --tips` cruza las puntas del abanico con el volcado y con `--states`.
+
 ## 9. El abanico y el volcado no llevan marca de version cotejable
 
 **Que pasa.** El abanico deberia llevar la fecha del volcado con el que se genero y avisar cuando no coinciden; si no, se comparan dos arboles distintos sin saberlo.
@@ -97,6 +99,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (rama `fix/fan-lote-2`): el abanico y sus tablas llevan la fecha y la marca del volcado, y `--against` avisa cuando no coinciden.
+
 ## 10. La captura de un SVG se recorta con ventana fija
 
 **Que pasa.** El abanico de 15 anillos que se entrego cortado no era el SVG: era la captura con ventana fija (3967x5155 recortado a 3700x3900).
@@ -104,6 +108,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Rasterizar un SVG con `viewBox` mayor que la ventana usada.
 
 **Coste.** S
+
+**Cerrada** (rama `fix/fan-lote-2`): `gwt-fan --png` rechaza un PNG recortado o reducido respecto del SVG.
 
 ## 11. Falta un volcado compartido con edad
 
@@ -193,6 +199,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (rama `fix/fan-lote-2`): los años llevan su modificador y su calidad, y el estado es `estimado`.
+
 ## 22. `gwt-fan --table` no respeta `--private`
 
 **Que pasa.** La tabla deja en blanco nombres que el SVG si muestra: `table()` usa `unlocked()` y no `LOOK['private']`. Veinte filas afectadas en el abanico entregado.
@@ -200,6 +208,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** `gwt-fan --private --table x.tsv` y comparar la tabla con el SVG.
 
 **Coste.** S
+
+**Cerrada** (rama `fix/fan-lote-2`): `--table` sigue `--private`.
 
 ## 23. `gwt-fan --states` avisa linea a linea y no da resumen
 
@@ -209,6 +219,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (rama `fix/fan-lote-2`): `--states` termina con un resumen: pintadas, no pintadas y el motivo de cada Sosa.
+
 ## 24. `gwt-fan --table` mete "repetido=N" en la columna del estado
 
 **Que pasa.** El estado (consta, vivo, sin defuncion) se pierde cuando la persona es un repetido, porque las dos cosas van en la misma columna.
@@ -217,6 +229,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (rama `fix/fan-lote-2`): el repetido va en su propia columna y el estado se conserva.
+
 ## 25. No hay volcado parcial: cada comprobacion exige el dump entero
 
 **Que pasa.** El volcado son 29,7 MB y llena `/workspace`; hace falta algo como `gwt-check dump --only IDS` o `--since` para trabajar con una parte.
@@ -224,6 +238,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** `gwt-check dump` y medir el fichero.
 
 **Coste.** M
+
+**Cerrada** (rama `fix/fan-lote-2`): `gwt-check dump --only`/`--since` escribe un volcado parcial.
 
 ## 26. Faltan acciones en bloque sobre etiquetas
 
@@ -344,6 +360,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un dump sin `dumped_at`: el abanico no lleva fecha.
 
 **Coste.** S
+
+**Cerrada** (rama `fix/fan-lote-2`): sin fecha en el volcado se usa la del fichero, o `--dumped-at`.
 
 ## 40. Falta una herramienta de mosaico por region
 
@@ -574,6 +592,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un TSV de estados con una punta marcada HIPOTESIS: la leyenda no tiene esa entrada y la casilla se pinta como hueco.
 
 **Coste.** S
+
+**Cerrada** (rama `fix/fan-lote-2`): ya estaba resuelta en `main`: `HIPOTESIS` tiene color propio en la casilla, en el anillo y en la leyenda.
 
 ## 68. Falta construir la URL de imagen de AD41 desde cote y vue
 

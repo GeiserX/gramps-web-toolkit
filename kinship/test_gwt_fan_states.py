@@ -134,7 +134,7 @@ class StatesTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()), redirect_stderr(err):
             code = F.main(['--dump', dump, '--root', 'I1', '--out', out, '--generations', '4', '--states', path])
         self.assertEqual(code, 0)
-        self.assertIn('Sosa 4 has parents', err.getvalue())
+        self.assertIn('Sosa 4: has parents', err.getvalue())
         with open(out, encoding='utf-8') as fh:
             svg = fh.read()
         self.assertNotIn('Sosa 4: Hipótesis', svg)

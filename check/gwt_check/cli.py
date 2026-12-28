@@ -15,6 +15,7 @@ from .report import check, check_names
 from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
 from . import media, server
+from .subset import parse_only, parse_since, select
 from .tree import READ_MARGIN, BadInput, Tree, load, save
 
 
@@ -323,7 +324,28 @@ def _command_mark_known(args):
     return mark_known(args.report, args.check, args.key, args.reason, args.out)
 
 def _command_dump(args):
-    save(live_dump(args), args.out)
+    only = parse_only(args.only) if args.only else None
+    since = parse_since(args.since) if args.since else None
+    part = only is not None or since is not None
+    if args.input:
+        if not part:
+            raise BadInput("--input only makes sense with --only or --since")
+        source = load(args.input)
+        if source.partial or source.subset:
+            raise BadInput(f"--input {args.input}: needs a full dump")
+        data = {"tree": source.tree_id, "read_started": source.read_started,
+                "objects": {t: list(rows.values()) for t, rows in source.objs.items()}}
+        if source.read_started:
+            data["dumped_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(source.read_started))
+    else:
+        data = live_dump(args)
+    if part:
+        data["objects"] = select(data["objects"], only, since)
+        data["partial"] = {"only": only, "since": args.since}
+        data.pop(media.STATUS, None)
+        print("partial dump: " + ", ".join(f"{len(rows)} {t}" for t, rows in data["objects"].items() if rows),
+              file=sys.stderr)
+    save(data, args.out)
     return 0
 
 def _command_links(args):
@@ -613,16 +635,24 @@ def _require_fresh(args, tree: Tree) -> None:
                        "nothing was checked. Dump again: gwt-check dump NEW.json.gz --config ...")
 
 
+def _load_whole(path: str) -> Tree:
+    """A dump that `check` may run on: on a part of the tree, links that leave it would read as broken."""
+    tree = load(path)
+    if tree.subset:
+        raise BadInput(f"{path}: a partial dump (gwt-check dump --only/--since); check needs a full one")
+    return tree
+
+
 def _known_and_seed(args):
     known = load_known(args.known) if args.known else None
     seed = None
     if args.from_tree:
         if args.tree or args.live:
             raise BadInput("--from refreshes a saved tree from the live one; it takes no TREE and no --live")
-        seed = load(args.from_tree)
+        seed = _load_whole(args.from_tree)
         if seed.partial:
             raise BadInput(f"--from {args.from_tree}: a .gramps backup has no objects to start from; use a dump")
-    base = load(args.baseline) if args.baseline else seed if seed is not None and not args.known else None
+    base = _load_whole(args.baseline) if args.baseline else seed if seed is not None and not args.known else None
     if base is not None:
         if base.partial:
             raise BadInput(f"{args.baseline or args.from_tree}: a .gramps backup has no objects to check; "
@@ -704,6 +734,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("dump", help="save the live tree to a JSON file (.gz to compress)")
     p.add_argument("out")
+    p.add_argument("--only", metavar="IDS",
+                   help="partial dump: these Gramps IDs (comma or space separated, or @FILE), the families of those "
+                        "people, their members and everything they cite")
+    p.add_argument("--since", metavar="DATE",
+                   help="partial dump: the objects changed on or after DATE (YYYY-MM-DD), with their context")
+    p.add_argument("--input", metavar="DUMP", help="cut the part from a full dump on disk instead of the live tree")
     p.add_argument("--download", action="store_true", help="also measure every image's thumbnail (needs Pillow)")
     live_opts(p)
 
@@ -892,13 +928,13 @@ def main(argv: list[str] | None = None) -> int:
                            "gwt-check dump --download)")
         t0 = time.monotonic()
         known, seed = _known_and_seed(args)
-        since = load(args.since) if args.since else None
+        since = _load_whole(args.since) if args.since else None
         if args.fresh and not args.tree:
             raise BadInput("--fresh checks a saved dump against the server; without TREE the tree is read live")
         run = lambda tree: check(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
                                  ignore=set(args.ignore_check), birth_conservative=args.birth_conservative)
         if args.tree:
-            tree = load(args.tree)
+            tree = _load_whole(args.tree)
             print(_dump_stamp(tree), file=sys.stderr)
             if args.fresh:
                 _require_fresh(args, tree)

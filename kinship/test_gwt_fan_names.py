@@ -77,23 +77,23 @@ class Names(unittest.TestCase):
         data = line(7, 1850, events={6: False})
         code, svg, rows = self.run_fan(data)
         self.assertEqual(code, 0)
-        self.assertEqual(rows['32'][2:], ['Pol6 ' + SURNAMES[6], '', 'sin fechas'])
+        self.assertEqual(rows['32'][2:], ['Pol6 ' + SURNAMES[6], '', 'sin fechas', ''])
         self.assertEqual(rows['64'][4], 'consta')
         _, svg, rows = self.run_fan(data, '--names-from', '5')
-        self.assertEqual(rows['32'][2:], ['Pol6 ' + SURNAMES[6], '', 'sin fechas'])
+        self.assertEqual(rows['32'][2:], ['Pol6 ' + SURNAMES[6], '', 'sin fechas', ''])
         _, svg, rows = self.run_fan(data, '--names-from', '6')
-        self.assertEqual(rows['32'][2:], ['', '', 'vivo'])
+        self.assertEqual(rows['32'][2:], ['', '', 'vivo', ''])
 
     def test_a_person_with_no_events_stays_an_id_in_the_rings_before_names_from(self):
         _, _, rows = self.run_fan(line(7, 1850, events={3: False}))
-        self.assertEqual(rows['4'][2:], ['', '', 'vivo'])
+        self.assertEqual(rows['4'][2:], ['', '', 'vivo', ''])
         _, _, rows = self.run_fan(line(7, 1850, events={3: False}), '--names-from', '2')
         self.assertEqual(rows['4'][4], 'sin fechas')
 
     def test_nobody_is_named_when_the_line_below_has_no_birth_before_1900(self):
         data = line(7, 1950, step=10, events={5: False})
         _, svg, rows = self.run_fan(data)
-        self.assertEqual(rows['16'][2:], ['', '', 'vivo'])
+        self.assertEqual(rows['16'][2:], ['', '', 'vivo', ''])
         self.assertIn('>I5<', svg)
         data = line(7, 1950, step=10, events={4: False, 5: False})
         _, _, rows = self.run_fan(data)
@@ -135,7 +135,7 @@ class Names(unittest.TestCase):
         self.assertEqual(rows['16'][4], 'sin fechas')
         _, svg, rows = self.run_fan(line(7, 1850, events={3: False}))
         self.assertEqual(svg.count('>I3<'), 1)
-        self.assertEqual(rows['4'][2:], ['', '', 'vivo'])
+        self.assertEqual(rows['4'][2:], ['', '', 'vivo', ''])
 
     def test_only_the_root_dated_still_names_the_rings_above(self):
         _, _, rows = self.run_fan(line(7, 1850, events={2: False, 3: False, 4: False, 5: False}))

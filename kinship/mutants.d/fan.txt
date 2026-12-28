@@ -43,6 +43,6 @@ gwt_fan.py | if cut: | if True: | a whole chart has no cut notice
 gwt_fan.py | cut += 1 | cut += 0 | cut cells are counted
 gwt_fan.py | if stats['cut']: | if True: | a whole chart has no stderr warning
 gwt_fan.py | return ' '.join(str(text).split()) | return str(text) | tabs and line breaks become spaces
-gwt_fan.py | if args.table and os.path.realpath(args.table) == os.path.realpath(args.out): | if False: | the table is not the image
+gwt_fan.py | if path and os.path.realpath(path) == os.path.realpath(args.out): | if False: | the table is not the image
 gwt_fan.py | if any(os.path.realpath(o) == os.path.realpath(args.dump) for o in outs): | if False: | an output is never the dump
-gwt_fan.py | f'repetido={again[n]}' if n in again else status | status | the table marks a repeat
+gwt_fan.py | + f'\t{again.get(n, "")}') | + '\t') | the table marks a repeat

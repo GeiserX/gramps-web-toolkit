@@ -3,6 +3,7 @@
 
   gwt-fan --dump DUMP.json[.gz] --root I1 --out fan.svg [--generations 12] [--new NEW.txt] [--theme dark|light]
           [--mobile | --compact] [--root-label LABEL] [--table fan.tsv]
+          [--states estados.tsv] [--tips puntas.tsv] [--dumped-at YYYY-MM-DD] [--against old-fan.svg]
 
 The root is always the centre. Ring 1 holds the parents, ring 2 the grandparents, and so on. Each cell is one place of
 the Sosa numbering (the father of n is 2n, the mother 2n+1); the number is only in the hover text and the table. Rings 1
@@ -10,17 +11,20 @@ to 3 write the tree id, the name and the years; from ring 4 the name and the yea
 grandparents get four colours, lighter ring by ring. Ancestors named in --new (a text file of tree ids or Sosa
 numbers, one per line or separated by commas or spaces) are drawn in amber. A grey cell is a gap: the child is known
 and the parent is not. A person met on two lines keeps one dashed cell on each. The image carries its own legend, the counts of known and new direct ancestors per ring and
-the date of the dump. The canvas is computed from the number of rings, so nothing is cut.
+the date and the mark of the dump. The canvas is computed from the number of rings, so nothing is cut.
 
 --mobile writes a tall image 1080 px wide with large type, at most 6 rings. With more rings it writes one image per
 grandparent line (fan-1.svg ... fan-4.svg from fan.svg) so each cell stays readable on a phone. Possibly living people
-are never named: only their id. --table writes every cell as TSV (sosa, id, name, years, status) for the rings where
+are never named: only their id. --table writes every cell as TSV (sosa, id, name, years, status,
+repeated; the header ends with the dump mark) for the rings where
 a label does not fit. The dump is a `gwt-check dump` file. Standard library only, no network.
 
 Exit 0 when the image is written, 2 on bad input.
 """
-import argparse, colorsys, math, os, subprocess, sys
+import argparse, colorsys, hashlib, json, math, os, re, subprocess, sys
+import xml.etree.ElementTree as ET
 from collections import Counter
+from datetime import datetime
 from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -61,16 +65,86 @@ ID_RINGS = 3             # the first rings also show the tree id of each person;
 NAMES_FROM = 4           # from this ring on, a person with no events whose descendant on the line was born before 1900 is named
 
 
-def load(path):
-    return sib.load_dump_with_timestamp(path)
+def load(path, full=False):
+    """(objects, dumped_at or '') of the dump file; with full, (objects, everything else the file says)."""
+    objs, meta = sib.load_dump_with_meta(path)
+    return objs, meta if full else meta.get('dumped_at') or ''
+
+
+def dump_date(path, meta, given=None):
+    """The date stamped on the image: --dumped-at, else what the dump says, else the date of the file, marked as such."""
+    if given:
+        return given
+    if meta.get('dumped_at'):
+        return str(meta['dumped_at'])[:10]
+    taken = meta.get('taken') or meta.get('read_started')
+    if isinstance(taken, (int, float)):
+        return datetime.fromtimestamp(taken).strftime('%Y-%m-%d')
+    if taken:
+        return str(taken)[:10]
+    return datetime.fromtimestamp(os.path.getmtime(path)).strftime('%Y-%m-%d') + ' (fecha del fichero)'
+
+
+def dump_mark(objs):
+    """12 hex digits of the people, families and events: the same data gives the same mark, whatever the file."""
+    digest = hashlib.sha256()
+    for key in ('people', 'families', 'events'):
+        for obj in sorted(objs.get(key) or [], key=lambda o: str(o.get('handle'))):
+            digest.update(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode('utf-8'))
+    return digest.hexdigest()[:12]
+
+
+def marks_in(path):
+    """The dump marks a previous fan (SVG) or its --table/--tips file carries."""
+    with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004 - the file the user named
+        text = fh.read()
+    return set(re.findall(r'data-dump-mark="([0-9a-f]{12})"', text) + re.findall(r'\bmarca ([0-9a-f]{12})\b', text))
+
+
+# Gramps date modifiers and qualities: a year that carries one is an estimate or a bound, never a documented date.
+MODIFIER = {1: 'antes de {}', 2: 'después de {}', 3: 'hacia {}', 4: 'entre {} y {}', 5: 'de {} a {}',
+            7: 'desde {}', 8: 'hasta {}'}
+QUALITY = {1: 'est. ', 2: 'calc. '}
+
+
+def event_year(event):
+    """(year, the year as written with its modifier and quality, True when it is plain) or None."""
+    year = sib.year_of(event)
+    if not year:
+        return None
+    date = event.get('date') or {}
+    modifier, quality = date.get('modifier') or 0, date.get('quality') or 0
+    val = date.get('dateval') or []
+    second = val[6] if len(val) > 6 and val[6] else '?'
+    text = MODIFIER.get(modifier, '{}').format(year, second)
+    return year, QUALITY.get(quality, '') + text, modifier not in MODIFIER and quality not in QUALITY
+
+
+def best_year(tree, person, kinds):
+    """The year to show for these event kinds: a plain date before a qualified one, then the earliest."""
+    found = []
+    for ref in person.get('event_ref_list', []):
+        event = tree.events.get(ref.get('ref'))
+        got = event_year(event) if event and str(event.get('type')) in kinds else None
+        if got:
+            found.append(got)
+    return min(found, key=lambda x: (not x[2], x[0])) if found else None
+
+
+def shown_years(tree, person):
+    return (best_year(tree, person, ('Birth', 'Baptism', 'Christening')), best_year(tree, person, ('Death', 'Burial')))
 
 
 def years(tree, person):
-    b = [y for _, y in tree.event_years(person, ('Birth', 'Baptism', 'Christening')) if y]
-    d = [y for _, y in tree.event_years(person, ('Death', 'Burial')) if y]
+    b, d = shown_years(tree, person)
     if not b and not d:
         return ''
-    return (str(min(b)) if b else '') + '-' + (str(min(d)) if d else '')
+    return (b[1] if b else '') + '-' + (d[1] if d else '')
+
+
+def estimated(tree, person):
+    """True when a year the cell shows carries a modifier or a quality."""
+    return any(y and not y[2] for y in shown_years(tree, person))
 
 
 def parents_of(tree, pid):
@@ -177,7 +251,37 @@ def cell_info(tree, pid, unlock=False):
         return [name_of(person) or pid, years(tree, person)], 'sin fechas'
     if person is None or tree.living(person):
         return [pid], 'vivo'
-    return [name_of(person) or pid, years(tree, person)], 'consta'
+    return [name_of(person) or pid, years(tree, person)], 'estimado' if estimated(tree, person) else 'consta'
+
+
+def state_rows(path):
+    """(columns, rows) of a --states table."""
+    with open(path, encoding='utf-8') as fh:
+        rows = [line.rstrip('\n').split('\t') for line in fh if line.strip()]
+    if not rows:
+        raise SystemExit(f'{path}: the table is empty')
+    col = {name.strip().lower(): i for i, name in enumerate(rows[0])}
+    if 'sosa' not in col or 'estado' not in col:
+        raise SystemExit(f'{path}: the table needs a sosa column and an estado column')
+    return col, rows[1:]
+
+
+def field(col, row, name):
+    i = col.get(name)
+    return row[i].strip() if i is not None and i < len(row) else ''
+
+
+def sosa_numbers(cell):
+    """The Sosa numbers of a cell such as '12', '852-855' or '4,6'."""
+    nums = []
+    for part in cell.replace(' ', '').split(','):
+        if '-' in part:
+            a, b = part.split('-', 1)
+            if a.isascii() and a.isdigit() and b.isascii() and b.isdigit():
+                nums.extend(range(int(a), int(b) + 1))
+        elif part.isascii() and part.isdigit():
+            nums.append(int(part))
+    return nums
 
 
 def load_states(path):
@@ -185,36 +289,25 @@ def load_states(path):
     columns. A range like 852-855 names every Sosa number in it, because a couple holds two slots. An unknown state
     stops the run instead of painting something wrong."""
     states, unplaced = {}, []
-    with open(path, encoding='utf-8') as fh:
-        rows = [line.rstrip('\n').split('\t') for line in fh if line.strip()]
-    if not rows:
-        raise SystemExit(f'{path}: the table is empty')
-    head = [c.strip().lower() for c in rows[0]]
-    col = {name: i for i, name in enumerate(head)}
-    if 'sosa' not in col or 'estado' not in col:
-        raise SystemExit(f'{path}: the table needs a sosa column and an estado column')
-    for row in rows[1:]:
-        cell = (row[col['sosa']] if col['sosa'] < len(row) else '').strip()
-        raw = (row[col['estado']] if col['estado'] < len(row) else '').strip().lower()
+    col, rows = state_rows(path)
+    for row in rows:
+        cell = field(col, row, 'sosa')
+        raw = field(col, row, 'estado').lower()
         key = STATE_ALIAS.get(raw)
         if key is None:
             raise SystemExit(f'{path}: unknown estado {raw!r}; known: ' + ', '.join(sorted(STATE_ALIAS)))
-        nums = []
-        for part in cell.replace(' ', '').split(','):
-            if not part:
-                continue
-            if '-' in part:
-                a, b = part.split('-', 1)
-                if a.isascii() and a.isdigit() and b.isascii() and b.isdigit():
-                    nums.extend(range(int(a), int(b) + 1))
-            elif part.isascii() and part.isdigit():
-                nums.append(int(part))
+        nums = sosa_numbers(cell)
         if not nums:
             unplaced.append(cell)
             continue
         for n in nums:
             states[n] = key
     return states, unplaced
+
+
+def is_gap_place(sosa, n, rings):
+    """True when n is the empty place right above a known person, on a ring that is drawn."""
+    return n > 1 and n not in sosa and n // 2 in sosa and n.bit_length() - 1 <= rings
 
 
 def colour(branch, gen, new, theme, gap=False, alt=False):
@@ -347,7 +440,7 @@ def compact_markers(points, cx, cy, background):
     return out
 
 
-def compact_legend(sosa, new, rings, theme, width, cut, states=None):
+def compact_legend(sosa, new, rings, theme, width, cut, states=None, stamp=''):
     """Place the update outside the circle. Count only new positions actually drawn."""
     pal = THEME[theme]
     visible = Counter(n.bit_length() - 1 for n in new if n in sosa and 1 <= n.bit_length() - 1 <= rings)
@@ -369,6 +462,10 @@ def compact_legend(sosa, new, rings, theme, width, cut, states=None):
         headline += (f'<text x="{width / 2:.0f}" y="79" text-anchor="middle" font-size="26" '
                      f'fill="{pal["soft"]}">{note}</text>')
         top = 95
+    if stamp:
+        headline += (f'<text x="{width / 2:.0f}" y="{top + 16}" text-anchor="middle" font-size="20" '
+                     f'fill="{pal["soft"]}">{escape(stamp)}</text>')
+        top += 24
     if states:
         counts = {}
         for n in sosa:
@@ -396,7 +493,7 @@ def compact_legend(sosa, new, rings, theme, width, cut, states=None):
     return headline, top
 
 
-def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=False, branch=None, stats=None, names_from=NAMES_FROM, *, compact=False, center_label=None, states=None):
+def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=False, branch=None, stats=None, names_from=NAMES_FROM, *, compact=False, center_label=None, states=None, mark=''):
     """The SVG text. `branch` (a Sosa number 4..7) draws only that grandparent line as a quarter fan."""
     pal = THEME[theme]
     minfont = MOBILE_FONT if mobile else DESKTOP_FONT
@@ -481,7 +578,7 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
             x2, y2 = polar(cx, cy, outer, -90.0 + 90.0 * k)
             body.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{pal["bg"]}" stroke-width="4"/>')
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{core:.1f}" fill="#6b7280" stroke="{pal["line"]}" stroke-width="1.5"/>')
-        parts, _ = cell_info(tree, sosa[1])
+        parts, _ = cell_info(tree, sosa[1], LOOK['private'])
         if compact or center_label:
             name = center_label or parts[0]
             words = name.split()
@@ -521,12 +618,13 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
                         f'<title>Sosa {n}: {STATE_LABEL[st]}</title></path>')
             if st in STATE_PATTERN:
                 body.append(f'<path d="{path}" fill="url(#{STATE_PATTERN[st]})" stroke="none"/>')
-    head, top = (compact_legend(sosa, drawn_new, rings, theme, cw, cut, states) if compact else
-                 legend(tree, sosa, new, root_label, rings, theme, dumped, cw, mobile, branch, cut, states))
+    stamp = f'Volcado: {dumped} · marca {mark}' if mark else ''
+    head, top = (compact_legend(sosa, drawn_new, rings, theme, cw, cut, states, stamp) if compact else
+                 legend(tree, sosa, new, root_label, rings, theme, dumped, cw, mobile, branch, cut, states, mark))
     if stats is not None:
         stats['cut'] = cut
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cw:.0f} {ch + top:.0f}" width="{cw:.0f}" height="{ch + top:.0f}" '
-            f'font-family="DejaVu Sans, Verdana, sans-serif">\n<defs><pattern id="gap-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            f'font-family="DejaVu Sans, Verdana, sans-serif"' + (f' data-dump-mark="{mark}"' if mark else '') + f'>\n<defs><pattern id="gap-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
             f'<line x1="0" y1="0" x2="0" y2="8" stroke="{HATCH[theme]}" stroke-width="2"/></pattern>'
             '<pattern id="hyp-dots" width="6" height="6" patternUnits="userSpaceOnUse">'
             '<rect x="0.7" y="0.7" width="2.6" height="2.6" fill="#3b0764"/></pattern>'
@@ -536,9 +634,10 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
             f'<g transform="translate(0,{top:.0f})">\n' + '\n'.join(empty_guides + body + labels + compact_markers(markers, cx, cy, pal["bg"])) + '\n</g>\n</svg>\n')
 
 
-def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, branch, cut=0, states=None):
+def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, branch, cut=0, states=None, mark=''):
     """(svg text drawn above the fan, its height)."""
     pal = THEME[theme]
+    dumped = dumped if 'fichero' in dumped else dumped[:10]
     fs = max(15, int(width / 70)) if not mobile else 30
     lh = fs * 1.5
     known = {}
@@ -595,7 +694,7 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
                    f'Recortado: {cut} casillas sin dibujar (demasiadas). Usa menos generaciones.</text>')
         y += lh
     twice = f' Repetidos: {len(again)}.' if again else ''
-    summary = f'Directos conocidos: {total}. Nuevos: {total_new}.{twice} Anillos: {rings}. Volcado: {dumped[:10] or "sin fecha"}.'
+    summary = f'Directos conocidos: {total}. Nuevos: {total_new}.{twice} Anillos: {rings}. Volcado: {dumped or "sin fecha"}.' + (f' marca {mark}.' if mark else '')
     out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["ink"]}">{escape(summary)}</text>')
     y += lh
     if not mobile:
@@ -619,15 +718,78 @@ def tsv_text(text):
     return ' '.join(str(text).split())
 
 
-def table(tree, sosa, new, names_from=NAMES_FROM):
-    rows = ['sosa\tid\tnombre\tanos\testado']
+def table_cell(tree, sosa, n, names_from):
+    """(name, years, status) of a place, with the same privacy rule as the image."""
+    person = tree.people[sosa[n]]
+    unlock = unlocked(tree, sosa, n, names_from)
+    parts, status = cell_info(tree, sosa[n], LOOK['private'] or unlock)
+    if LOOK['private'] and not unlock:
+        status = 'vivo' if tree.living(person) else 'estimado' if estimated(tree, person) else 'consta'
+    hidden = status == 'vivo' and not LOOK['private']
+    return '' if hidden else parts[0], parts[1] if len(parts) > 1 else '', status
+
+
+def table(tree, sosa, new, names_from=NAMES_FROM, mark=''):
+    rows = ['sosa\tid\tnombre\tanos\testado\trepetido' + (f'\tmarca {mark}' if mark else '')]
     again = repeats(sosa)
     for n in sorted(sosa):
-        parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
-        name = parts[0] if status != 'vivo' else ''
-        yrs = parts[1] if len(parts) > 1 else ''
-        rows.append(f'{n}\t{tsv_text(sosa[n])}\t{tsv_text(name)}\t{tsv_text(yrs)}\t' + ('nuevo' if n in new else f'repetido={again[n]}' if n in again else status))
+        name, yrs, status = table_cell(tree, sosa, n, names_from)
+        rows.append(f'{n}\t{tsv_text(sosa[n])}\t{tsv_text(name)}\t{tsv_text(yrs)}\t' + ('nuevo' if n in new else status)
+                    + f'\t{again.get(n, "")}')
     return '\n'.join(rows) + '\n'
+
+
+def words_of(text):
+    return set(re.findall(r'\w+', sib.fold(text)))
+
+
+def tips_table(tree, sosa, rings, states_path=None, names_from=NAMES_FROM, mark=''):
+    """(TSV, counts): every tip of the chart crossed with the dump and with the --states table. A tip is a known
+    person who lacks a parent; a row of the table that points anywhere else is listed too, with what is wrong."""
+    listed = {}
+    if states_path:
+        col, rows = state_rows(states_path)
+        for row in rows:
+            for n in sosa_numbers(field(col, row, 'sosa')):
+                listed[n] = (field(col, row, 'estado'), field(col, row, 'persona'), field(col, row, 'gramps_id'))
+    missing = {n: parents_of(tree, sosa[n]) for n in sosa}
+    tips = {n for n, (f, m) in missing.items() if n.bit_length() - 1 <= rings and not (f and m)}
+    counts = Counter()
+    out = ['sosa\tid\tnombre\tpadres\testado\tpersona_tabla\taviso' + (f'\tmarca {mark}' if mark else '')]
+    for n in sorted(tips | set(listed)):
+        state, person, gid = listed.get(n, ('', '', ''))
+        notes, name, pid = [], '', sosa.get(n, '')
+        if pid:
+            name = table_cell(tree, sosa, n, names_from)[0]
+            f, m = missing[n]
+            parents = 'ninguno' if not (f or m) else 'falta el padre' if not f else 'falta la madre' if not m else 'los dos'
+            counts[parents] += 1
+            if parents == 'los dos':
+                notes.append('no es punta: tiene padres')
+            if gid and gid != pid:
+                notes.append('el id no coincide')
+            elif not gid and person and name:
+                have, want = words_of(name), words_of(person)
+                if not (have <= want or want <= have):
+                    notes.append('la persona no coincide')
+        elif is_gap_place(sosa, n, rings):
+            parents = 'hueco'
+            counts[parents] += 1
+        else:
+            parents = ''
+            notes.append('no está en el abanico')
+        if notes and gid:
+            there = [str(k) for k in sorted(sosa) if sosa[k] == gid and k != n]
+        elif notes and person:
+            there = [str(k) for k in sorted(sosa) if k != n and words_of(table_cell(tree, sosa, k, names_from)[0])
+                     and words_of(table_cell(tree, sosa, k, names_from)[0]) <= words_of(person)]
+        else:
+            there = []
+        if there:
+            notes.append('esa persona está en Sosa ' + ','.join(there))
+        counts['avisos'] += bool(notes)
+        out.append('\t'.join(tsv_text(x) for x in (n, pid, name, parents, state, person, '; '.join(notes))))
+    return '\n'.join(out) + '\n', counts
 
 
 RASTERISER = 'magick'
@@ -669,6 +831,22 @@ def check_png(path, min_saturated=MIN_SATURATED, min_colours=MIN_COLOURS):
     return share, colours
 
 
+def check_size(svg_path, png_path):
+    """Se niega a entregar un PNG recortado: tiene que guardar las proporciones del SVG y no ser menor que él."""
+    from PIL import Image
+    root = ET.parse(svg_path).getroot()
+    box = (root.get('viewBox') or '').split()
+    if len(box) != 4:
+        return
+    want_w, want_h = float(box[2]), float(box[3])
+    with Image.open(png_path) as im:
+        w, h = im.size
+    sx, sy = w / want_w, h / want_h
+    if min(sx, sy) < 0.99 or abs(sx - sy) > 0.01 * max(sx, sy):
+        raise SystemExit(f'gwt-fan: no se entrega {png_path}: mide {w}x{h} y el SVG mide {want_w:.0f}x{want_h:.0f}: '
+                         'está recortado o reducido. Rasteriza el SVG entero, sin una ventana de tamaño fijo.')
+
+
 def rasterise(svg_path, png_path):
     """Escribe el PNG con el rasterizador externo y comprueba el color antes de que lo vea nadie."""
     try:
@@ -678,7 +856,9 @@ def rasterise(svg_path, png_path):
     except subprocess.CalledProcessError as exc:
         raise SystemExit(f'gwt-fan: {RASTERISER} falló con {svg_path}: {exc.stderr.decode()[:300]}') from None
     try:
-        return check_png(png_path)
+        result = check_png(png_path)
+        check_size(svg_path, png_path)
+        return result
     except SystemExit:
         if os.path.exists(png_path):
             os.remove(png_path)  # un abanico sin color es peor que ningún fichero: que nadie lo mande por error
@@ -693,7 +873,7 @@ def main(argv=None):
     ap.add_argument('--generations', type=int, default=None,
                     help=f'rings to draw, 1 to {MAX_GEN} (default: the tree\'s own depth, up to {DEFAULT_GEN}); an explicit number draws that many, the outer ones empty when the tree is shallower')
     ap.add_argument('--new', help='text file of tree ids or Sosa numbers to draw in amber')
-    ap.add_argument('--states', help='TSV of tip states (sosa, estado, motivo...): GUARDADA, PEDIDA, BLOQUEADA, CERRADA POR ACCESO, HIPOTESIS, LIMITE DE ARCHIVO')
+    ap.add_argument('--states', help='TSV of tip states (sosa, estado, motivo...): GUARDADA, PEDIDA, BLOQUEADA, CERRADA POR ACCESO, HIPOTESIS, LIMITE DE ARCHIVO; a summary of what was not painted goes to stderr')
     ap.add_argument('--theme', choices=('dark', 'light'), default='dark')
     layout = ap.add_mutually_exclusive_group()
     layout.add_argument('--compact', action='store_true', help='one full-width 1080 px fan, without splitting into quarters')
@@ -701,7 +881,10 @@ def main(argv=None):
     ap.add_argument('--root-label', help='explicit centre label for an owner-approved private export')
     ap.add_argument('--no-ids', action='store_true', help='never write a tree id inside a cell: names and years only')
     ap.add_argument('--private', action='store_true', help='a private export for the owner alone: living people are named too; the default keeps them as ids')
-    ap.add_argument('--table', help='write every cell as TSV')
+    ap.add_argument('--table', help='write every cell as TSV (sosa, id, nombre, anos, estado, repetido; the header ends with the dump mark)')
+    ap.add_argument('--tips', help='write a TSV of the tree tips crossed with the dump and with --states: who lacks which parent, and the rows of --states that point at the wrong place')
+    ap.add_argument('--dumped-at', help='date of the dump, YYYY-MM-DD; default: the one in the dump, else the date of the file')
+    ap.add_argument('--against', help='an earlier fan SVG, --table or --tips file: warn when it was made from other data')
     ap.add_argument('--png', help='también rasteriza el SVG a este PNG y no lo entrega si ha perdido el color')
     ap.add_argument('--names-from', type=int, default=NAMES_FROM, help=f'ring from which a person with no events is named when a descendant on the line was born before 1900 (default {NAMES_FROM}; a number above --generations turns it off)')
     ap.add_argument('--outer-from', type=int, default=None, help='from this ring on draw colour only, no text (default: every ring that fits a label keeps it); the names stay in --table')
@@ -719,6 +902,12 @@ def main(argv=None):
     if args.names_from < 1:
         print('gwt-fan: --names-from must be 1 or more', file=sys.stderr)
         return 2
+    if args.dumped_at is not None:
+        try:
+            args.dumped_at = datetime.strptime(args.dumped_at, '%Y-%m-%d').strftime('%Y-%m-%d')
+        except ValueError:
+            print('gwt-fan: --dumped-at must be a date, YYYY-MM-DD', file=sys.stderr)
+            return 2
     if args.outer_from is not None and args.outer_from < 1:
         print('gwt-fan: --outer-from must be 1 or more', file=sys.stderr)
         return 2
@@ -731,18 +920,39 @@ def main(argv=None):
             print('gwt-fan: warning: --auto replaces --generations, which is ignored', file=sys.stderr)
         args.generations = MAX_GEN
     stem, ext = os.path.splitext(args.out)
-    outs = [args.out] + [f'{stem}-{i}{ext or ".svg"}' for i in (1, 2, 3, 4)] + ([args.table] if args.table else [])
-    if args.table and os.path.realpath(args.table) == os.path.realpath(args.out):
-        print('gwt-fan: --table must not be the same file as --out', file=sys.stderr)
+    outs = [args.out] + [f'{stem}-{i}{ext or ".svg"}' for i in (1, 2, 3, 4)] + [p for p in (args.table, args.tips) if p]
+    for flag, path in (('--table', args.table), ('--tips', args.tips)):
+        if path and os.path.realpath(path) == os.path.realpath(args.out):
+            print(f'gwt-fan: {flag} must not be the same file as --out', file=sys.stderr)
+            return 2
+    if args.table and args.tips and os.path.realpath(args.table) == os.path.realpath(args.tips):
+        print('gwt-fan: --tips must not be the same file as --table', file=sys.stderr)
         return 2
     if any(os.path.realpath(o) == os.path.realpath(args.dump) for o in outs):
-        print('gwt-fan: --out and --table must not be the dump file', file=sys.stderr)
+        print('gwt-fan: --out, --table and --tips must not be the dump file', file=sys.stderr)
         return 2
     try:
-        objs, dumped = load(args.dump)
+        objs, meta = load(args.dump, full=True)
+        dumped = dump_date(args.dump, meta, args.dumped_at)
     except (OSError, ValueError) as e:
         print(f'gwt-fan: cannot read the dump: {e}', file=sys.stderr)
         return 2
+    if meta.get('partial'):
+        print('gwt-fan: this is a partial dump (gwt-check dump --only/--since): its missing people would be drawn as '
+              'gaps; use a full dump', file=sys.stderr)
+        return 2
+    mark = dump_mark(objs)
+    if args.against:
+        try:
+            old = marks_in(args.against)
+        except (OSError, ValueError) as e:
+            print(f'gwt-fan: cannot read --against: {e}', file=sys.stderr)
+            return 2
+        if not old:
+            print(f'gwt-fan: warning: {args.against} carries no dump mark; it cannot be compared', file=sys.stderr)
+        elif old != {mark}:
+            print(f'gwt-fan: warning: {args.against} was made from other data (marca {", ".join(sorted(old))}; '
+                  f'this dump is {mark})', file=sys.stderr)
     tree = sib.Tree(objs)
     if args.root not in tree.people:
         print(f'gwt-fan: {args.root} is not in the dump', file=sys.stderr)
@@ -753,17 +963,6 @@ def main(argv=None):
     except (OSError, SystemExit) as e:
         print(f'gwt-fan: cannot read --states: {e}', file=sys.stderr)
         return 2
-    for name in unplaced:
-        print(f'gwt-fan: --states: {name!r} names no Sosa number; left unpainted', file=sys.stderr)
-    if states:
-        # A tip is a person with no parents in the tree: a state anywhere else would colour the middle of a branch.
-        tips = {n for n in sosa if n != 1 and parents_of(tree, sosa[n]) == (None, None)}
-        for n in sorted(states):
-            if n not in sosa:
-                print(f'gwt-fan: --states: Sosa {n} is not in the chart; left unpainted', file=sys.stderr)
-            elif n not in tips:
-                print(f'gwt-fan: --states: Sosa {n} has parents, so it is not a tip; left unpainted', file=sys.stderr)
-        states = {n: st for n, st in states.items() if n in tips}
     try:
         new = read_new(args.new, tree, sosa) if args.new else set()
     except SystemExit as e:            # a table with columns and no header: a clear message, exit 2 like the rest
@@ -788,7 +987,23 @@ def main(argv=None):
         print(f'gwt-fan: --auto read {deep} generations; the extra ring has {empty} empty cells', file=sys.stderr)
     if args.compact and not args.auto:
         rings = args.generations or DEFAULT_GEN
-    label = cell_info(tree, args.root)[0][0]
+    if args.states:
+        # A tip is a person with no parents in the tree: a state anywhere else would colour the middle of a branch.
+        unpainted = [(repr(name), 'names no Sosa number') for name in unplaced]
+        painted = {}
+        for n, st in sorted(states.items()):
+            if n in sosa and n != 1 and parents_of(tree, sosa[n]) == (None, None) and n.bit_length() - 1 <= rings:
+                painted[n] = st
+            else:
+                why = ('is the centre' if n == 1 else 'has parents, so it is not a tip'
+                       if n in sosa and parents_of(tree, sosa[n]) != (None, None)
+                       else 'is a gap, not a person' if is_gap_place(sosa, n, rings) else 'is not in the chart')
+                unpainted.append((f'Sosa {n}', why))
+        states = painted
+        print(f'gwt-fan: --states: {len(painted)} painted, {len(unpainted)} not painted', file=sys.stderr)
+        for who, why in unpainted:
+            print(f'  {who}: {why}', file=sys.stderr)
+    label = cell_info(tree, args.root, args.private)[0][0]
     written, stats = [], {'cut': 0}
     if args.mobile and rings > MOBILE_RINGS:
         stem, ext = os.path.splitext(args.out)
@@ -797,11 +1012,11 @@ def main(argv=None):
                 continue
             path = f'{stem}-{b - 3}{ext or ".svg"}'
             with open(path, 'w', encoding='utf-8') as fh:
-                fh.write(render(tree, sosa, new, label, rings, args.theme, dumped, True, b, stats, args.names_from, states=states))
+                fh.write(render(tree, sosa, new, label, rings, args.theme, dumped, True, b, stats, args.names_from, states=states, mark=mark))
             written.append(path)
     else:
         with open(args.out, 'w', encoding='utf-8') as fh:
-            fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats, args.names_from, compact=args.compact, center_label=args.root_label, states=states))
+            fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats, args.names_from, compact=args.compact, center_label=args.root_label, states=states, mark=mark))
         written.append(args.out)
     if args.png:
         if len(written) != 1:
@@ -810,7 +1025,17 @@ def main(argv=None):
         print(f'gwt-fan: PNG {args.png}: {share * 100:.1f}% de los píxeles muestreados con color, {colours} colores distintos')
     if args.table:
         with open(args.table, 'w', encoding='utf-8') as fh:
-            fh.write(table(tree, sosa, new, args.names_from))
+            fh.write(table(tree, sosa, new, args.names_from, mark))
+    if args.tips:
+        try:
+            text, counts = tips_table(tree, sosa, rings, args.states, args.names_from, mark)
+        except (OSError, SystemExit) as e:
+            print(f'gwt-fan: cannot read --states: {e}', file=sys.stderr)
+            return 2
+        with open(args.tips, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        print(f'gwt-fan: --tips: {counts["ninguno"]} with no parents, {counts["falta el padre"] + counts["falta la madre"]} '
+              f'with one parent missing, {counts["avisos"]} rows to review -> {args.tips}', file=sys.stderr)
     if stats['cut']:
         print(f'gwt-fan: warning: {stats["cut"]} cells were not drawn (too many); use fewer --generations', file=sys.stderr)
     print(f'gwt-fan: {len(sosa) - 1} direct ancestors, {len(new)} new, {rings} rings -> ' + ', '.join(written))

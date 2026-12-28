@@ -1,0 +1,1 @@
+`gwt-fan`: years keep their modifier and quality (status `estimado`); `--table` follows `--private` and keeps the status of repeated ancestors; `--states` ends with a summary; a cropped `--png` is refused; a dump with no date is stamped with the file date.

@@ -15,7 +15,7 @@ class CompactFan(Base):
                                       '--root-label', 'Root <&> Label', data=chain(21)), 0)
         svg = self.svg()
         xml = ET.fromstring(svg)
-        self.assertEqual(xml.get('viewBox'), '0 0 1080 1146')
+        self.assertEqual(xml.get('viewBox'), '0 0 1080 1170')
         self.assertFalse(os.path.exists(self.path('fan-1.svg')))
         self.assertIn('Sosa 1048576', svg)
         self.assertIn('Root &lt;&amp;&gt;', svg)
@@ -65,7 +65,7 @@ class CompactFan(Base):
         svg = self.svg()
         ns = '{http://www.w3.org/2000/svg}'
         xml = ET.fromstring(svg)
-        self.assertEqual(xml.get('viewBox'), '0 0 1080 1175')
+        self.assertEqual(xml.get('viewBox'), '0 0 1080 1199')
         guides = xml.findall(f'.//{ns}circle[@class="empty-ring"]')
         self.assertEqual(len(guides), 6)
         self.assertEqual(guides[-1].get('r'), '528.00')

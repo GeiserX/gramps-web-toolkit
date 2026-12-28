@@ -38,6 +38,16 @@ On a copy of a real tree (about 10,000 people, 50,000 objects), a quiet tree giv
 
 A `gwt-apply` snapshot (`gwt-apply --save-snapshot`, or `--save-snapshot NEW --since OLD` right after an apply) is a tree too, for `TREE`, `--since` and `--baseline`. Checking one needs no server and takes seconds. A snapshot from before snapshots kept repositories is refused: take a new one.
 
+## A part of the tree (`dump --only`, `--since`)
+
+```sh
+gwt-check dump part.json.gz --only I0001,I0002            # or --only @ids.txt
+gwt-check dump part.json.gz --since 2026-03-01
+gwt-check dump part.json.gz --input full.json.gz --only I0001   # cut from a dump on disk, no server
+```
+
+`--only` takes Gramps IDs and keeps them, the families of those people, the members of those families and everything any of them cites or points at (events, places, citations, sources, media, notes, tags). `--since` starts from the objects changed on or after the date, with the same context; with both, the two sets add up. Without `--input` the live tree is still read whole; only the file is small. The file says it is partial: `check` refuses it (as `TREE`, `--since`, `--from` or `--baseline`), because links that leave the part would read as broken, and so does `gwt-fan`. Other reports read it and see only that part.
+
 ## Check after a write
 
 A writer that keeps a dump from before it writes does not need to read the whole tree again to check what it wrote:

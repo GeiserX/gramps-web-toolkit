@@ -1,0 +1,4 @@
+gwt_fan.py | return [name_of(person) or pid, years(tree, person)], 'estimado' if estimated(tree, person) else 'consta' | return [name_of(person) or pid, years(tree, person)], 'consta' | a qualified year is never documented
+gwt_fan.py | hidden = status == 'vivo' and not LOOK['private'] | hidden = status == 'vivo' | the table follows --private
+gwt_fan.py | if meta.get('partial'): | if False: | a partial dump is never drawn
+gwt_fan.py | if min(sx, sy) < 0.99 or abs(sx - sy) > 0.01 * max(sx, sy): | if False: | a cropped PNG is never delivered

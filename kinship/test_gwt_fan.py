@@ -105,7 +105,7 @@ class Ancestors(Base):
         with open(self.path('t.tsv'), encoding='utf-8') as fh:
             rows = {r.split('\t')[0]: r.rstrip('\n').split('\t') for r in fh}
         self.assertEqual(rows['6'][1], 'I4')
-        self.assertEqual(rows['6'][4], 'repetido=4')
+        self.assertEqual(rows['6'][4:6], ['consta', '4'])
         self.assertEqual(rows['4'][4], 'consta')
 
     def test_a_new_id_marks_every_place_of_the_person(self):
@@ -174,16 +174,16 @@ class Chart(Base):
         with open(self.path('t.tsv')) as fh:
             rows = fh.read().splitlines()
         self.assertNotIn('Mara', self.svg() + '\n'.join(rows))
-        self.assertIn('5\tI5\t\t\tvivo', rows)
-        self.assertIn('4\tI4\tTadeo Fota\t1790-1860\tconsta', rows)
-        self.assertEqual(rows[0], 'sosa\tid\tnombre\tanos\testado')
+        self.assertIn('5\tI5\t\t\tvivo\t', rows)
+        self.assertIn('4\tI4\tTadeo Fota\t1790-1860\tconsta\t', rows)
+        self.assertTrue(rows[0].startswith('sosa\tid\tnombre\tanos\testado\trepetido\tmarca '))
 
     def test_the_table_marks_new_ones(self):
         with open(self.path('new.txt'), 'w') as fh:
             fh.write('6')
         self.assertEqual(self.run_fan('--new', self.path('new.txt'), '--table', self.path('t.tsv')), 0)
         with open(self.path('t.tsv')) as fh:
-            self.assertIn('6\tI6\tLeon Soler\t1795-1860\tnuevo', fh.read().splitlines())
+            self.assertIn('6\tI6\tLeon Soler\t1795-1860\tnuevo\t', fh.read().splitlines())
 
     def test_nothing_is_cut(self):
         data = chain(9)
@@ -235,7 +235,7 @@ class Chart(Base):
         with open(self.path('t.tsv'), encoding='utf-8') as fh:
             rows = fh.read().splitlines()
         self.assertEqual(len(rows), 8)
-        self.assertTrue(all(r.count('\t') == 4 for r in rows))
+        self.assertTrue(all(r.count('\t') == 5 for r in rows[1:]))
 
     def test_every_label_reads_upright(self):
         self.assertEqual(self.run_fan(), 0)
