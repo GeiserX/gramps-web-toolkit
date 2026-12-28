@@ -275,4 +275,22 @@ from the dimensions `view` reports. An earlier version of this note read the 404
 ignored and the page is served whole"; that was wrong, and any conclusion drawn from "unreadable at maximum
 resolution" should be re-checked against a well-formed region request.
 
+### A 400 or a 404 is first a question about the identifier's level
+
+Team rule from the night of 28/12, after a run of 404s that looked like missing documents: when the viewer
+answers 400 or 404, the first thing to check is **the level of the identifier** (fonds, series, parish, cote),
+not whether the document exists. A cote is not a path.
+
+The example that settled it: the images of 4 E live under `FRAD041_REGPAROI`, not under `FRAD041_4_E`, and the
+cote is written at three digits (`057_020` is 4 E 057/20). The shape that follows from that, with the region
+and size the service answers to:
+
+```
+.../FRAD041_REGPAROI/<COMUNA>/FRAD041_4_E_057_0NN/FRAD041_4_E_057_0NN_MMMM.jpg/<x>,<y>,<w>,<h>/full/0/default.jpg
+```
+
+So: before writing "the archive does not have it", walk the levels once (fonds, series, parish, cote, view) and
+say which level the 404 came from. A malformed address answers 404 exactly like a missing document, and the two
+are only told apart by fixing the address.
+
 Only the observed AD41 Presentation 2 and same-site Image 2 routes are supported. The manifest and view must positively allow access, and its original-download announcement must identify the same image. Nothing follows redirects, authenticates, requests an alternative image path or retries a refusal. Each command requests at most one manifest and one image. Processes share the existing local request gate for this host (conservative Toolkit caps, not an archive guarantee); 429, server `Retry-After` and recognized challenge pages (including Anubis) are handled by the gate and a restricted or blocked view is never counted as absent. This is local access only: it does not establish rights to republish an image. Confirm the archive's conditions before sharing one. Another archive needs its own verified public example and access rules before adding it.
