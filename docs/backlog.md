@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Noventa fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Noventa y un fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -893,5 +893,12 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué pasa.** Tres veces hoy se cerró una cara como ilegible con la ventana de realce y sin pedirla a 1:1 por IIIF, y el servicio sí sirve la región a tamaño nativo. Un negativo así no es del papel: es de la receta o de la resolución servida.
 
 **Qué haría falta.** Que la comprobación sea obligatoria antes de aceptar un «ilegible»: pedir la cara a 1:1 por IIIF (`gwt-fetch iiif --image-base ... --native`, o `gwt-ad41 image --recorte`), y si sigue sin leerse, declararlo anotando la resolución servida, no la que se pidió. `gwt-brief` lo recuerda al lector antes de que abra la página.
+
+**Coste.** S
+## 91. El script de `sweep-js` sigue filtrando por `q.groupName`, que no filtra
+
+**Qué pasa.** `gwt-fulltext sweep-js` imprime un script que arma cada dirección con `q.groupName` y el número de film. El propio módulo dice unas líneas más arriba que `q.groupName` no filtra y que por eso no se escribe nunca: la búsqueda devuelve aciertos de toda la colección y el barrido se lee como si fueran del film.
+
+**Qué haría falta.** Que el script use el par que sí filtra (`c.collectionId=on` con `f.collectionId`), o que se niegue a imprimirlo sin `--collection`, y que una prueba mire el texto del script y no solo las llamadas de Python.
 
 **Coste.** S
