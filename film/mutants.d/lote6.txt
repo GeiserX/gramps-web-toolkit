@@ -1,0 +1,4 @@
+gwt_viewmap.py |     if len(values) == 1 and None not in found: |     if len(values) == 1: | one side is not a confirmation
+gwt_viewmap.py |     if got[1] and got[1] != args.caras: |     if False: | faces per view cannot change inside a book
+gwt_viewmap.py |     print(turns.get(args.vue, turns.get('todas', '0'))) |     print(turns.get(args.vue, '0')) | a whole unit turned applies to its views
+gwt_viewmap.py |     if high is not None and high <= low: |     if False: | contradicting views are said

@@ -156,6 +156,24 @@ gwt-viewmap lee --lecturas lecturas.tsv --libro LIBRO-INVENTADO --seccion bautis
 
 It takes the year of the first date the text writes in words ("mil setecientos noventa y ocho", "mil setecientos diez y siete", "mil setecientos veintitres", "mil setecientos y cinco"). A number in digits ("1799") is read only when the text writes no year in words, and is saved doubtful (`?`) because a folio or entry number such as 1655 looks like a year. A tens word that is only a clipped OCR reading ("Novta" for noventa) saves the row with a trailing `?`, so it is never an anchor. A transcript with no readable year adds nothing and is named on stderr; a view already in the sheet is not added twice; a file not named by its view number is refused. `--apellido` (repeatable) also lists the views that mention that surname, ignoring case and accents. It never opens the network. Exit 0 when at least one reading was added or nothing was unreadable, 1 when some transcript could not be read and none was added, 2 on a folder or sheet it cannot read.
 
+### Folios, turned views and where a book starts
+
+Each keeps its own TSV sheet (`--hoja`); names below are invented.
+
+```bash
+gwt-viewmap folio-alta --hoja folios.tsv --libro DEMO --vue 3 --folio 1 --lado v --caras 2
+gwt-viewmap folio --hoja folios.tsv --libro DEMO --vue 5            # 3v 4r
+gwt-viewmap vista --hoja folios.tsv --libro DEMO --folio 4 --lado r # 5
+gwt-viewmap giro --hoja giros.tsv --libro DEMO --vue todas --grados 180
+gwt-viewmap giro --hoja giros.tsv --libro DEMO --vue 14
+gwt-viewmap corte --hoja cortes.tsv --film DEMO-F --libro DEMO --total 200
+gwt-viewmap corte --hoja cortes.tsv --film DEMO-F --libro DEMO --vue 100 --lado antes
+```
+
+- `folio` and `vista` answer (exit 0) only when the anchors read on both sides agree, or the view is an anchor. With one side only they print the guess marked `sin confirmar` and exit 1; when the two sides disagree (a leaf missing, extra or filmed twice) they give no answer. `--caras` is how many faces a view shows, the same for the whole book.
+- `giro` records how a view is turned (`todas` for a whole unit; a row for one view wins) and answers `0` when nothing is noted. Ask it before calling a page blank; `gwt-fetch crop --rotate 180` reads a turned one.
+- `corte` finds the first view of a book inside a film without opening them one by one: it names the next view to open, you note whether it is before the book (`antes`) or in it or past its start (`dentro`), and it halves the range until the two meet.
+
 ### Find likely title pages in a mixed volume
 
 `portadillas` looks at the first nonblank line of each numbered TXT transcript already saved for one volume. It recognises a small list of exact Spanish and French headings, such as `Libro de matrimonios`, `Registre des décès` and `Registre des sépultures`. A mention in the body or a mixed heading such as `Baptêmes, mariages et sépultures` does not identify one section. Case, accents and spacing do not affect the match; the output keeps the original heading line.

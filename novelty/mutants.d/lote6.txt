@@ -1,0 +1,1 @@
+gwt_coverage.py | 'unreadable-ink': 'ilegible-tinta', | 'unreadable-ink': 'vacio', | unreadable ink is not an empty view

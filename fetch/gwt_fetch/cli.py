@@ -163,6 +163,7 @@ def parser() -> argparse.ArgumentParser:
     how.add_argument("--box", help="x,y,w,h in pixels")
     how.add_argument("--grid", help="columns x rows, e.g. 2x3")
     how.add_argument("--half", choices=["left", "right"])
+    how.add_argument("--halves", action="store_true", help="both halves of every image given (a whole unit in one call)")
     how.add_argument("--frac", metavar="X,Y,W,H",
                      help="a box as fractions of the image (0 to 1), e.g. 0.1,0.4,0.5,0.2; no pixel coordinates to work out")
     s.add_argument("--of-half", choices=["left", "right"],
@@ -170,6 +171,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--from-size", metavar="WxH",
                    help="the --box was measured on an image of this size (a preview); scale it to the real image")
     s.add_argument("--overlap", default="0%", help="with --grid, how far each tile reaches into its neighbours, e.g. 10%%")
+    s.add_argument("--contrast", type=float, help="contrast factor, e.g. 1.5")
+    s.add_argument("--flatten", type=float, help="blur radius in pixels to divide the paper out by (grey output)")
+    s.add_argument("--levels", help="stretch these percentiles LOW,HIGH to black and white, e.g. 2,98")
+    s.add_argument("--scale", type=float, help="enlarge each piece by this factor")
+    s.add_argument("--rotate", type=int, choices=[0, 180], help="turn a page bound upside down before cutting")
+    s.add_argument("--recipe", help="JSON with how this unit is read (the flags above); a flag given wins")
+    s.add_argument("--save-recipe", help="write the processing used to a new JSON file, for the next reader")
+    s.add_argument("--view-width", type=int, help="width in pixels the reader's viewer shows (default 1300)")
+    s.add_argument("--min-zoom", type=float, help="refuse a piece that reaches less than this magnification")
     s.add_argument("--max", type=int, help="shrink each piece so its longest side is at most this many pixels")
     s.add_argument("--out", help="write pieces and their manifest.tsv rows here (default: beside each image)")
 

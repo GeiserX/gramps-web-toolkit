@@ -8,6 +8,7 @@ is the source's. Never overwrites; re-running skips finished pieces. Needs Pillo
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import sys
@@ -113,6 +114,8 @@ def pieces(args, size):
     if args.grid:
         cols, rows = parse_pair(args.grid, "--grid")
         return grid(size, cols, rows, parse_overlap(args.overlap))
+    if getattr(args, "halves", False):
+        return [half(size, "left"), half(size, "right")]
     return [half(size, args.half)]
 
 
@@ -140,6 +143,77 @@ def _ours(folder: Path) -> bool:
         return f.readline().rstrip("\r\n").split("\t") == COLUMNS
 
 
+RECIPE_KEYS = ("contrast", "flatten", "levels", "scale", "max", "rotate")
+VIEW_WIDTH = 1300  # the width a reader's viewer shows an image at, at most
+
+
+def recipe(args) -> dict:
+    """How this unit is read: the --recipe file, with any flag given on top."""
+    out = {}
+    if getattr(args, "recipe", None):
+        try:
+            out = json.loads(Path(args.recipe).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"gwt-fetch crop: --recipe {args.recipe}: {exc}") from None
+        if not isinstance(out, dict) or set(out) - set(RECIPE_KEYS):
+            raise SystemExit(f"gwt-fetch crop: a recipe holds only {', '.join(RECIPE_KEYS)}")
+    out.update({k: getattr(args, k) for k in RECIPE_KEYS if getattr(args, k, None) not in (None, "")})
+    try:
+        for key in ("contrast", "flatten", "scale"):
+            if key in out and not 0 < float(out[key]) <= 100:
+                raise ValueError(key)
+        for key in ("max", "rotate"):
+            if key in out and type(out[key]) is not int:
+                raise ValueError(key)
+        if out.get("rotate", 180) not in (0, 180) or out.get("max", 1) < 1:
+            raise ValueError("rotate is 0 or 180; max is above 0")
+        if "levels" in out:
+            low, high = (float(p) for p in str(out["levels"]).split(","))
+            if not 0 <= low < high <= 100:
+                raise ValueError("levels")
+    except (TypeError, ValueError) as exc:
+        raise SystemExit(f"gwt-fetch crop: bad processing value ({exc}); levels is LOW,HIGH percentiles") from None
+    return out
+
+
+def develop(piece, how):
+    """The recipe applied to one piece: flatten the paper, stretch the levels, contrast, enlarge, shrink."""
+    from PIL import Image, ImageEnhance, ImageFilter, ImageMath
+    if "flatten" in how:  # divide by its own blur: stains and shadows go, ink stays
+        gray = piece.convert("L")
+        paper = gray.filter(ImageFilter.GaussianBlur(float(how["flatten"])))
+        if hasattr(ImageMath, "lambda_eval"):
+            piece = ImageMath.lambda_eval(
+                lambda a: a["convert"](a["min"](a["g"] * 255 / a["max"](a["p"], 1), 255), "L"), g=gray, p=paper)
+        else:
+            piece = ImageMath.eval("convert(min(g * 255 / max(p, 1), 255), 'L')", g=gray, p=paper)
+    if piece.mode not in ("RGB", "L"):
+        piece = piece.convert("RGB")
+    if "levels" in how:
+        low, high = (float(p) for p in str(how["levels"]).split(","))
+        counts = piece.convert("L").histogram()
+        total, seen, lo, hi = sum(counts), 0, None, 255
+        for value, n in enumerate(counts):
+            seen += n
+            if lo is None and seen > total * low / 100:
+                lo = value
+            if seen >= total * high / 100:
+                hi = value
+                break
+        lo = lo or 0
+        if hi > lo:
+            table = [min(255, max(0, round((v - lo) * 255 / (hi - lo)))) for v in range(256)]
+            piece = piece.point(table * len(piece.getbands()))
+    if "contrast" in how:
+        piece = ImageEnhance.Contrast(piece).enhance(float(how["contrast"]))
+    if "scale" in how:
+        factor = float(how["scale"])
+        piece = piece.resize((round(piece.width * factor), round(piece.height * factor)), Image.LANCZOS)
+    if "max" in how and max(piece.size) > how["max"]:
+        piece.thumbnail((how["max"], how["max"]), Image.LANCZOS)
+    return piece
+
+
 def run(args, client=None) -> int:
     try:
         from PIL import Image
@@ -147,6 +221,19 @@ def run(args, client=None) -> int:
         print("gwt-fetch crop needs Pillow: pip install 'gramps-web-toolkit[crop]' (or pip install Pillow)",
               file=sys.stderr)
         return 2
+    how = recipe(args)
+    saved = getattr(args, "save_recipe", None)
+    if saved:
+        try:
+            with open(saved, "x", encoding="utf-8") as fh:
+                json.dump(how, fh)
+        except OSError as exc:
+            raise SystemExit(f"gwt-fetch crop: --save-recipe {saved}: {exc}") from None
+    view_width = getattr(args, "view_width", None) or VIEW_WIDTH
+    min_zoom = getattr(args, "min_zoom", None)
+    # what changes the pixels, apart from --max, which the tool always had: it names the piece and its row
+    tag = "".join(f"_{k[0]}{how[k]}" for k in RECIPE_KEYS if k != "max" and how.get(k) not in (None, 0))
+    tag = tag.replace(",", "-")
     for name in args.images:
         src = Path(name)
         if not src.is_file():
@@ -161,17 +248,24 @@ def run(args, client=None) -> int:
         src_sha = sha256_file(src)
         with Image.open(src) as im:
             im.load()
-            for cut, (x, y, w, h) in pieces(args, im.size):
-                stem = f"{src.stem}_{cut}"
-                label = f"crop {x},{y},{w},{h} of {src.name} sha256:{src_sha}"
-                url = in_root(row.get("image_url") or here, (x, y, w, h), im.size)
+            turned = how.get("rotate") == 180
+            if turned:
+                im = im.rotate(180)
+            cuts = pieces(args, im.size)
+            for cut, (x, y, w, h) in cuts:
+                zoom = view_width / w
+                if min_zoom and zoom < min_zoom:
+                    raise SystemExit(f"gwt-fetch crop: {cut} of {src.name} reaches {zoom:.1f}x, below --min-zoom "
+                                     f"{min_zoom}: cut at most {int(view_width / min_zoom)} px wide; nothing cut")
+            for cut, (x, y, w, h) in cuts:
+                stem = f"{src.stem}_{cut}{tag}"
+                label = f"crop {x},{y},{w},{h} of {src.name} sha256:{src_sha}{' ' + tag if tag else ''}"
+                box = (im.width - x - w, im.height - y - h, w, h) if turned else (x, y, w, h)  # in the saved file
+                url = in_root(row.get("image_url") or here, box, im.size)
+                print(f"aumento {view_width / w:.1f}x (recorte de {w} px a {view_width}): {stem}", file=sys.stderr)
                 if store.done(stem, label, url, row.get("manifest_url", "")):
                     continue
-                piece = im.crop((x, y, x + w, y + h))
-                if args.max and max(piece.size) > args.max:
-                    piece.thumbnail((args.max, args.max), Image.LANCZOS)
-                if piece.mode not in ("RGB", "L"):
-                    piece = piece.convert("RGB")
+                piece = develop(im.crop((x, y, x + w, y + h)), how)
                 buf = io.BytesIO()
                 piece.save(buf, "JPEG", quality=92)
                 p = store.write(stem, [buf.getvalue()], "image/jpeg", label, url, row.get("manifest_url", ""))

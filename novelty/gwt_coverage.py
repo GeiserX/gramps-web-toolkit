@@ -14,8 +14,9 @@ import argparse, csv, datetime, fcntl, os, re, sys
 # date, agent. English names on the command line; the file carries the log's own column names.
 COLS = ['branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'date', 'agent']
 HEAD = ['rama', 'libro', 'ark_o_item', 'vue_imagen', 'a\u00f1os', 'comuna', 'hallazgo_o_vacio', 'fecha', 'agente']
-RESULTS = ('hallazgo', 'vacio', 'bloqueado', 'parcial')
-_ALIAS = {'finding': 'hallazgo', 'empty': 'vacio', 'blocked': 'bloqueado', 'partial': 'parcial', 'vac\u00edo': 'vacio'}
+# ilegible-tinta: the ink cannot be read; not the same as vacio (read, and nothing there)
+RESULTS = ('hallazgo', 'vacio', 'bloqueado', 'parcial', 'ilegible-tinta')
+_ALIAS = {'finding': 'hallazgo', 'empty': 'vacio', 'blocked': 'bloqueado', 'partial': 'parcial', 'unreadable-ink': 'ilegible-tinta', 'vac\u00edo': 'vacio'}
 
 
 def span(s):

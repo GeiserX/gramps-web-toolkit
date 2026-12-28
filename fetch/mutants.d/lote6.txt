@@ -1,0 +1,5 @@
+gwt_fetch/crop.py |         return [half(size, "left"), half(size, "right")] |         return [half(size, "left")] | --halves cuts both sides
+gwt_fetch/crop.py |                 im = im.rotate(180) |                 pass | a turned page is cut upright
+gwt_fetch/crop.py | (im.width - x - w, im.height - y - h, w, h) if turned else | (x, y, w, h) if turned else | the row keeps the saved file's box
+gwt_fetch/crop.py |                 if min_zoom and zoom < min_zoom: |                 if False: | a cut below the floor is refused
+gwt_fetch/crop.py |         if not isinstance(out, dict) or set(out) - set(RECIPE_KEYS): |         if False: | an unknown recipe key is refused

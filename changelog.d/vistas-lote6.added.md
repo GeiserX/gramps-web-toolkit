@@ -1,0 +1,3 @@
+- `gwt-viewmap folio-alta`, `folio` and `vista` (view to folio and back), `giro` (orientation per view) and `corte` (first view of a book inside a film).
+- `gwt-coverage`: result `ilegible-tinta` (`unreadable-ink`) for a view whose ink cannot be read.
+- `gwt-fetch crop`: `--halves`, per-unit processing recipes (`--recipe`, `--save-recipe`, `--flatten`, `--levels`, `--contrast`, `--scale`, `--rotate`), and the magnification of every cut, with `--min-zoom` to refuse one that falls short.

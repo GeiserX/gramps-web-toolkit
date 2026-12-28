@@ -318,6 +318,180 @@ def cmd_portadillas(args):
     return 0 if candidates else 1
 
 
+def read_table(path, columns):
+    """Rows of a TSV with these columns, or None (with a message) when it cannot be used."""
+    try:
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            rows = list(csv.DictReader(fh, delimiter='\t'))
+    except OSError:
+        print('no puedo leer ' + path, file=sys.stderr)
+        return None
+    if rows and not all(k in rows[0] for k in columns):
+        print('columnas: ' + ', '.join(columns), file=sys.stderr)
+        return None
+    return rows
+
+
+def add_row(path, columns, values):
+    if any(c in str(v) for v in values for c in '\t\r\n'):
+        print('ni tabuladores ni saltos de linea', file=sys.stderr)
+        return 2
+    new = not os.path.exists(path)
+    with open(path, 'a', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        if new:
+            fh.write('\t'.join(columns) + '\n')
+        fh.write('\t'.join(str(v) for v in values) + '\n')
+    return 0
+
+
+# Folios. A face is 2*folio (+1 for the verso); an anchor says which face a view shows first, and how many
+# faces each view of the book shows (2 for a double page: the verso of one leaf and the recto of the next).
+FOLIOS = ('libro', 'vue', 'folio', 'lado', 'caras')
+
+
+def folio_anchors(path, libro):
+    """(sorted [(vue, face)], faces per view) of one book; a later row for a view replaces the earlier one."""
+    rows = read_table(path, FOLIOS)
+    if rows is None:
+        return None
+    mine = [r for r in rows if r['libro'] == libro]
+    try:
+        anchors = {int(r['vue']): 2 * int(r['folio']) + ('r', 'v').index(r['lado']) for r in mine}
+        steps = {int(r['caras']) for r in mine}
+    except (ValueError, TypeError):
+        print('hoja de folios ilegible', file=sys.stderr)
+        return None
+    if len(steps) > 1 or not steps <= {1, 2}:
+        print('caras: 1 o 2, la misma en todo el libro', file=sys.stderr)
+        return None
+    return sorted(anchors.items()), (steps.pop() if steps else 0)
+
+
+def face_text(face):
+    return f'{face // 2}{"rv"[face % 2]}'
+
+
+def around(anchors, key, value):
+    """The nearest anchor at or below, and at or above, on this coordinate."""
+    low = max((a for a in anchors if a[key] <= value), key=lambda a: a[key], default=None)
+    high = min((a for a in anchors if a[key] >= value), key=lambda a: a[key], default=None)
+    return low, high
+
+
+def answer(found, show):
+    """One confirmed answer needs the anchors on both sides to agree; anything else exits 1 and says why."""
+    values = {v for v in found if v is not None}
+    if len(values) == 1 and None not in found:
+        print(show(values.pop()))
+        return 0
+    if len(values) == 1:
+        print(show(values.pop()) + '\tsin confirmar: solo hay un folio leido a ese lado')
+    else:
+        print('las anclas no coinciden (falta, sobra o se repite una hoja): ' +
+              ' / '.join(sorted(show(v) for v in values)) + '; lee una vista intermedia', file=sys.stderr)
+    return 1
+
+
+def cmd_folio_alta(args):
+    if args.vue < 1 or args.folio < 1:
+        print('vue y folio desde 1', file=sys.stderr)
+        return 2
+    got = folio_anchors(args.hoja, args.libro) if os.path.exists(args.hoja) else ([], 0)
+    if got is None:
+        return 2
+    if got[1] and got[1] != args.caras:
+        print(f'este libro va anotado con {got[1]} caras por vista', file=sys.stderr)
+        return 2
+    return add_row(args.hoja, FOLIOS, (args.libro, args.vue, args.folio, args.lado, args.caras))
+
+
+def cmd_folio(args):
+    got = folio_anchors(args.hoja, args.libro)
+    if got is None:
+        return 2
+    anchors, step = got
+    if not anchors:
+        print('sin folios leidos para ese libro', file=sys.stderr)
+        return 1
+    found = [None if a is None else a[1] + (args.vue - a[0]) * step for a in around(anchors, 0, args.vue)]
+    return answer(found, lambda f: ' '.join(face_text(f + i) for i in range(step)))
+
+
+def cmd_vista(args):
+    got = folio_anchors(args.hoja, args.libro)
+    if got is None:
+        return 2
+    anchors, step = got
+    if not anchors:
+        print('sin folios leidos para ese libro', file=sys.stderr)
+        return 1
+    face = 2 * args.folio + ('r', 'v').index(args.lado)
+    found = [None if a is None else a[0] + (face - a[1]) // step for a in around(anchors, 1, face)]
+    return answer(found, str)
+
+
+# Orientation of a view. `todas` stands for the whole unit.
+GIROS = ('libro', 'vue', 'grados')
+
+
+def cmd_giro(args):
+    if args.grados is not None:
+        if args.vue is None or not (args.vue == 'todas' or args.vue.isascii() and args.vue.isdecimal()):
+            print('para anotar: --vue N o --vue todas', file=sys.stderr)
+            return 2
+        return add_row(args.hoja, GIROS, (args.libro, args.vue, args.grados))
+    rows = read_table(args.hoja, GIROS)
+    if rows is None:
+        return 2
+    turns = {r['vue']: r['grados'] for r in rows if r['libro'] == args.libro}
+    if args.vue is None:
+        for vue, grados in turns.items():
+            print(f'{vue}\t{grados}')
+        return 0 if turns else 1
+    print(turns.get(args.vue, turns.get('todas', '0')))
+    return 0
+
+
+# Where a book starts inside a film: each view looked at is `antes` (before the book) or `dentro` (in it, or
+# past its first view), and the next one to open halves what is left.
+CORTES = ('film', 'libro', 'vue', 'lado')
+
+
+def cmd_corte(args):
+    if args.lado is not None:
+        if args.vue is None or args.vue < 1:
+            print('para anotar: --vue N con --lado antes o dentro', file=sys.stderr)
+            return 2
+        status = add_row(args.hoja, CORTES, (args.film, args.libro, args.vue, args.lado))
+        if status:
+            return status
+    rows = read_table(args.hoja, CORTES) if os.path.exists(args.hoja) else []
+    if rows is None:
+        return 2
+    try:
+        mine = {int(r['vue']): r['lado'] for r in rows if (r['film'], r['libro']) == (args.film, args.libro)}
+    except (ValueError, TypeError):
+        print('hoja de cortes ilegible', file=sys.stderr)
+        return 2
+    low = max((v for v, side in mine.items() if side == 'antes'), default=0)
+    high = min((v for v, side in mine.items() if side == 'dentro'), default=None)
+    if high is not None and high <= low:
+        print(f'se contradicen: dentro en {high} y antes en {low}; repite esas vistas', file=sys.stderr)
+        return 1
+    if high == low + 1:
+        print(f'empieza en la vista {high}')
+        return 0
+    top = high if high is not None else args.total + 1 if args.total else None
+    if top is None:
+        print('falta --total (imagenes del film) o una vista ya dentro del libro', file=sys.stderr)
+        return 2
+    if top <= low + 1:
+        print('no empieza en este film', file=sys.stderr)
+        return 1
+    print(f'abre la vista {(low + top) // 2}')
+    return 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-viewmap', description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -351,6 +525,32 @@ def main(argv=None):
     p.add_argument('--seccion', choices=SECTION_TITLES)
     p.add_argument('--json', action='store_true')
     p.set_defaults(fn=cmd_portadillas)
+    fa = sub.add_parser('folio-alta', help='note the folio a view shows first')
+    fa.add_argument('--vue', type=int, required=True)
+    fa.add_argument('--folio', type=int, required=True)
+    fa.add_argument('--lado', choices=('r', 'v'), required=True)
+    fa.add_argument('--caras', type=int, choices=(1, 2), required=True, help='faces per view: 2 for a double page')
+    fa.set_defaults(fn=cmd_folio_alta)
+    fo = sub.add_parser('folio', help='which folio a view shows')
+    fo.add_argument('--vue', type=int, required=True)
+    fo.set_defaults(fn=cmd_folio)
+    vi = sub.add_parser('vista', help='which view shows a folio')
+    vi.add_argument('--folio', type=int, required=True)
+    vi.add_argument('--lado', choices=('r', 'v'), required=True)
+    vi.set_defaults(fn=cmd_vista)
+    gi = sub.add_parser('giro', help='note or ask how a view is turned (0 or 180 and so on)')
+    gi.add_argument('--vue', help='a view number, or todas for the whole unit')
+    gi.add_argument('--grados', type=int, choices=(0, 90, 180, 270), help='with --vue: note it; without: ask')
+    gi.set_defaults(fn=cmd_giro)
+    co = sub.add_parser('corte', help='find the first view of a book inside a film by halving')
+    co.add_argument('--film', required=True)
+    co.add_argument('--vue', type=int)
+    co.add_argument('--lado', choices=('antes', 'dentro'), help='with --vue: what that view showed')
+    co.add_argument('--total', type=int, help='images in the film')
+    co.set_defaults(fn=cmd_corte)
+    for command in (fa, fo, vi, gi, co):
+        command.add_argument('--hoja', required=True, help='the TSV sheet this command keeps')
+        command.add_argument('--libro', required=True)
     args = ap.parse_args(argv)
     return args.fn(args)
 

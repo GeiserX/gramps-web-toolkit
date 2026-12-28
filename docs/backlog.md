@@ -419,6 +419,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#873): `gwt-viewmap folio-alta`, `folio` y `vista`.
+
 ## 46. Nada liga un indice con el tomo que describe
 
 **Que pasa.** El indice Matrimonios 1708-1724 (DGS 168885501) describe en realidad el tomo 1703-1726 (DGS 161675801); por eso se declaro un negativo en el tomo equivocado. Falta una linea "indice X describe tomo Y" en la hoja del libro.
@@ -539,6 +541,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#873): resultado `ilegible-tinta` (`unreadable-ink`) en `gwt-coverage`.
+
 ## 60. No hay ruta de descarga masiva con la sesion del visor
 
 **Que pasa.** La descarga directa da 403 y el toolkit no tiene fetch con sesion: se resolvio con `execute-js` en la pestana y base64 por imagen, unas 50 lineas por unidad. Una orden de descarga por rango de vistas (`--ark --from --to --out DIR`) lo sustituiria.
@@ -637,6 +641,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#873): `gwt-fetch crop IMG... --halves --max 1900 --contrast 1.5`.
+
 ## 71. Falta registrar la orientacion por vue
 
 **Que pasa.** Hay hojas sueltas y unidades enteras encuadernadas al reves (DEMO-259/6 v0014L y v0016; DEMO-259/5, DEMO-259/16 y DEMO-259/18 enteras). Sin eso, una pagina al reves se clasifica como blanca.
@@ -644,6 +650,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Una vista al reves: se clasifica como blanca.
 
 **Coste.** S
+
+**Cerrada** (#873): `gwt-viewmap giro` registra la orientacion por vista o unidad; `gwt-fetch crop --rotate 180` la lee. Nada la detecta sola.
 
 ## 72. La ayuda de `gwt-fetch` no recoge el caso AD41 tal cual se comprobo
 
@@ -666,6 +674,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Coste.** M
 
 **Origen.** Nota de lector-soriano, 2026-12-28 (hueco). Relacionada con la 45: aquella pide vista a folio, esta pide el tramo del libro.
+
+**Cerrada** (#873): `gwt-viewmap corte` dice que imagen abrir, por mitades, hasta dar con la primera del libro. Sigue habiendo que mirar esas imagenes.
 
 ## 74. `missing-acts` devuelve cero sin decir que ha excluido todo por privacidad
 
@@ -751,6 +761,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#873): `gwt-fetch crop --save-recipe` y `--recipe`, una receta por unidad.
+
 ## 82. Los píxeles por centímetro de una unidad no se saben hasta sufrirla
 
 **Qué pasa.** En DEMO-259/5 cada página viene a 0,58x: los nombres se localizan pero no se certifican, y el año del bloque v0130-v0133 quedó sin certificar en parte por eso. La resolución real de la unidad debería saberse antes de empezar a leer, no después de una noche.
@@ -766,6 +778,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Que la herramienta devuelva ese número con cada recorte, o que se niegue a dar un recorte que no llega al aumento que la regla pide. Así la regla 94 se comprueba sola.
 
 **Coste.** S
+
+**Cerrada** (#873): cada recorte dice su aumento (1300/ancho) y `--min-zoom` se niega; el minimo no va activo por defecto.
 
 ## 84. No hay forma de preguntar qué imagen del ark es la vue N
 

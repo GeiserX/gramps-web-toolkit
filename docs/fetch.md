@@ -367,6 +367,13 @@ Pieces are named `<original>_box-x-y-w-h.jpg`, `<original>_grid2x3-r1c2.jpg` or 
 
 `crop` needs Pillow: `pipx install 'gramps-web-toolkit[crop]'`, or `pip install Pillow` beside a clone. Without it, `crop` prints how to install it and exits 2.
 
+### Both halves, a unit's recipe and the magnification
+
+- `--halves` cuts the left and right half of every image given, so a whole unit is one call: `gwt-fetch crop unit/*.jpg --halves --max 1900 --contrast 1.5`.
+- Processing, applied in this order: `--rotate 180` (a page bound upside down; the manifest row keeps the box in the saved file's pixels), `--flatten R` (divides the paper by its blur of radius R; grey output), `--levels LOW,HIGH` (percentiles stretched to black and white), `--contrast F`, `--scale F`, `--max N`. A processed piece has the values in its name and label, so it never passes for the plain cut.
+- `--save-recipe unit.json` writes the processing used (a new file); `--recipe unit.json` applies it to the next image of the unit, and a flag given on top wins. What was learned about a paper and an ink is then read, not worked out again.
+- Every cut prints its magnification on stderr: the view width (`--view-width`, default 1300, what a reader's viewer shows at most) over the cut's width in source pixels. `--min-zoom 8` (800 %) refuses, before writing anything from that image, a cut that does not reach it.
+
 ## `digibib`: DIGIBIB viewers without IIIF
 
 DIGIBÍS's DIGIBIB runs BVPH, the Biblioteca Virtual de Defensa, Galiciana and many regional digital libraries. None of these installs serve IIIF. The viewer URL is `.../catalogo_imagenes/grupo.do?path=N`. Each page view (`&presentacion=pagina&posicion=K`) names one image as `imagen_id.do?idImagen=M`, and that URL with `&formato=jpg` returns the full JPEG. `gwt-fetch digibib` walks those page views. When the object is a single file, `grupo.do` serves the file itself (often a PDF); it is saved as `0001_document.pdf`.
