@@ -134,4 +134,4 @@ def test_text_output_does_not_count_catalogue_as_an_act(tmp_path, capsys):
     assert '\tsolo-inventario\t' + CAT in capsys.readouterr().out
     assert Atlas.main(base + ['--tipo', 'bautismo']) == 1
     out, err = capsys.readouterr()
-    assert out == '' and 'no es un resultado negativo de actas' in err
+    assert out == '' and 'that is not a negative answer about the acts' in err

@@ -140,16 +140,16 @@ def query(args):
         print('gwt-atlas: tipo ArxParr no reconocido', file=sys.stderr)
         return 2
     if args.anio is not None and not 0 < args.anio <= 9999:
-        print('gwt-atlas: el año debe estar entre 1 y 9999', file=sys.stderr)
+        print('gwt-atlas: the year has to be between 1 and 9999', file=sys.stderr)
         return 2
     if not fold(args.parroquia) or (args.localidad is not None and not fold(args.localidad)):
-        print('gwt-atlas: falta una parroquia o localidad válida', file=sys.stderr)
+        print('gwt-atlas: a valid parish or place is missing', file=sys.stderr)
         return 2
     builtin = args.atlas == 'builtin:arxparr'
     try:
         rows = read_catalog(Path(__file__).with_name('arxparr-public.tsv') if builtin else args.atlas)
     except (OSError, UnicodeError, csv.Error):
-        print('gwt-atlas: no se pudo leer el catálogo ArxParr como TSV UTF-8', file=sys.stderr)
+        print('gwt-atlas: the ArxParr catalogue could not be read as UTF-8 TSV', file=sys.stderr)
         return 2
     except ValueError as exc:
         print(f'gwt-atlas: {exc}', file=sys.stderr)
@@ -180,9 +180,9 @@ def query(args):
         if uncertain:
             print(f'gwt-atlas: {len(uncertain)} libro(s) con fechas sin confirmar; consulta --json', file=sys.stderr)
         if not rows:
-            print('gwt-atlas: sin coincidencias en el catálogo local; no es un resultado negativo de actas', file=sys.stderr)
+            print('gwt-atlas: no match in the local catalogue; that is not a negative answer about the acts', file=sys.stderr)
             for label, url in URLS.items():
                 print(f'{label}: {url}', file=sys.stderr)
         elif builtin:
-            print('gwt-atlas: muestra pública, no censo completo de libros', file=sys.stderr)
+            print('gwt-atlas: a public sample, not a full census of the books', file=sys.stderr)
     return 0 if rows else 1

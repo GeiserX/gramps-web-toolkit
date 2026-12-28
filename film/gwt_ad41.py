@@ -131,7 +131,7 @@ def view(canvases, url, number):
     row = _object(canvases[number - 1])
     # Missing or malformed privacy is not permission, even with an image URL present.
     if row.get('ligeoRestrictedAccess') is not False:
-        raise Unavailable('vista restringida o sin confirmación explícita de acceso público')
+        raise Unavailable('view restricted, or public access not explicitly confirmed')
     base = url.removesuffix('/manifest')
     canvas_id = row.get('@id')
     permalink = row.get('ligeoPermalink')
@@ -306,7 +306,7 @@ def _read(opener, gate, url, accept, limit):
                                     'User-Agent': 'gramps-web-toolkit AD41 IIIF'}, method='GET')
         with opener.open(req, timeout=20) as resp:
             if resp.status != 200 or resp.geturl() != url:
-                raise Unavailable('respuesta parcial o redirección; no se intenta otra ruta')
+                raise Unavailable('partial answer or redirect; no other route is tried')
             declared = resp.headers.get('Content-Length')
             if declared is not None and (not declared.isascii() or not declared.isdecimal() or int(declared) > limit):
                 raise Unavailable('respuesta mayor que el límite o longitud inválida')
@@ -318,7 +318,7 @@ def _read(opener, gate, url, accept, limit):
                 prefix = resp.read(65536) if media == 'text/html' else b''
                 if _challenge(prefix, url):
                     gate.hit(LANE, 'AD41 challenge')
-                raise Unavailable('tipo de respuesta no autorizado; no se intenta otra ruta')
+                raise Unavailable('answer type not allowed; no other route is tried')
             body = resp.read(limit + 1)
             if len(body) > limit or (declared is not None and len(body) != int(declared)):
                 raise Unavailable('respuesta truncada o mayor que el límite')
@@ -337,7 +337,7 @@ def _read(opener, gate, url, accept, limit):
             raise (Missing if exc.code == 404 else Unavailable)(
                 f'AD41 devolvió HTTP {exc.code}; sin reintento ni alternativa') from None
     except (URLError, TimeoutError):
-        raise Unavailable('AD41 no respondió; no se reintentó') from None
+        raise Unavailable('AD41 did not answer; nothing was retried') from None
 
 
 def _decoder():
@@ -459,7 +459,7 @@ def probe(a, opener, gate):
             print(f'gwt-ad41: para seguir: --desde {low}' + (f' --hasta {high}' if high else ''), file=sys.stderr)
         return 3
     except OSError:
-        print('gwt-ad41: no se pudo leer el estado local', file=sys.stderr)
+        print('gwt-ad41: the local state could not be read', file=sys.stderr)
         return 4
     print(json.dumps(result, ensure_ascii=False))
     return 0
@@ -547,7 +547,7 @@ def main(argv=None, *, opener=None, gate=None):
         print(f'gwt-ad41: {exc}' if isinstance(exc, Unavailable) else 'gwt-ad41: sitio en pausa', file=sys.stderr)
         return 3
     except OSError:
-        print('gwt-ad41: no se pudo leer o guardar el resultado local', file=sys.stderr)
+        print('gwt-ad41: the local result could not be read or saved', file=sys.stderr)
         return 4
     print(json.dumps(result, ensure_ascii=False))
     return 0
