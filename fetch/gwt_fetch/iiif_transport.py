@@ -63,6 +63,8 @@ def read_manifest(policy, opener, gate, lane, url, headers=None):
                 gate.block(24, note)
             elif exc.code == 429 or (exc.code == 503 and exc.headers.get('Retry-After')):
                 gate.hit(lane, note, retry_after=exc.headers.get('Retry-After'), server_date=exc.headers.get('Date'))
-            raise Refused(f'HTTP {exc.code}') from None
+            blocked = exc.code == 403 and policy.name == 'AD37'
+            why = ': a deliberate block; do not retry or change the User-Agent' if blocked else ''
+            raise Refused(f'HTTP {exc.code}{why}') from None
     except (URLError, TimeoutError):
         raise Refused('no response') from None

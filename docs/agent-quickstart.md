@@ -18,6 +18,10 @@ python3 kinship/gwt_consulta.py --help
 
 Each tool is one Python file that finds its neighbours by its own path, so it runs from the checkout. To get the `gwt-*` commands on your path instead, run `pipx install .` in the checkout (or `uv venv --python 3.11 && uv pip install .`). Update with `git pull` and install again.
 
+### Tools for images: do not rebuild them
+
+Before cutting tiles by hand or with ImageMagick, use these (same checkout, or `gwt-*` once installed): `gwt-film` (image numbers from verified anchors), `gwt-fulltext` (FamilySearch full-text addresses and transcript checks), `gwt-ad37` and `gwt-ad41` (archive addresses), `gwt-fetch crop` (boxes, grids, halves) and `gwt-fetch locate` (where a word is). `gwt-install-doctor` checks an install.
+
 ## 2. Get a tree dump
 
 Every question below reads a `gwt-check dump` file (JSON, gzipped or not). Ask for the dump without living people (`tree-sin-vivos`, living people hidden). The tree server makes it in batches, not on a fixed schedule. Any other dump may contain living people: the tools do not describe them, so do not use such a dump to look them up. A dump goes stale in hours: `gwt-who` prints its date and warns when it is more than 24 hours old. Ask for a new one rather than working from an old copy. Do not copy a dump into a repository or a shared place.

@@ -253,3 +253,8 @@ gwt_fetch/europeana.py | if getattr(args, "rows", 20) < 1: | if False: | europea
 gwt_fetch/geo.py | if limit < 1:  # a limit of 0 used to return one row: the break below fires after the first append | if False: | geo --limit must be 1 or more
 gwt_fetch/murcia.py | if getattr(args, "page_retries", 2) < 0: | if False: | --page-retries must be 0 or more
 gwt_fetch/murcia.py | if not math.isfinite(wait) or wait < 0: | if not math.isfinite(wait): | --retry-wait must be 0 or more
+gwt_fetch/net.py | if is_ad37_refusal(url, r.status_code): | if False: | a deliberate AD37 block is handed on without saying so
+gwt_fetch/store.py | check_download(part, ext, image_url) | pass | an empty file is published as a download
+gwt_fetch/probe.py | if there(lo + 2): | if False: | a unit with gaps gets a total
+gwt_fetch/probe.py | if kind == "control" and exists: | if False: | a probe that says yes to everything passes
+gwt_fetch/probe.py | client.stop_on_refusal = True | pass | a 403 is not a stop

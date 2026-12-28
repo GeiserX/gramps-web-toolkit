@@ -35,8 +35,18 @@ def redact(text: str) -> str:
 RAWSTORE_HELP = "move each downloaded binary to the gwt-rawstore bucket once it confirms it, and delete the local copy"
 
 
+AD41_NOTE = """AD41 (archives41.fr), checked: with this tool's own descriptive User-Agent and the viewer as
+Referer the answer is 200; with curl's default User-Agent it is 403. gwt-fetch sends both by
+itself, so run it as it is. A browser also gets in, but it is not used and the User-Agent is
+never faked. To read one view use gwt-ad41. A 403 with this format means stop."""
+
+SITE_NOTES = AD41_NOTE + """
+AD37 (archives.touraine.fr): a 403 is a deliberate block. Do not retry or change the User-Agent."""
+
+
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="gwt-fetch", description=__doc__)
+    p = argparse.ArgumentParser(prog="gwt-fetch", description=__doc__, epilog=SITE_NOTES,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--delay", type=float, default=1.0, help="seconds between requests to one host (default 1)")
     p.add_argument("--stop-on-refusal", action="store_true",
                    help="stop the batch without fallback or retry on HTTP 403 or 429 (IIIF only)")
@@ -73,12 +83,17 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("ark", help="the 12 letters and digits of the unit's ark")
     s.add_argument("--out", help="write the snippet to this file instead of stdout")
 
-    s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL")
+    s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL",
+                       epilog=AD41_NOTE, formatter_class=argparse.RawDescriptionHelpFormatter)
     s.add_argument("url", nargs="?", help="manifest URL or viewer URL (omit with --image-base)")
     s.add_argument("--image-base", metavar="URL",
                    help="a IIIF Image API base or its info.json, no manifest needed; {page} in it takes each --pages number, {page:04} or {page:04d} zero-pads it")
     s.add_argument("--pad", type=int, default=0, metavar="N",
                    help="zero-pad every plain {page} in --image-base to N digits; an explicit {page:04} wins")
+    s.add_argument("--count", action="store_true",
+                   help="with --image-base and {page}: how many views the unit has, in a few info.json requests; no images")
+    s.add_argument("--probe", metavar="UNITS",
+                   help="with --image-base and {unit}: which unit numbers exist (e.g. 1-40,99), with negative controls; no images")
     s.add_argument("--native", action="store_true",
                    help="fetch each canvas at the width its info.json gives, refusing a rescaled file")
     s.add_argument("--region", metavar="X,Y,W,H",
@@ -158,6 +173,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--max", type=int, help="shrink each piece so its longest side is at most this many pixels")
     s.add_argument("--out", help="write pieces and their manifest.tsv rows here (default: beside each image)")
 
+    s = sub.add_parser("locate", help="where a name or a year appears on a saved image (needs tesseract)",
+                       description="Run Tesseract on an image or a box of it and print the coordinates of the words "
+                                   "asked for, in pixels of the original. Made for print and clear hands: no hit "
+                                   "never proves the word is absent. Exit 0 found, 1 not found, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--word", action="append", required=True, help="a name or a year; repeatable")
+    s.add_argument("--box", help="x,y,w,h in pixels: look only there (needs Pillow)")
+    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
+
     s = sub.add_parser("geo", help="geocode Spanish places through CartoCiudad; prints TSV with INE codes")
     s.add_argument("places", nargs="+")
     s.add_argument("--types", default="Municipio,poblacion",
@@ -189,6 +213,12 @@ def parser() -> argparse.ArgumentParser:
                     help="rows requested per page (default 20)")
     tc.add_argument("--max-pages", type=int, default=100,
                     help="request ceiling, 1 to 100 including the terminal-page candidate (default 100); reaching it is incomplete")
+    tu = t.add_parser("units", help="the registers of one parish: date, cote, medias, kind and ark",
+                      description="Year to ark map of one parish from the table search (80 rows a page). "
+                      "Exit 1 when nothing matches or the page ceiling is reached.")
+    tu.add_argument("--parish", required=True, help="commune or parish as the site writes it in the Lieu column")
+    tu.add_argument("--cote", help="keep one cote and what hangs under it, e.g. DEMO-9/999")
+    tu.add_argument("--max-pages", type=int, default=20, help="request ceiling, 1 to 100 (default 20)")
     tp = t.add_parser("pages", help="list the pages of one register, or download a few")
     tp.add_argument("ark", help="the ark name from `search`")
     tp.add_argument("--pages", help="1-based page numbers, e.g. 1-5,9,12-")
@@ -303,6 +333,13 @@ def main(argv=None, bucket=None) -> int:
         return murcia_cite.run(args)
     if args.cmd == "archive-map":
         return catalogo_fuentes.run(args)
+    if args.cmd == "locate":
+        from . import locate
+        return locate.run(args)
+    if args.cmd == "iiif" and (args.count or args.probe) and not args.image_base:
+        p.error("--count and --probe need --image-base")
+    if args.cmd == "iiif" and args.count and args.probe:
+        p.error("--count and --probe are two different questions; give one")
     if args.cmd == "iiif" and args.locators and (not args.list or args.image_base):
         p.error("--locators requires --list with an IIIF Presentation manifest or viewer URL")
     if args.cmd == "leads":

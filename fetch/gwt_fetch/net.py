@@ -17,6 +17,15 @@ class ArchiveRefused(requests.HTTPError):
     """A batch must stop on a source refusal when strict mode is requested."""
 
 
+AD37_HOST = "archives.touraine.fr"
+AD37_BLOCK = ("AD37 answered HTTP 403: a deliberate block by the archive, not a fault. Do not retry, and do not "
+              "change the User-Agent, the network route or the browser to get past it: stop and wait hours")
+
+
+def is_ad37_refusal(url: str, status: int) -> bool:
+    return status == 403 and urlsplit(url).hostname == AD37_HOST
+
+
 class Client:
     def __init__(self, delay: float = 1.0, retries: int = 4, timeout: float = 60.0, session=None, *, stop_on_refusal: bool = False):
         self.delay = delay
@@ -50,6 +59,9 @@ class Client:
                 time.sleep(backoff)
                 backoff *= 2
                 continue
+            if is_ad37_refusal(url, r.status_code):
+                r.close()
+                raise ArchiveRefused(f"{AD37_BLOCK} ({url})", response=r)
             if self.stop_on_refusal and r.status_code in {403, 429}:
                 r.close()
                 raise ArchiveRefused(f"HTTP {r.status_code} on {url}; stopped without retry", response=r)

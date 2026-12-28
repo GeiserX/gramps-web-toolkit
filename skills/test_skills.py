@@ -27,7 +27,7 @@ ROOT = os.path.dirname(HERE)
 DOCS = os.path.join(ROOT, "docs")
 SITE = "https://geiserx.github.io/gramps-web-toolkit/"
 for sub in ("core", "apply", "check", "fetch", "ledger", "gate", "fscache", "queue", "leads", "rank", "importxl",
-            "rawstore", "myheritage", "read", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run"):
+            "rawstore", "myheritage", "read", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run", "film"):
     sys.path.insert(0, os.path.join(ROOT, sub))
 
 from gwt_core import cli  # noqa: E402

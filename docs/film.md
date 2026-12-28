@@ -266,6 +266,8 @@ Pass the exact `https://www.archives41.fr/ark:/57457/.../manifest` link from the
 
 `gwt-ad41 image URL --vista 92 --salida muestra.jpg` writes one bounded JPEG to a new private local file. With `--recorte X,Y,ANCHO,ALTO` it saves that region at native size, up to four million pixels. Coordinates use the image service's dimensions shown by `view`, not the canvas layout. The file result contains the original permalink and the SHA-256 of the saved bytes. Saving images requires the existing `crop` extra (Pillow) to decode the JPEG before writing; the metadata commands need no decoder. The reader does not read an act, transcribe a name, prove kinship or contact Gramps.
 
+`gwt-ad41 url --comuna EXAMPLEVILLE --cote DEMO-900/6 --vue 10` builds the image service address from the call number and the view, with no requests: the unit goes with three digits (`..._900_006`) and the view with four (`_0010`). `--fondo e-depot` (default) or `4e`. Write `--comuna` exactly as the archive's path does. The address is not checked against the archive: add `/info.json` to read it, and use `view` to cite.
+
 **Field note, corrected (28/12).** The service does serve a region at native size, deterministically and without
 JavaScript: `.../FRAD041_E_DEPOT_<SERIE>_<UNIDAD>_<VISTA>.jpg/<x>,<y>,<w>,<h>/full/0/default.jpg`, verified on
 209/003. What it does not take is a `pct:x,y,w,h` region, and a malformed address answers 404: a 404 here is a

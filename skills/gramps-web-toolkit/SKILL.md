@@ -62,6 +62,10 @@ Do not edit the tree by hand in the web UI while an apply runs.
 
 The whole loop: https://geiserx.github.io/gramps-web-toolkit/agent-loop/ and the lessons behind it: https://geiserx.github.io/gramps-web-toolkit/hard-won/#3-a-no-result-during-a-block-is-not-a-negative
 
+## Reading images
+
+Before building your own tiles or addresses, check these: `gwt film --help`, `gwt fulltext --help`, `gwt ad37 --help`, `gwt ad41 --help`, `gwt fetch crop --help`, `gwt fetch locate --help`. If `gwt-film` is not found, install the toolkit (step 1); do not rewrite it.
+
 ## Living people
 
 What the tools do:

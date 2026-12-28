@@ -251,6 +251,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Abierta, hecha a medias** (#867): el skill, `agent-quickstart` y `gwt-brief` ya dicen que las herramientas existen. Falta instalarlas en las sesiones de los lectores: depende de como se lanzan (entorno o script de arranque fuera de este repo) y lo decide Marco.
+
 ## 30. `gwt-fulltext url` deberia negarse a imprimir direcciones con `q.groupName`
 
 **Que pasa.** Es la forma que no filtra: "Carceles" 38, "Soriano Carceles" 471, sin grupo 113.634. La forma buena es `c.collectionId=on` con `f.collectionId=`.
@@ -515,6 +517,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#867): `gwt-fetch touraine units --parish X --cote C` (probado sin red, con tablas inventadas).
+
 ## 63. No se detectan huecos ni series duplicadas
 
 **Que pasa.** Nazelles 6NUM6/163 no tiene 1759, 1762 ni 1763; Rochecorbon 6NUM6/203 tiene dos series paralelas que cubren los mismos anos. Sin aviso, un ano inexistente se puede dar por leido.
@@ -530,6 +534,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Pedir una imagen de AD37 con `gwt-fetch`.
 
 **Coste.** S
+
+**Cerrada** (#867): un 403 de archives.touraine.fr dice que es un bloqueo deliberado, para y no reintenta.
 
 ## 65. `gwt-ad37 list` y `halves` solo sirven con lo que carga la sesion normal y no esta documentado que arks entran
 
@@ -563,6 +569,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#867): `gwt-ad41 url --comuna X --cote DEMO-900/6 --vue 10`.
+
 ## 69. Falta sondear cuantas vues tiene una unidad sin ir una a una hasta el 404
 
 **Que pasa.** Hoy se cuenta a mano (DEMO-259/6 = 16, DEMO-259/7 = 25): falta un sondeo que diga el total sin pedir vista por vista.
@@ -570,6 +578,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Contar las vistas de una unidad: se pide una a una hasta el 404.
 
 **Coste.** S
+
+**Cerrada** (#867): `gwt-fetch iiif --image-base ... --count`.
 
 ## 70. Falta un `pages` que parta cada vue en mitades izquierda y derecha
 
@@ -594,6 +604,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** `gwt-fetch --help` y la guia: no dicen que con el UA del toolkit y el Referer basta.
 
 **Coste.** S
+
+**Cerrada** (#867): el caso consta en `gwt-fetch --help`, en `gwt-fetch iiif --help` y en `docs/fetch.md`.
 
 ## 73. Saber en qué imagen empieza un libro dentro de un film
 
@@ -675,6 +687,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#867): `gwt-fetch iiif --image-base ... --probe 1-40`, con controles negativos.
+
 ## 81. Falta una herramienta de vista con la receta por unidad
 
 **Qué pasa.** La cadena de lectura de una vista (percentiles, dividir y normalizar, recortar y ampliar) vive en scripts sueltos y el lector rehace los mismos parámetros para cada unidad. Lo que se aprendió en una unidad no queda en ningún sitio que la siguiente pueda leer.
@@ -707,6 +721,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Cerrada** (#867): `gwt-ad37 vue --ark A --vue N` (AD37: la vue N es el indice N-1 de la API).
+
 ## 85. El recorte depende de que el lease siga vivo en una pestaña del archivo
 
 **Qué pasa.** `curl` a `/images/<uuid>.jpg` contesta 403: el recorte solo funciona con `fetch` dentro de la pestaña, así que todo depende de que el lease siga vivo en una pestaña de archives.touraine.fr, y el script lleva la pestaña 1 fija: funciona por suerte cuando el resultado abre pestaña nueva.
@@ -731,6 +747,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#867): una descarga vacia, o una pagina web en vez de PDF o imagen, es un error y no deja fichero.
+
 ## 88. No hay localizador de palabras sobre la imagen
 
 **Qué pasa.** No hay OCR sobre el JPEG: todo lo lee la vista del lector. Un localizador de palabras sobre la imagen cambiaría la noche entera.
@@ -738,6 +756,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Un localizador que, sobre un recorte, diga en qué coordenadas aparece un nombre o un año, para ir al detalle en vez de barrer la página entera a ojo.
 
 **Coste.** L
+
+**Abierta, hecha a medias** (#867): `gwt-fetch locate` da coordenadas en impresos y letra clara con Tesseract. En manuscrito falla casi siempre: falta que Marco elija motor y modelo HTR.
 
 ## 89. Una búsqueda de catálogo por apellido y serie no se guarda ni entra en la cola de folios
 

@@ -1,0 +1,2 @@
+gwt_ad41.py | if not m or not FOLDER.fullmatch(commune) or not 1 <= vue <= 9999: | if not m: | a commune with a slash changes the path of the address
+gwt_ad37.py | index = args.vue - 1 | index = args.vue | viewer view N is taken for API index N

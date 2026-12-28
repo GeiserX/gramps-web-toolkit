@@ -46,6 +46,7 @@ For an agent that needs a next step, add `--orientation --municipality INE` to o
 
 ## What every download does
 
+- **An empty or wrong download is an error.** A 0-byte answer, or a web page sent where a PDF or an image was expected, saves no file and the run fails. An empty file left by an earlier run does not count as downloaded and is fetched again.
 - **One row per file** in `DIR/manifest.tsv`: `file`, `label` (the canvas label or document title), `image_url` (the exact URL that served the bytes), `manifest_url` (the manifest or document page), `sha256`, `fetched_at` (UTC).
 - **It never overwrites.** Files are written as `*.part` and renamed when complete, so a finished file on disk is always whole.
 - **Re-running is resuming.** The same command skips finished files. A finished file without a row (the run died between rename and append) gets its row on the next run. A file listed in the folder's `rawstore.tsv` counts as finished even when it is no longer on disk, so images moved to the bucket are not downloaded again.
@@ -204,6 +205,30 @@ Antenati traps from real downloads (two Italian birth registers of the 1850s and
 - The web viewer shows about 1600 px and `full/full` returns a Cloudflare 403, which led one researcher to settle for 1600 px. `full/max` returns the largest size allowed: 3530×2716 for one page, 2122×1684 for another, depending on the scan. `--native` asks for `full/<width>,` and gets the scan's own width.
 - A canvas label is only `pag. N`. To find an act, list the canvases (`--list`), fetch a few pages around the estimate into `/tmp`, read the «Num. d'ordine» on each, then fetch just the right page into your research folder.
 
+### `--count` and `--probe`: how many views, which units
+
+Both need `--image-base`, ask only `info.json` and download no image (invented address):
+
+```
+gwt-fetch iiif --image-base "https://img.example.org/iiif/X_006/X_006_{page:04}.jpg" --count
+gwt-fetch iiif --image-base "https://img.example.org/iiif/X_{unit:03}/X_{unit:03}_{page:04}.jpg" --probe 1-40
+```
+
+`--count` doubles and then halves the view number, so a unit of 25 views takes about ten requests. It takes views to run without gaps; when view N+2 answers past the end it gives no total. `--probe` prints `unit`, `status`, `answer` and `kind` for each unit (1 to 200), after two negative controls (999 and 998). If a control answers as existing the probe cannot tell units apart and exits 1. An absent answer is a 400, a 404 or the 256x256 error image. A 403 or 429 stops the run at once: a refusal is never read as absent. On archives41 the pace is one request every 3 s. It does not replace the manifest reader's access checks ([`gwt-ad41`](film.md#gwt-ad41-a-single-public-iiif-view-from-loir-et-cher)).
+
+### AD41: User-Agent and Referer
+
+Checked on archives41.fr: with the toolkit's own descriptive User-Agent and the viewer as Referer the answer is 200; with curl's default User-Agent it is 403. `gwt-fetch` sends both by itself. A browser also gets in, but it is not used and the User-Agent is never faked. A 403 with this format means stop.
+
+## `locate`: where a word is on a saved image
+
+```
+gwt-fetch locate page.jpg --word Testname --word 1650
+gwt-fetch locate page.jpg --word Testname --box 0,0,1500,2000
+```
+
+It runs Tesseract (install it with its language data, e.g. `tesseract-ocr-fra`; `--lang`, default `fra`) and prints `word`, `read`, `x`, `y`, `w`, `h`, `conf`, `match` in pixels of the original image, ready for `crop --box`. Matching ignores case and accents; a word of four letters or more may be `near` (a misread letter or two), a year is only `exact`. `--box` needs Pillow. Exit 0 found, 1 not found, 2 error. **Tesseract is made for print.** On a manuscript register it misses most words: no hit is never proof of absence.
+
 ## `touraine`: civil registers of Indre-et-Loire (AD37)
 
 `archives.touraine.fr` serves its digitised civil registers (cotes `6NUM...`) without a browser. `search` lists registers and `pages` lists or downloads their images. It is read only and keeps to one request a second whatever `--delay` says.
@@ -212,11 +237,14 @@ Antenati traps from real downloads (two Italian birth registers of the 1850s and
 gwt-fetch touraine search "Commune 1793-1802"      # ark, title, dates, cote (80 results a page, --start for the next)
 gwt-fetch touraine search --table "Commune naissances" --page 1   # table mode sorted by cote: ark, cote, date, place, kind, medias, title
 gwt-fetch touraine catalogue "Exampleville"        # year and cote, with source provenance; mocked fixtures only so far
+gwt-fetch touraine units --parish "Exampleville" --cote DEMO-9/999   # date, cote, medias, kind, ark of one parish
 gwt-fetch touraine pages ARK --list                # page number, page URL, page uuid
 gwt-fetch touraine pages ARK --pages 40-44 --out /tmp/reg
 ```
 
 - `pages` uses 1-based image ordinals: image 1 is API index 0. The API uses inclusive zero-based ranges and may return a list for the first range or an object keyed by index for later ranges. Requested page ranges are clipped to the available ordinals before enumeration. These ordinals are not manuscript folio labels or proof of historical `vNNN` citations. Compare the exact image UUID before citing. Older downloads made before this correction omitted the first image and had shifted `pNNNN` filenames; do not reuse those filenames as view evidence or silently relabel old manifests. Use a trusted private local output folder owned by the current user; a new output folder is created with mode 0700. Existing folders accessible to others and legacy manifests without mode 0600 are refused, even on a repeat that would not download anything. Review and restrict the folder and manifest yourself or use a new private output folder. If an interruption leaves a finished image without a manifest row, Touraine can recover the row without fetching the image again only when its private receipt matches the exact filename, file identity, byte hash and both source URLs. An unverified or replaced image is never relabelled. If a manifest row already exists but the image is missing from both the folder and rawstore, the command stops before requesting images and leaves the row untouched. A receipt left after manifest replacement is cleared only after confirming the image and recorded hash. The receipt contains source URLs, so keep this folder private.
+- `units --parish NAME [--cote COTE]` walks the table search (80 rows a request, `--max-pages` 1 to 100, default 20), keeps the rows whose `Lieu` holds that name (case and accents ignored) and, with `--cote`, that cote and what hangs under it, and prints them sorted by date. A range stays as the site writes it. Exit 1 when nothing matches or the ceiling is reached. A year that is not listed is not proof that no register exists. Offline tests only, on invented table snippets.
+- A 403 from archives.touraine.fr is a deliberate block: `touraine` and `iiif` say so, stop and do not retry (`ad37-units` keeps its own message about the viewer session). Do not change the User-Agent to get past it.
 - `search --table` asks for the site's table mode sorted by cote (`mode=table`, `sort=referencecode_asc`), 20, 40 or 80 rows a page (`--per-page`, `--page` from 1; the stderr line names the next page). The ark and the cote stand in the same row, so the registers of one place are listed in cote order without opening each record. The site's own `-` for an empty cell becomes an empty cell; any other cell starting with `=`, `+`, `-` or `@` gets a leading quote. `--start` and `--limit` belong to the list mode and are refused with `--table`, as are `--page` and `--per-page` without it, whatever their value, even the default one (exit 2, before any request). In list mode `--limit` must be nonnegative; 0 prints only the header. A result count above 10 000 is shown as such by the site, so narrow the query.
 - `catalogue "<place>"` follows the same table search from page 1, with 20 rows requested per page by default. It sends the place as a query value unchanged, including a leading `=`. Output is TSV sorted by numeric year, cote and ARK: `year`, `cote`, `ark`, `date`, `place`, `kind`, `medias`, `title`, `conflict`, `query`, `record_url`, `source_url`, `source_page`, `source_row`. Each register has a row for each year of its inclusive range; unknown dates have one `year=unknown` row. Rows are emitted in that order without holding the full register-by-year expansion in memory. Source page and row are 1-based; the source URL includes the query and pagination parameters. No records are deduplicated by cote: different ARKs with the same cote keep both records and flag both as conflicts. Different metadata for one ARK also flags a conflict and keeps both rows. Exact repeats of a parsed record are printed only once, with the first source URL, page and row. The repeated occurrence and its URL, page and row are reported on stderr. All TSV cells have whitespace flattened and leading spreadsheet formula characters quoted.
 - Catalogue completeness is currently **UNKNOWN**: this repository has no captured positive terminal-page contract for Touraine. Certification would require the expected complete site layout/structure together with a site-owned terminal/no-results marker established by captured source fixtures. Neither an empty (or header-only) `results-table`, nor absence of a `next` relation or known challenge wording proves completion. No live-site marker has been guessed. The parser stops at an empty table, retains earlier rows and provenance, and gives the missing contract as its incomplete reason. **All catalogue gap claims are withheld**, with exit 1, `pagination=incomplete`, `completeness=UNKNOWN`, `coverage=incomplete`, and no `uncovered=` output.

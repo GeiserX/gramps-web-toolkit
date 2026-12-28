@@ -261,6 +261,35 @@ def cmd_units(args):
     return 0
 
 
+def cmd_vue(args):
+    """The viewer counts views from 1, the API and the saved answers index them from 0."""
+    if args.vue < 1:
+        print('gwt-ad37: the viewer counts views from 1', file=sys.stderr)
+        return 2
+    index = args.vue - 1
+    print(f'vue\t{args.vue}')
+    print(f'api_index\t{index}')
+    if not args.base:
+        print(f'list\t{range_url(args.ark, index, index)}')
+        return 0
+    try:
+        base, *rest = [json.loads(Path(p).read_text(encoding='utf-8-sig'))
+                       for p in [args.base, *(args.rest or [])]]
+        found = dict(enumerate(base['media']))
+        for answer in rest:
+            found.update({int(k): v for k, v in answer.items() if str(k).isdigit()})
+        row = _view(found[index]) if index in found else None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        print(f'gwt-ad37: cannot read the saved answers: {exc}', file=sys.stderr)
+        return 2
+    if row is None:
+        print(f'gwt-ad37: view {args.vue} is not in the saved answers', file=sys.stderr)
+        return 1
+    print(f"uuid\t{row['uuid']}")
+    print(f"image\t{row['native']}")
+    return 0
+
+
 def cmd_image(args):
     print(image_url(args.uuid))
     return 0
@@ -375,6 +404,12 @@ def main(argv=None):
     un.add_argument('--base', required=True, help='the whole-list answer (no start or end): it carries counts.media and up to 15 views')
     un.add_argument('--rest', action='append', help='a range answer (start and end) for the views the whole-list answer cut; repeatable')
     un.set_defaults(fn=cmd_units)
+    vu = sub.add_parser('vue', help='which API image is view N of the viewer (N counts from 1, the API from 0)')
+    vu.add_argument('--ark', required=True)
+    vu.add_argument('--vue', type=int, required=True, help='the view number the viewer shows, from 1')
+    vu.add_argument('--base', help='saved whole-list answer: also prints the uuid and image address')
+    vu.add_argument('--rest', action='append', help='saved range answers; repeatable')
+    vu.set_defaults(fn=cmd_vue)
     im = sub.add_parser('image', help='the address of one full image')
     im.add_argument('--uuid', required=True)
     im.set_defaults(fn=cmd_image)

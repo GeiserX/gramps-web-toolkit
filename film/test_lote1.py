@@ -1,0 +1,31 @@
+"""Backlog 68 and 84. Arks, communes and ids are invented."""
+import json
+
+import gwt_ad37
+import gwt_ad41
+
+
+def test_ad41_url_pads_unit_to_three_and_view_to_four(capsys):
+    assert gwt_ad41.main(['url', '--comuna', 'EXAMPLEVILLE', '--cote', 'DEMO-900/6', '--vue', '10']) == 0
+    assert capsys.readouterr().out.strip() == (
+        'https://www.archives41.fr/iiif/FRAD041_E_DEPOT/EXAMPLEVILLE/FRAD041_E_DEPOT_900_006/'
+        'FRAD041_E_DEPOT_900_006_0010.jpg')
+    assert gwt_ad41.main(['url', '--fondo', '4e', '--comuna', 'X', '--cote', 'DEMO-12/34', '--vue', '1']) == 0
+    assert '/FRAD041_REGPAROI/X/FRAD041_4_E_012_034/FRAD041_4_E_012_034_0001.jpg' in capsys.readouterr().out
+
+
+def test_ad41_url_refuses_what_is_not_a_cote(capsys):
+    assert gwt_ad41.main(['url', '--comuna', '../x', '--cote', 'DEMO-900/6', '--vue', '1']) == 2
+
+
+def test_viewer_view_n_is_api_index_n_minus_one(tmp_path, capsys):
+    ids = [f'00000000-0000-0000-0000-{i:012d}' for i in range(17)]
+    base = tmp_path / 'base.json'
+    base.write_text(json.dumps({'counts': {'media': 17}, 'media': [{'uuid': u} for u in ids[:15]]}))
+    rest = tmp_path / 'rest.json'
+    rest.write_text(json.dumps({str(i): {'uuid': ids[i]} for i in (15, 16)}))
+    for vue in (8, 17):
+        assert gwt_ad37.main(['vue', '--ark', 'abc123xyz456', '--vue', str(vue),
+                              '--base', str(base), '--rest', str(rest)]) == 0
+        assert f'api_index\t{vue - 1}\nuuid\t{ids[vue - 1]}' in capsys.readouterr().out
+    assert gwt_ad37.main(['vue', '--ark', 'abc123xyz456', '--vue', '18', '--base', str(base)]) == 1

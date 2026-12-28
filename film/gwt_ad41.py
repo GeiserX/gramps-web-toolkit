@@ -167,6 +167,21 @@ def image_request(service, dimensions, region):
     return f'{service}/full/{width},/0/default.jpg', (width, h * width / w)
 
 
+COTE = re.compile(r'(?:DEMO-)?(\d{1,3})/(\d{1,3})', re.ASCII)  # DEMO-: cotes inventadas de los ejemplos
+FOLDER = re.compile(r'[A-Za-z0-9_-]{1,80}')
+FONDS = {'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT'), '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E')}
+
+
+def image_address(fonds, commune, cote, vue):
+    """La direccion del servicio de imagen de una vista: unidad a tres cifras, vista a cuatro. No pide nada."""
+    m = COTE.fullmatch(cote)
+    if not m or not FOLDER.fullmatch(commune) or not 1 <= vue <= 9999:
+        raise Invalid('se requiere --cote SERIE/UNIDAD, --comuna como en la ruta del archivo y --vue 1-9999')
+    folder, prefix = FONDS[fonds]
+    unit = f'{prefix}_{int(m[1]):03d}_{int(m[2]):03d}'
+    return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}.jpg'
+
+
 def _challenge(body, url):
     if challenge(body, url):
         return True
@@ -262,7 +277,19 @@ def main(argv=None, *, opener=None, gate=None):
         if name == 'image':
             q.add_argument('--salida', type=Path, required=True, help='nuevo archivo .jpg, nunca se sobrescribe')
             q.add_argument('--recorte', help='x,y,ancho,alto en los píxeles del recurso, no del lienzo')
+    q = s.add_parser('url', help='construir la dirección de imagen desde cota y vista, sin red', allow_abbrev=False)
+    q.add_argument('--fondo', choices=sorted(FONDS), default='e-depot')
+    q.add_argument('--comuna', required=True, help='carpeta de la comuna tal como va en la ruta del archivo')
+    q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
+    q.add_argument('--vue', type=int, required=True)
     a = p.parse_args(argv)
+    if a.cmd == 'url':
+        try:
+            print(image_address(a.fondo, a.comuna, a.cote, a.vue))
+        except Invalid as exc:
+            print(f'gwt-ad41: {exc}', file=sys.stderr)
+            return 2
+        return 0
     try:
         if not MANIFEST.fullmatch(a.manifest):
             raise Invalid('se requiere la URL HTTPS /manifest del visor oficial AD41')

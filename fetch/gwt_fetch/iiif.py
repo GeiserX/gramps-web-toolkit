@@ -365,6 +365,9 @@ def run(args, client) -> int:
     if locators and (not args.list or getattr(args, "image_base", None)):
         raise SystemExit("gwt-fetch: --locators requires --list with an IIIF Presentation manifest or viewer URL")
     if getattr(args, "image_base", None):
+        if getattr(args, "count", False) or getattr(args, "probe", None):
+            from . import probe
+            return probe.run(args, client)
         return run_image_base(args, client)
     if not args.url:
         raise SystemExit("gwt-fetch: give a manifest or viewer URL, or --image-base URL")

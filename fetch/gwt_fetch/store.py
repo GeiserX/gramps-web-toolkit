@@ -53,6 +53,19 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+class BadDownload(ValueError):
+    """What arrived is not the file it was said to be: empty, or a web page under a binary type."""
+
+
+def check_download(part: Path, ext: str, source: str) -> None:
+    with open(part, "rb") as f:
+        head = f.read(512)
+    if not head:
+        raise BadDownload(f"empty download (0 bytes) from {source}; nothing saved")
+    if ext not in (".txt", ".bin") and head.lstrip()[:1] == b"<":
+        raise BadDownload(f"{source} sent a web page, not a {ext[1:]} file; nothing saved")
+
+
 def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -117,6 +130,8 @@ class Store:
     def done(self, stem: str, label: str, image_url: str, manifest_url: str) -> Path | None:
         """If a finished file exists (on disk or in the bucket), make sure it has a row and return it."""
         p = self.find(stem)
+        if p and p.exists() and not p.stat().st_size:
+            return None  # an empty file holds nothing: fetch it again
         if p and p.exists():
             have = self.rows.get(p.name)
             if have is None or have.get("sha256") != sha256_file(p):
@@ -126,7 +141,7 @@ class Store:
     def write(self, stem: str, chunks, content_type: str, label: str, image_url: str, manifest_url: str) -> Path:
         ext = EXT.get((content_type or "").split(";")[0].strip().lower(), ".bin")
         final = self.out / (stem + ext)
-        if final.exists():  # never overwrite
+        if final.exists() and final.stat().st_size:  # never overwrite; an empty file is no download
             with self._lock():
                 self._read_rows()  # another run put it there since done() looked: the caller sees its row
             return final
@@ -135,9 +150,10 @@ class Store:
             with open(part, "xb") as f:
                 for c in chunks:
                     f.write(c)
+            check_download(part, ext, image_url)
             with self._lock():
                 self._read_rows()  # in the lock that puts the file in place: no other run can give it a row first
-                mine = not final.exists()  # another run may have finished this file meanwhile: never overwrite
+                mine = not final.exists() or not final.stat().st_size  # another run may have finished this file meanwhile: never overwrite
                 if mine:
                     os.replace(part, final)
                     _WRITES[self._key] = _WRITES.get(self._key, 0) + 1  # a coarse disk clock may give the folder the same stat again

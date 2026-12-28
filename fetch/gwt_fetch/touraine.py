@@ -17,8 +17,10 @@ import re
 import stat
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
+from .net import AD37_BLOCK, ArchiveRefused
 from .store import COLUMNS, EXT, Store, now, sha256_file
 
 BASE = "https://archives.touraine.fr"
@@ -124,6 +126,8 @@ def _get(client, url: str, **kw):
 
 def _ok(r, url: str, kinds: tuple = ("text/", "application/json")) -> None:
     ctype = (r.headers.get("Content-Type", "") or "").lower()
+    if r.status_code == 403:
+        raise Blocked(f"{AD37_BLOCK} ({url})")
     if r.status_code != 200 or not ctype.startswith(kinds):
         raise Blocked(f"HTTP {r.status_code} {ctype or 'no content type'} from {url}")
 
@@ -250,10 +254,52 @@ def run(args, client) -> int:
     try:
         if args.action == "search":
             return _run_search(args, client)
+        if args.action == "units":
+            return _run_units(args, client)
         return _run_pages(args, client)
+    except ArchiveRefused as e:
+        print(f"gwt-fetch: stopped, {e}; nothing further was requested", file=sys.stderr)
+        return 1
     except Blocked as e:
         print(f"gwt-fetch: stopped, the site did not answer as expected ({e}); nothing further was requested", file=sys.stderr)
         return 1
+
+
+def _fold_place(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.findall(r"[a-z0-9]+", text))
+
+
+def _cote_matches(cote: str, wanted: str) -> bool:
+    """`wanted` names a cote or one of its parents: DEMO-9/999 takes DEMO-9/999 and DEMO-9/999/3, never DEMO-9/9990."""
+    have, want = ("".join(c.split()).lower() for c in (cote, wanted))
+    return have == want or have.startswith(want.rstrip("/") + "/")
+
+
+def _run_units(args, client) -> int:
+    """The registers of one parish as a year to ark map, from the table-mode search."""
+    place = _fold_place(args.parish)
+    if not place or not 1 <= args.max_pages <= 100:
+        print("gwt-fetch: give a parish name and --max-pages 1 to 100", file=sys.stderr)
+        return 2
+    seen, found, complete = set(), [], False
+    for page in range(1, args.max_pages + 1):
+        rows = search_table(client, args.parish, page, 80)
+        new = [r for r in rows if tuple(r.values()) not in seen]
+        seen.update(tuple(r.values()) for r in new)
+        found += [r for r in new
+                  if f" {place} " in f" {_fold_place(r['place'])} "
+                  and (not args.cote or _cote_matches(r["cote"], args.cote))]
+        if len(rows) < 80 or not new:
+            complete = True
+            break
+    print("date\tcote\tmedias\tkind\tark")
+    for r in sorted(found, key=lambda r: (r["date"], r["cote"], r["ark"])):
+        print("\t".join(r[k] for k in ("date", "cote", "medias", "kind", "ark")))
+    print(f"gwt-fetch: {len(found)} unit(s) of {args.parish}"
+          + ("" if complete else f"; INCOMPLETE: stopped at --max-pages {args.max_pages}")
+          + "; a year that is not listed is not proof that no register exists", file=sys.stderr)
+    return 0 if found and complete else 1
 
 
 def _run_table(args, client) -> int:
@@ -375,6 +421,8 @@ def _save_page(store, stem, response, ctype, label, image_url, manifest_url, dir
             for chunk in response.iter_content(1 << 16):
                 f.write(chunk)
             f.flush()
+            if not os.fstat(f.fileno()).st_size:
+                raise Blocked(f'empty download (0 bytes) from {image_url}; nothing saved')
             os.fsync(f.fileno())
         _persist_receipt(note, _receipt_fields(final.name, image_url, manifest_url, sha256_file(scratch), os.stat(scratch)))
         os.fsync(dir_fd)
@@ -473,6 +521,8 @@ def _download_locked(args, client, pages, chosen, dir_fd) -> int:
         r = _get(client, image_url, stream=True)
         try:
             ctype = r.headers.get("Content-Type", "")
+            if r.status_code == 403:
+                raise Blocked(f"page {n}: {AD37_BLOCK} ({image_url})")
             if r.status_code != 200 or not ctype.startswith("image/"):
                 raise Blocked(f"page {n}: HTTP {r.status_code} {ctype or 'no content type'} from {image_url}")
             print(_save_page(store, stem, r, ctype, label, image_url, manifest_url, dir_fd), file=sys.stderr)
