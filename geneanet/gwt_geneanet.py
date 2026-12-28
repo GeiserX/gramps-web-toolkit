@@ -761,7 +761,8 @@ def _read_body(lines, rec):
         ev = None if section == 'sources' and ':' in line else _event_at(lines, i)
         pm = _PARENTS.match(line)
         if ev:
-            section = ''
+            if section == 'sources':
+                section = ''
             rec['events'].append(_event(ev[0], ev[1]))
             i = ev[2]
             continue
