@@ -309,8 +309,8 @@ The municipal `E-depot` series of AD41 uses the same shape for every parish, wit
 .../iiif/FRAD041_E_DEPOT/<PARROQUIA>/<COTE>/<COTE>_NNNN.jpg/<x>,<y>,<w>,<h>/full/0/default.jpg
 ```
 
-Checked on the communes of this list, with the unit each one uses: Almarzo (E-depot 209), Authon (007),
-Lunay (120), Longpré (199), Prunay-Cassereau (184) and Saint-Rimay (228). A complete example with the parish and
+Checked on the communes of this list, with the unit each one uses: Almarzo (E-depot 109), Lumbre (007),
+Quirell (120), Zorvalo (199), Kalvo (184) and Marvera (228). A complete example with the parish and
 the cote spelled out beats a description: change the parish and the cote, keep the rest.
 
 Only the observed AD41 Presentation 2 and same-site Image 2 routes are supported. The manifest and view must positively allow access, and its original-download announcement must identify the same image. Nothing follows redirects, authenticates, requests an alternative image path or retries a refusal. Each command requests at most one manifest and one image. Processes share the existing local request gate for this host (conservative Toolkit caps, not an archive guarantee); 429, server `Retry-After` and recognized challenge pages (including Anubis) are handled by the gate and a restricted or blocked view is never counted as absent. This is local access only: it does not establish rights to republish an image. Confirm the archive's conditions before sharing one. Another archive needs its own verified public example and access rules before adding it.
