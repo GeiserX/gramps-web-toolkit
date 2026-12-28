@@ -1,1 +1,1 @@
-gwt-fulltext transcript: los signos de apertura (`¿`, `¡`, paréntesis) quedan pegados a la palabra siguiente, y no separados de ella por un espacio.
+`gwt-fulltext transcript`: opening marks (`¿`, `¡`, brackets) stay attached to the next word instead of being separated from it by a space.

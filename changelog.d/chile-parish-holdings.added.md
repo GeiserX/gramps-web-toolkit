@@ -1,1 +1,1 @@
-Documenta tres fondos parroquiales de Santiago de Chile con las fechas extremas de sus series, la consulta presencial y las limitaciones de la guía.
+Documents three parish collections of Santiago de Chile with the outermost dates of their series, the in-person lookup and the limits of the guide.

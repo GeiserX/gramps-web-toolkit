@@ -1,1 +1,1 @@
-`gwt-fetch leads` limita una declaración colectiva de amistad a su propia lista de testigos. Adaptado de Sergio Fernández en GeiserX #299.
+`gwt-fetch leads` limits a collective declaration of friendship to its own list of witnesses. Adapted from Sergio Fernandez in GeiserX #299.

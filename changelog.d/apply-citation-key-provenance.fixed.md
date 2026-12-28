@@ -1,1 +1,1 @@
-`gwt-apply` deja de reutilizar una cita cuando la misma clave trae otra fuente u otra hoja: la operacion se detiene como colision de clave y nombra la cita, en vez de colgar la procedencia del primer acto en el segundo; una repeticion exacta sigue siendo un `skip`.
+`gwt-apply` stops reusing a citation when the same key brings another source or another sheet: the operation halts as a key collision and names the citation, instead of hanging the provenance of the first act on the second; an exact repetition is still a `skip`.

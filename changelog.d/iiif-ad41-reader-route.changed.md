@@ -1,1 +1,1 @@
-La guía de descarga dirige las vistas de Loir-et-Cher al lector de una sola vista, con comprobaciones de acceso. Un bloqueo no se trata como ausencia ni se deriva a otro descargador.
+The download guide sends the Loir-et-Cher views to the single-view reader, with access checks. A block is not treated as absence and is not handed to another downloader.

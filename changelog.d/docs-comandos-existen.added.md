@@ -1,1 +1,1 @@
-Nueva guarda en core (gwt_core.doccheck y su test): falla si una página de docs nombra un comando gwt- que no es un script de pyproject ni un ejecutable de la carpeta. Hoy no hay ninguno que falte.
+New guard in core (`gwt_core.doccheck` and its test): it fails when a docs page names a `gwt-` command that is neither a script in `pyproject.toml` nor an executable in the folder. Today none is missing.

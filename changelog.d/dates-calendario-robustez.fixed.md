@@ -1,1 +1,1 @@
-- `gwt-calendario` rechaza las fiestas móviles antes de 1583 sin `--juliana` también en `movil` y no las responde en `dia` (las fijas y Adviento sí salen); `gwt-dates` lee el día 1 escrito "1er" o "1e" y valida la fecha completa en `marriage`.
+- `gwt-calendario` refuses movable feasts before 1583 without `--juliana` in `movil` too and does not answer them in `dia` (the fixed ones and Advent still come out); `gwt-dates` reads day 1 written as "1er" or "1e" and checks the whole date in `marriage`.

@@ -1,1 +1,1 @@
-`gwt-fetch viewmap` conserva los nombres exactos de las vistas y usa comillas TSV para tabuladores y saltos de línea. Adaptado de Sergio Fernández en GeiserX #299.
+`gwt-fetch viewmap` keeps the exact names of the views and uses TSV quoting for tabs and newlines. Adapted from Sergio Fernandez in GeiserX #299.

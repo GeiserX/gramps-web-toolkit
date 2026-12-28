@@ -1,1 +1,1 @@
-run_tests.py avisa con una línea clara cuando se ejecuta con Python menor que 3.11 (el mínimo de pyproject.toml); antes fallaban tests sueltos de `apply` y `core` con errores que parecían del repo.
+`run_tests.py` says so in one clear line when it runs on a Python older than 3.11 (the minimum in `pyproject.toml`); before, a few tests of `apply` and `core` failed with errors that looked like the repository's fault.

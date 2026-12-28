@@ -1,1 +1,1 @@
-`gwt-fetch leads` no arrastra un rol más allá de un punto o punto y coma, ni corta por el punto y coma interno de una entidad de transcripción. Conserva el literal y la cautela ante una duda expresa. Adaptado de Sergio Fernández en GeiserX #299.
+`gwt-fetch leads` does not carry a role past a full stop or a semicolon, and does not cut at the inner semicolon of a transcription entity. It keeps the wording and the caution before an explicit doubt. Adapted from Sergio Fernandez in GeiserX #299.

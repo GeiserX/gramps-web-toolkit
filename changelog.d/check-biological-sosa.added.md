@@ -1,1 +1,1 @@
-La comprobación opcional de Sosa biológico ignora el orden de las familias adoptivas y retiene los lados con progenitores Birth en conflicto sin declarar pérdidas falsas.
+The optional biological-Sosa check ignores the order of adoptive families and keeps the sides with conflicting Birth parents, without declaring losses that are not there.

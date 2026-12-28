@@ -1,1 +1,1 @@
-- `gwt-hipotesis promover` rechaza un acta o un motivo vacíos o compuestos solo de espacios y no emite un plan que retire la etiqueta de hipótesis.
+- `gwt-hipotesis promover` refuses an act or a reason that is empty or made only of spaces, and emits no plan that removes the hypothesis label.

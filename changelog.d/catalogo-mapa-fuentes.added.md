@@ -1,1 +1,1 @@
-Añade un lector local, de solo lectura, de cortes del catálogo de fuentes del mapa de archivos. Distingue custodia de alcance documental y no trata una pista como acta ni filiación.
+Adds a local, read-only reader of sections of the source catalogue of the archive map. It keeps custody apart from documentary scope and does not treat a hint as an act or as filiation.

@@ -1,1 +1,1 @@
-`gwt-lugar-fuentes`: una comilla de apertura delante del lugar ya se lee y la marca no se conserva; el texto tras una coma dentro del lugar sigue sin leerse. Antes la fila se descartaba y se perdia la pista del lugar.
+`gwt-lugar-fuentes`: an opening quote before the place is read now and the mark is not kept; the text after a comma inside the place is still not read. Before, the row was dropped and the hint of the place was lost.

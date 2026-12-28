@@ -1,1 +1,1 @@
-`gwt-atlas` indica la línea física y las columnas obligatorias que faltan en una fila incompleta, incluso después de líneas en blanco y notas multilínea. El diagnóstico no muestra rutas ni valores. Adaptación del seguimiento de Sergio Fernández en GeiserX/gramps-web-toolkit#312.
+`gwt-atlas` names the physical line and the required columns missing in an incomplete row, even after blank lines and multi-line notes. The diagnostic shows neither paths nor values. Adapted from Sergio Fernandez's follow-up in GeiserX/gramps-web-toolkit#312.

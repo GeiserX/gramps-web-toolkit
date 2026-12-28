@@ -1,1 +1,1 @@
-`gwt-grandparents` rechaza valores negativos de `--span` y `--min-parent-age` sin generar una ventana de búsqueda. Adaptado de Sergio (GeiserX), [PR #301](https://github.com/GeiserX/gramps-web-toolkit/pull/301).
+`gwt-grandparents` refuses negative values of `--span` and `--min-parent-age` without producing a search window. Adapted from Sergio (GeiserX), [PR #301](https://github.com/GeiserX/gramps-web-toolkit/pull/301).

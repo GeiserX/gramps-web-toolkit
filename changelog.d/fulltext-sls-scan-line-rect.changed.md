@@ -1,1 +1,1 @@
-gwt-fulltext sls-scan-js devuelve tambien line_rect, la caja de la linea completa, para abrir directamente el recorte de esa linea (null si la respuesta no trae caja)
+`gwt-fulltext sls-scan-js` also returns `line_rect`, the box of the whole line, so the crop of that line can be opened directly (null when the answer carries no box).

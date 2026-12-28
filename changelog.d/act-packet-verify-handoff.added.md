@@ -1,1 +1,1 @@
-Permite al receptor cotejar la reapertura del original, el recorte y el folio contra el paquete de acta privado, sin mover archivos ni cambiar su estado de revisión.
+Lets the receiver check the reopening of the original, the crop and the leaf against the private act packet, without moving files or changing its review state.

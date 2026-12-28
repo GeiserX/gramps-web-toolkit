@@ -1,1 +1,1 @@
-Comprueba si un sufijo de mes antiguo y la fecha guardada de un mismo hito discrepan, sin modificar el registro ni inferir fechas.
+Checks whether an old month suffix and the date recorded for the same landmark disagree, without changing the record or inferring dates.

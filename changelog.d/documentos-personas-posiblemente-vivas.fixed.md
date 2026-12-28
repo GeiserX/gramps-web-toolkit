@@ -1,1 +1,1 @@
-La ficha ordinaria de `gwt-check documentos` omite personas posiblemente vivas y sus parejas sin cortar el recorrido a los ascendientes históricos. No cambia las estadísticas privadas. Adaptación de la propuesta de Sergio (GeiserX).
+The ordinary page of `gwt-check documentos` leaves out people who may be alive and their partners without cutting the walk to the historical ancestors. It changes none of the private statistics. Adapted from Sergio's (GeiserX) proposal.

@@ -1,1 +1,1 @@
-`gwt-dispensas` sitúa la cita junto a la mención detectada sin perder su grafía, incluso con ligaduras y acentos combinados. Adaptado de Sergio (GeiserX), [PR #301](https://github.com/GeiserX/gramps-web-toolkit/pull/301).
+`gwt-dispensas` puts the citation beside the mention it found without losing its spelling, even with ligatures and combined accents. Adapted from Sergio (GeiserX), [PR #301](https://github.com/GeiserX/gramps-web-toolkit/pull/301).

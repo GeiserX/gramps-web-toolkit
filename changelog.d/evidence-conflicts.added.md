@@ -1,1 +1,1 @@
-- `gwt-check evidence-conflicts` contrasta lecturas preparadas offline, conserva si proceden de un índice o del original y señala desacuerdos sin imprimir el contenido del paquete.
+- `gwt-check evidence-conflicts` checks readings prepared offline against each other, keeps whether they come from an index or from the original, and points at disagreements without printing the content of the packet.

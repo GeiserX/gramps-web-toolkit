@@ -1,1 +1,1 @@
-El registro de lecturas conserva por separado los cribados de transcripciones sin dar las imágenes originales por leídas.
+The reading ledger keeps the sifts of transcriptions apart, without taking the original images as read.

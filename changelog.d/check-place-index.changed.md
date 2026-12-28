@@ -1,1 +1,1 @@
-Acelera la comparación de topónimos en descripciones de eventos usando un índice por palabras, sin cambiar el orden ni los avisos del chequeo.
+Speeds up the comparison of place names in event descriptions with a word index, without changing the order or the warnings of the check.

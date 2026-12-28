@@ -1,1 +1,1 @@
-gwt-dupes: lista pares de personas del volcado que pueden ser la misma persona dada de alta dos veces (mismo nombre, nacimientos a menos de 3 anos y un vinculo: pareja, hijo o padres); solo ids, sin vivos, no fusiona nada y cada par es un sitio donde mirar, no un hallazgo
+`gwt-dupes`: lists pairs of people in the dump that may be the same person entered twice (same name, births less than 3 years apart and one link: partner, child or parents); ids only, no living people, it merges nothing, and each pair is a place to look, not a finding.

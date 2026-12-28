@@ -1,1 +1,1 @@
-`gwt-fulltext nuevo CANDIDATOS YA-CONSTAN`: antes de marcar un acto como nuevo, lo cruza con ya-constan (persona, acto, anio, fecha, lugar, evento_id) y dice ya consta, revisar o nuevo con el motivo.
+`gwt-fulltext nuevo CANDIDATES ALREADY-RECORDED`: before marking an act as new, it checks it against those already recorded (person, act, year, date, place, event id) and says already recorded, review or new, with the reason.

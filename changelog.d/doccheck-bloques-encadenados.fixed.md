@@ -1,1 +1,1 @@
-El comprobador de ejemplos revisa páginas anidadas, comandos encadenados y continuaciones, sin confundir signos entre comillas con separadores. Adaptación puntual de GeiserX #294.
+The example checker now covers nested pages, chained commands and continuations, without confusing quoted signs with separators. A focused adaptation of GeiserX #294.

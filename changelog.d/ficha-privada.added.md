@@ -1,1 +1,1 @@
-`gwt-check ficha` reúne los perfiles seleccionados, su parentesco registrado y el estado de sus actas en un solo informe privado de lectura.
+`gwt-check ficha` gathers the selected profiles, their recorded kinship and the state of their acts into a single private, read-only report.

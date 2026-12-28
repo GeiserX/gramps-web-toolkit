@@ -1,1 +1,1 @@
-gwt-lugar-fuentes: las fuentes del propio nacimiento del ancestro tambien dan pista, con relacion "propio" (nunca apoyo para gwt-lugar). Asi no se pierde la pista unica de un directo cuando solo esta en su propia cita o nota.
+`gwt-lugar-fuentes`: the sources of the ancestor's own birth also give a hint, with the relation "own" (never support for `gwt-lugar`). That way the single hint of a direct ancestor is not lost when it only sits in their own citation or note.

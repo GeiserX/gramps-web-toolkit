@@ -1,1 +1,1 @@
-Distingue seis referencias documentales de Chiloé y Punta Arenas: fondos y volúmenes notariales en papel, directorio parroquial, índice y transcripción de terceros. No las trata como actas ni abre imágenes.
+Tells six documentary references of Chiloe and Punta Arenas apart: notarial collections and volumes on paper, a parish directory, an index and a transcription by others. It does not treat them as acts and opens no images.

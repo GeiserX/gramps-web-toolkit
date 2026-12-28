@@ -1,1 +1,1 @@
-El cotejo local de respuestas ya no propone otro hilo explícito solo por coincidir el asunto cuando el hilo entrante consta en el registro de envíos. El veto no resuelve por sí solo una coincidencia ambigua.
+The local check of replies no longer proposes another explicit thread just because the subject matches, when the incoming thread is recorded in the send ledger. The veto does not by itself resolve an ambiguous match.

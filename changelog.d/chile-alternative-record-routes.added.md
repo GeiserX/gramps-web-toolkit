@@ -1,1 +1,1 @@
-Añade tres vías chilenas al planificador local: otro ejemplar de una inscripción, primera filiación y certificado de sepultación. Se registran como indicios en el ledger, sin convertirlas en actas, trámites iniciados ni prueba de parentesco.
+Adds three Chilean routes to the local planner: another copy of an inscription, a first filiation and a burial certificate. They are recorded as indications in the ledger, without turning them into acts, into procedures already started or into proof of kinship.

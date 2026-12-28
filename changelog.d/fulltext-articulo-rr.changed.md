@@ -1,1 +1,1 @@
-gwt-fulltext variants propone ahora el articulo la o el fundido con el apellido o separado de el, y la r doble o simple: Rosa alcanza larosa y larrosa sin tabla.
+`gwt-fulltext variants` now offers the article `la` or `el` merged with the surname or separate from it, and the r doubled or single: Rosa reaches `larosa` and `larrosa` with no table.

@@ -1,1 +1,1 @@
-AD37, Gallica y Memòria Digital de Catalunya comparten la lectura de un solo manifiesto, con las mismas rutas y límites. AD41 conserva su lector de imágenes; no se habilitan accesos nuevos.
+AD37, Gallica and Memoria Digital de Catalunya share the reading of a single manifest, with the same routes and limits. AD41 keeps its image reader; no new access is enabled.

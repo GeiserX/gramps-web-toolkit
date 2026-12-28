@@ -1,1 +1,1 @@
-gwt-lugar-fuentes: tambien lee los matrimonios de las familias de los parientes (y el del propio ancestro, como propio): la cita de la boda de un hijo suele llevar el lugar. Pensado para los directos atascados sin pista.
+`gwt-lugar-fuentes`: it also reads the weddings of the relatives' families (and the ancestor's own, as their own): the citation of a child's wedding often carries the place. Meant for direct ancestors stuck with no hint.

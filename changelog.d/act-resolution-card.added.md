@@ -1,1 +1,1 @@
-Añade una ficha local que distingue el texto y los roles de un acta de las hipótesis del lector, deja abiertos los homónimos y no enlaza personas ni modifica el árbol.
+Adds a local card that keeps the text and the roles of an act apart from the reader's hypotheses, leaves namesakes open and neither links people nor changes the tree.

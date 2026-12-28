@@ -1,1 +1,1 @@
-`gwt-fulltext cruzar INDICE APELLIDO`: familias del indice de parejas con ese apellido o una variante (consta con IDs, consta sin IDs, no consta; columna aparte con o sin evento de boda), agrupadas por padres y en CSV.
+`gwt-fulltext cruzar INDEX SURNAME`: families of the couples index with that surname or a variant (recorded with IDs, recorded without IDs, not recorded; a separate column for with or without a wedding event), grouped by parents and in CSV.

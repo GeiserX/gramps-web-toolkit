@@ -1,1 +1,1 @@
-Distingue en la revisión local las menciones, raíces identificadas y originales leídos que enuncian una afirmación, sin transformar pistas de identidad en filiaciones.
+Keeps apart, in the local review, the mentions, identified roots and read originals that state a claim, without turning identity hints into filiations.

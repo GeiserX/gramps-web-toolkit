@@ -1,1 +1,1 @@
-`gwt-batch --resume` solo cuenta un éxito si la URL actual y los bytes de la página coinciden con su comprobante local. Los éxitos dudosos quedan para revisión, y los bloqueos y denegaciones no se reintentan. Un error posterior no autoriza a sustituir una página conservada para revisión.
+`gwt-batch --resume` counts a success only when the current URL and the bytes of the page match its local receipt. Doubtful successes are left for review, and blocks and denials are not retried. A later error does not authorise replacing a page kept for review.

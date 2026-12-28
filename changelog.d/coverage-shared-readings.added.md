@@ -1,1 +1,1 @@
-Añade una consulta de tramos compartidos que separa solapes de lectura declarada de filas bloqueadas, parciales o sin vistas precisas.
+Adds a lookup of shared stretches that keeps declared-reading overlaps apart from rows that are blocked, partial or have no precise views.

@@ -1,1 +1,1 @@
-gwt-lugar y gwt-lugar-fuentes ya no descartan como vivos a los directos sin ningun evento que estan a seis o mas generaciones de la raiz (nunca los marcados como privados): salen como puntas con pista de lugar.
+`gwt-lugar` and `gwt-lugar-fuentes` no longer write off as living the direct ancestors with no events who are six or more generations from the root (never the ones marked private): they come out as tips with a place hint.

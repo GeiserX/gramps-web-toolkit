@@ -1,1 +1,1 @@
-`gwt-fan` lee y analiza el volcado una sola vez. El abanico y su fecha salen de la misma lectura, sin cambios de formato ni diseño.
+`gwt-fan` reads and analyses the dump once. The fan and its date come from that single reading, with no change of format or layout.

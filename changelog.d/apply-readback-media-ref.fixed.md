@@ -1,1 +1,1 @@
-Apply confirma los enlaces a medios cuando Gramps solo añade los campos vacíos del enlace y su marca de privacidad por defecto. Un cambio en la privacidad, el medio enlazado, el recorte o sus referencias sigue deteniendo la operación.
+`gwt-apply` confirms the links to media when Gramps only adds the empty fields of the link and its default privacy mark. A change in the privacy, the linked media, the crop or their references still stops the operation.

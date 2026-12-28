@@ -1,1 +1,1 @@
-`gwt-apply` compara cada familia nueva solo con las familias que pueden ser la misma (indice por nombre de pila de los dos conyuges, y nombres y apellidos plegados una vez por persona): mismo resultado, menos comparaciones en arboles grandes.
+`gwt-apply` compares each new family only with the families that can be the same one (an index by the given names of both spouses, with names and surnames folded once per person): same result, fewer comparisons on large trees.

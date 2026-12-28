@@ -1,1 +1,1 @@
-`gwt-fscache` solo reutiliza cuerpos que coinciden con la solicitud, el tamaño y la huella de sus metadatos; una entrada antigua sin esas comprobaciones, truncada o mezclada cuenta como fallo de caché.
+`gwt-fscache` only reuses bodies that match the request, the size and the fingerprint of their metadata; an old entry without those checks, truncated or mixed in counts as a cache miss.

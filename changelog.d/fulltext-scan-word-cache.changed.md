@@ -1,1 +1,1 @@
-`gwt-fulltext scan` reutiliza las comparaciones de palabras repetidas solo durante la lectura del fichero local, sin cambiar texto, orden de coincidencias ni umbral.
+`gwt-fulltext scan` reuses the comparisons of repeated words only while it reads the local file, without changing the text, the order of matches or the threshold.

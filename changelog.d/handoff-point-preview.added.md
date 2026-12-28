@@ -1,1 +1,1 @@
-Añade una prueba local de relevo privado acotado a la vista, cara y asiento, con anclaje al corte y literal conservado.
+Adds a local private handover check limited to the view, the face and the entry, anchored to the cut and keeping the wording.

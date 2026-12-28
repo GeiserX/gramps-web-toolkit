@@ -1,1 +1,1 @@
-`gwt-atlas` consulta catálogos de libros de ArxParrValencia por parroquia, tipo y año. Separa imagen abierta, índice cotejado e inventario, y conserva los rótulos originales sin convertir una falta de coincidencia en un resultado negativo de actas.
+`gwt-atlas` looks up book catalogues of ArxParrValencia by parish, type and year. It keeps an open image, a checked index and an inventory apart, and keeps the original labels without turning a lack of matches into a negative answer about the acts.

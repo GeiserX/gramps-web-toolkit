@@ -1,1 +1,1 @@
-`gwt-dispensas` reconoce «quarto» como cuarto grado en una cláusula de parentesco y conserva la grafía original en el extracto.
+`gwt-dispensas` reads "quarto" as the fourth degree in a kinship clause and keeps the original spelling in the extract.

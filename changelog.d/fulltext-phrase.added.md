@@ -1,1 +1,1 @@
-gwt-fulltext phrase: localiza una frase en una transcripción guardada y marca como dudoso ("doubtful") todo hit cuyas palabras se unen a través de un salto de línea o un hueco ancho: el OCR puede juntar la última palabra de una columna con la primera de la siguiente en una frase falsa.
+`gwt-fulltext phrase`: finds a phrase in a saved transcription and marks as doubtful every hit whose words are joined across a line break or a wide gap: OCR can glue the last word of one column to the first of the next into a false phrase.

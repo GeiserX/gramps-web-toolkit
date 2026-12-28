@@ -1,1 +1,1 @@
-Compara dos fechas completas escritas en calendarios republicano y gregoriano para el mismo hecho, sin elegir ni modificar una fecha.
+Compares two complete dates written in the republican and the Gregorian calendars for the same event, without choosing or changing a date.

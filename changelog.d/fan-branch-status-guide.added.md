@@ -1,1 +1,1 @@
-Documenta el diseño de las puntas por estado del abanico y las reglas para interpretarlas sin exponer notas privadas.
+Documents the design of the fan's tips by status and the rules to read them without exposing private notes.

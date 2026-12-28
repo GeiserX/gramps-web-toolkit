@@ -1,1 +1,1 @@
-Geneanet lee las fechas españolas de las fichas guardadas y conserva sus citas en Fuentes, sin interpretarlas como hechos del árbol.
+Geneanet reads the Spanish dates of the saved record pages and keeps their citations in Sources, without reading them as facts of the tree.

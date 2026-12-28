@@ -1,1 +1,1 @@
-Coteja una fe de erratas publicada con el aviso que cita exactamente, sin adoptar la rectificación ni cambiar el árbol.
+Checks a published erratum against the note it cites exactly, without adopting the correction or changing the tree.

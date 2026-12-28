@@ -1,1 +1,1 @@
-Check incorpora `apellidos-directos`, un informe local que separa apellidos vacíos, marcadores y dudas explícitas en la Sosa Birth recíproca y propone una pieza documental por caso, sin modificar el árbol.
+`gwt-check` gains `apellidos-directos`, a local report that keeps empty surnames, placeholders and explicit doubts in the reciprocal Birth Sosa apart and proposes one documentary piece per case, without changing the tree.

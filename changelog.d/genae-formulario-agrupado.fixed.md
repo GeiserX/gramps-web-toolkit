@@ -1,1 +1,1 @@
-El lector de Genae admite la provincia en el grupo de localidades y separa un formulario cambiado de un bloqueo real, sin cachear ni pausar otros turnos por ese fallo de lectura. Adaptado de GeiserX #286.
+The Genae reader accepts the province in the place group and tells a changed form apart from a real block, without caching or pausing other turns because of that read failure. Adapted from GeiserX #286.

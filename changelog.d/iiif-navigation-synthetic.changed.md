@@ -1,1 +1,1 @@
-Añade pruebas IIIF sintéticas para comprobar ordinales con portadas, etiquetas de folio sin confirmar y recortes vinculados a la vista citada. No cambia el lector ni sus rutas de acceso.
+Adds synthetic IIIF tests to check ordinals with covers, unconfirmed leaf labels and crops tied to the cited view. It changes neither the reader nor its access routes.

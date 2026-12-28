@@ -1,1 +1,1 @@
-`gwt-check` cuenta como posiblemente viva a una persona cuyo nacimiento o bautizo no tiene ultimo ano («despues de 1900», «desde 1900», un intervalo sin final) y lee el final del intervalo, no su principio: antes una de esas fechas podia sacarla de la lista de vivos.
+`gwt-check` counts as possibly alive a person whose birth or baptism has no last year ("after 1900", "from 1900", a range with no end) and reads the end of the range, not its start: one of those dates used to be able to take them off the list of the living.

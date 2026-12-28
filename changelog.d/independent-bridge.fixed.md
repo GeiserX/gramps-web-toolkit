@@ -1,1 +1,1 @@
-gwt-independent conserva grupos de folios incompatibles por separado aunque una ficha ambigua coincida con ambos (adaptación de GeiserX/gramps-web-toolkit#303).
+`gwt-independent` keeps incompatible groups of leaves apart even when an ambiguous record page matches both (adapted from GeiserX/gramps-web-toolkit#303).

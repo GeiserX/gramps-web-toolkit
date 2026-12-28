@@ -1,1 +1,1 @@
-`gwt-books dup-acts` acepta `--books books.tsv` y separa por la parroquia del catálogo: dos libros de parroquias distintas en la misma fecha ya no salen como duplicado, y el libro sin parroquia sigue siendo candidato de cualquiera de ese día.
+`gwt-books dup-acts` accepts `--books books.tsv` and separates by the catalogue's parish: two books of different parishes on the same date no longer come out as a duplicate, and the book with no parish is still a candidate for any of that day.

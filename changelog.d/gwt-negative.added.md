@@ -1,1 +1,1 @@
-Nuevo `gwt-negative --negatives negatives.tsv`: dice si un "no aparece" es firme o PARCIAL. Solo es firme si se leyeron las actas, constan las variantes de apellido buscadas, el recuento de imágenes sin error y la fecha, y no queda nada sin cubrir.
+New `gwt-negative --negatives negatives.tsv`: says whether a "does not appear" is firm or PARTIAL. It is firm only when the acts were read, the surname variants searched are recorded, the image count and the date are there with no error, and nothing is left uncovered.

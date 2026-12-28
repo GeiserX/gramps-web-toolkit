@@ -1,1 +1,1 @@
-`gwt-geneanet compare` reconoce las etiquetas españolas de árbol, archivo, cónyuge y fecha genérica. No cambia la agrupación por URL.
+`gwt-geneanet compare` recognises the Spanish labels for tree, archive, spouse and generic date. It does not change the grouping by URL.

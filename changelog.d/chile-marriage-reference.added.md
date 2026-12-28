@@ -1,1 +1,1 @@
-Añade una consulta local para mostrar la ficha oficial de orientación de matrimonio civil en Chile. No busca actas ni cambia las sugerencias de documentos del árbol.
+Adds a local lookup that shows the official guidance record page for a civil marriage in Chile. It looks for no acts and changes none of the document suggestions of the tree.

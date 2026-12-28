@@ -1,1 +1,1 @@
-`gwt-fulltext nuevo`: un bautismo candidato de alguien que consta por nacimiento (o al reves, mismo anio o uno de diferencia) sale `revisar`, no `nuevo`; un anio invalido no imprime filas parciales; la documentacion avisa de los homonimos.
+`gwt-fulltext nuevo`: a candidate baptism for someone already recorded by birth (or the other way round, in the same year or one year apart) comes out as `revisar`, not `nuevo`; an invalid year prints no partial rows; the documentation warns about namesakes.

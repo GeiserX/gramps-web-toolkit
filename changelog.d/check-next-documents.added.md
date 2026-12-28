@@ -1,1 +1,1 @@
-Check incorpora un selector interno de próximos documentos para casos ya admitidos. Prioriza la línea Birth recíproca sin competencia y los actos propios; deja fuera retenciones, puentes sin objetivo revisado y accesos no verificados. No añade un comando ni inicia lecturas.
+`gwt-check` gains an internal selector of next documents for cases already accepted. It puts the reciprocal Birth line with no competition first, and the person's own acts; it leaves out holds, bridges with no reviewed target and unverified access. It adds no command and starts no reading.

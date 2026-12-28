@@ -1,1 +1,1 @@
-El lector offline de catálogos valida los campos declarados de todas las filas antes de filtrar, incluidas las que no coinciden. Un catálogo mal formado no produce un falso resultado parcial. Adaptación de Sergio Fernández (GeiserX/gramps-web-toolkit#312).
+The offline catalogue reader checks the declared fields of every row before filtering, including the rows that do not match. A malformed catalogue does not produce a false partial result. Adapted from Sergio Fernandez (GeiserX/gramps-web-toolkit#312).

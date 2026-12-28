@@ -1,1 +1,1 @@
-docs: se quitan los consejos que sorteaban bloqueos de sitios (hard-won entrada 5 reescrita como sin atajo, reparto por cajas en pipeline.md, aclaracion en fetch.md). Un bloqueo es parar.
+docs: the advice that got around site blocks is removed (hard-won entry 5 rewritten as no shortcut, the box-by-box split in `pipeline.md`, a clarification in `fetch.md`). A block is a stop.

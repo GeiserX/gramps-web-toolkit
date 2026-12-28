@@ -1,1 +1,1 @@
-gwt-fan: las casillas vecinas de un anillo alternan de tono, los huecos llevan rayas diagonales, las etiquetas tienen un contorno fino y las cuatro lineas de abuelos se separan con una raya; el abanico se lee mejor y no cambia nada mas
+`gwt-fan`: neighbouring cells of a ring alternate in tone, gaps carry diagonal hatching, labels get a thin outline and the four grandparent lines are separated by a rule; the fan reads better and nothing else changes.

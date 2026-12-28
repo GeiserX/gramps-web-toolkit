@@ -1,1 +1,1 @@
-gwt-apply --reloop N: una op que falla con `readback differs` se relee hasta N veces (sin volver a escribir) y se da por hecha si ya coincide; si no, queda como conflicto. Cierra con `VERIFY: k of N`.
+`gwt-apply --reloop N`: an op that fails with `readback differs` is read again up to N times (without writing again) and is taken as done when it already matches; otherwise it stays as a conflict. It closes with `VERIFY: k of N`.

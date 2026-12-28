@@ -1,1 +1,1 @@
-gwt-fan --outer-from N: desde el anillo N los cuadros van solo en color, sin texto (por defecto no cambia nada); los nombres siguen en --table
+`gwt-fan --outer-from N`: from ring N on the boxes are colour only, with no text (by default nothing changes); the names stay in `--table`.

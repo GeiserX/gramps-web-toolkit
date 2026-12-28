@@ -1,1 +1,1 @@
-El lector IIIF general y AD41 comparten la enumeración de vistas del manifiesto. AD41 mantiene su política de acceso y su límite de una vista; no se habilita otro archivo.
+The general IIIF reader and AD41 share the enumeration of the manifest's views. AD41 keeps its access policy and its one-view limit; no other archive is enabled.

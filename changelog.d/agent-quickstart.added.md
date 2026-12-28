@@ -1,1 +1,1 @@
-Pagina docs/agent-quickstart.md: guia corta para un agente que lee actas. Como obtener las herramientas sin instalar, como preguntar al volcado si una persona ya consta (gwt-acts who) y que comando responde a cada pregunta.
+`docs/agent-quickstart.md` page: a short guide for an agent that reads acts. How to get the tools without installing anything, how to ask the dump whether a person is already recorded (`gwt-acts who`) and which command answers each question.

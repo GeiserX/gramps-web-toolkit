@@ -1,1 +1,1 @@
-El Toolkit distingue la ruta de AD41, los metadatos de AD37 y la cita manual de Murcia a partir del enlace oficial, sin activar descargas ni rutas alternativas.
+The toolkit tells the AD41 route, the AD37 metadata and the manual Murcia citation apart from the official link, without starting downloads or alternative routes.

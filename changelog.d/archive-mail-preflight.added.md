@@ -1,1 +1,1 @@
-Añade la comprobación offline de ruta y duplicados para correos de archivo y la vista de respuestas, plazos y avisos pendientes del registro de solicitudes, sin enviar correos ni abrir el árbol.
+Adds an offline check of route and duplicates for archive mail and a view of replies, deadlines and pending notices in the request ledger, without sending mail or opening the tree.

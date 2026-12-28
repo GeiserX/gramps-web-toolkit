@@ -1,1 +1,1 @@
-`gwt-fetch archive-route` reconoce el enlace oficial a una vista de Sarthe (AD72) y conserva el destino exacto para abrirlo en el navegador, sin verificar el acceso ni descargar la imagen.
+`gwt-fetch archive-route` recognises the official link to a view of Sarthe (AD72) and keeps the exact destination so it can be opened in the browser, without checking access or downloading the image.

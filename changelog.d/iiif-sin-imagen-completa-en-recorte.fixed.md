@@ -1,1 +1,1 @@
-`gwt-fetch iiif --region` ya no guarda la imagen completa como recorte cuando el servicio IIIF no entrega el rectángulo solicitado.
+`gwt-fetch iiif --region` no longer saves the whole image as a crop when the IIIF service does not deliver the requested rectangle.

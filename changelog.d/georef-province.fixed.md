@@ -1,1 +1,1 @@
-Las fichas parroquiales de una provincia distinta ya no dan coordenadas a lugares homónimos de una provincia conocida.
+Parish record pages of a different province no longer give coordinates to namesake places of a known province.

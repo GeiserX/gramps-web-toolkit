@@ -1,1 +1,1 @@
-La doc de gwt-fulltext sls-scan-js describe rect y line_rect como los entrega FamilySearch (cadena x,y,w,h, a veces varias cajas, null en paginas de indice)
+The `gwt-fulltext sls-scan-js` docs describe `rect` and `line_rect` as FamilySearch delivers them (`x,y,w,h` strings, sometimes several boxes, null on index pages).

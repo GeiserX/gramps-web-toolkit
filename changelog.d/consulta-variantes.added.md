@@ -1,1 +1,1 @@
-gwt-consulta --apellido acepta --variantes (tabla JSON apellido a grafías, el mismo formato que gwt-fsindex), para listar también las variantes de un apellido sin repetir la búsqueda a mano.
+`gwt-consulta --apellido` accepts `--variantes` (a JSON table from surname to spellings, the same format as `gwt-fsindex`), so the variants of a surname can be listed without repeating the search by hand.

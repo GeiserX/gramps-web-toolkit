@@ -1,1 +1,1 @@
-AD37 Touraine: el lector IIIF identifica una vista pública y su permalien sin pedir imágenes. No activa descargas ni sustituye la consulta en el visor.
+AD37 Touraine: the IIIF reader identifies a public view and its permalink without asking for images. It starts no downloads and does not replace the lookup in the viewer.

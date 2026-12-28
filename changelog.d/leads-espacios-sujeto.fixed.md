@@ -1,1 +1,1 @@
-`gwt-fetch leads` identifica al sujeto indicado aunque su nombre tenga tabuladores o varios espacios entre las mismas palabras. No altera el literal ni deduce parentescos nuevos. Adaptado de Sergio Fernández en GeiserX #299.
+`gwt-fetch leads` identifies the subject named even when their name carries tabs or several spaces between the same words. It changes neither the wording nor deduces new kinships. Adapted from Sergio Fernandez in GeiserX #299.

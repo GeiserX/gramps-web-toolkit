@@ -1,1 +1,1 @@
-`gwt-fetch iiif` comprueba antes de consultar que el rectángulo tiene área positiva, píxeles enteros o porcentajes válidos. Adaptado de Sergio Fernández en GeiserX #299.
+`gwt-fetch iiif` checks before asking that the rectangle has positive area and whole pixels or valid percentages. Adapted from Sergio Fernandez in GeiserX #299.

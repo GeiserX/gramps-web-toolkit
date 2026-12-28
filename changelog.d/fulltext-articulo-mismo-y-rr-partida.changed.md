@@ -1,1 +1,1 @@
-gwt-fulltext variants ya no funde el articulo sobre un nombre que ya empieza por ese articulo (Elena da laelena, nunca elelena; Orden sigue dando laorden) y la palabra separada del articulo ya no dobla su r inicial (Larosa alcanza rosa, no rrosa; Rosa si alcanza rrosa).
+`gwt-fulltext variants` no longer merges the article onto a name that already starts with that article (Elena gives `laelena`, never `elelena`; Orden still gives `laorden`) and a word separated from the article no longer doubles its initial r (Larosa reaches `rosa`, not `rrosa`; Rosa does reach `rrosa`).

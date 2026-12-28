@@ -1,1 +1,1 @@
-docs/fulltext.md: la receta de búsqueda a mano dice que la columna `evento` debe usar las mismas palabras que ya-constan (`Birth`, no `Nacimiento`) y que los nombres de parámetro de la URL son el patrón usado, con el filtro de lugar frágil.
+`docs/fulltext.md`: the by-hand search recipe says the `evento` column has to use the same words as the already-recorded list (`Birth`, not `Nacimiento`) and that the URL parameter names are the pattern used, with the place filter fragile.

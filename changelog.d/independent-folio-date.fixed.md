@@ -1,1 +1,1 @@
-gwt-independent lee 'f. 12 recto' y '12r' como el mismo folio (12r sigue distinto de 12v y no se recorta ningun prefijo de libro) y descarta fechas que no existieron (31/02): antes dos transcripciones del mismo folio daban corroboracion falsa
+`gwt-independent` reads "f. 12 recto" and "12r" as the same leaf (12r is still different from 12v, and no book prefix is trimmed) and discards dates that never existed (31/02): before, two transcriptions of the same leaf gave false corroboration.

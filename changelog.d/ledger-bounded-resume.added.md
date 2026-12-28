@@ -1,1 +1,1 @@
-Añade una vista local del relevo de lectura para un tramo de imágenes de un libro. Distingue vistas leídas, revisiones solo de texto y pendientes, y señala la primera vista pendiente sin volver a imprimir las notas de terceros.
+Adds a local view of the reading handover for a stretch of images of a book. It tells views read, text-only reviews and pending ones apart, and names the first pending view without printing other people's notes again.

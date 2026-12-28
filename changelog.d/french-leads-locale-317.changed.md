@@ -1,1 +1,1 @@
-`gwt-fetch leads` toma las fórmulas francesas de encabezado y amistad de la tabla de idioma, con los mismos resultados y sin tocar las reglas de incertidumbre ni de cobertura.
+`gwt-fetch leads` takes the French formulas for headings and friendship from the language table, with the same results and without touching the rules of uncertainty or coverage.

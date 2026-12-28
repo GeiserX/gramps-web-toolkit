@@ -1,1 +1,1 @@
-- `gwt-fan --tips` con `--states-from-dump` anade dos columnas: `derivado`, el estado que el volcado da a esa punta, y `de_donde`, si sale de la marca privada o de su propia acta. Asi la tabla de revision dice lo mismo que el dibujo y de donde lo saca.
+- `gwt-fan --tips` with `--states-from-dump` adds two columns: `derivado`, the state the dump gives that tip, and `de_donde`, whether it comes from the private mark or from its own act. The review table then says the same as the drawing, and where it got it.

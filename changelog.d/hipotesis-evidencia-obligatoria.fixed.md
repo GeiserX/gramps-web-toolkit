@@ -1,1 +1,1 @@
-- `gwt-hipotesis cargar` rechaza encabezados repetidos, filas truncadas o con campos de más, y filas sin evidencia o acta de confirmación, sin emitir un plan parcial.
+- `gwt-hipotesis cargar` refuses repeated headers, truncated rows or rows with extra fields, and rows with no evidence or confirming act, without emitting a partial plan.

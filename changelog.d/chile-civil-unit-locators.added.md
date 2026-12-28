@@ -1,1 +1,1 @@
-Añade tres localizadores civiles exactos de Chile y distingue las cubiertas observadas en Ancud y Chacao de la ficha sin acceso confirmado de Magallanes. No abre FamilySearch ni lee asientos.
+Adds three exact Chilean civil locators and tells the covers seen in Ancud and Chacao apart from the Magallanes record page whose access is not confirmed. It opens no FamilySearch and reads no entries.

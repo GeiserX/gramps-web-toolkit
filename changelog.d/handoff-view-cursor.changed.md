@@ -1,1 +1,1 @@
-El relevo privado conserva la vista y el siguiente asiento cotejado aunque el folio impreso sea ilegible, sin inventar una cara ni unir copias.
+The private handover keeps the view and the next checked entry even when the printed leaf is illegible, without inventing a face or joining copies.

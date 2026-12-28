@@ -1,1 +1,1 @@
-`gwt-leads puntas direct` permite revisar ascendientes directos de forma local, sin inferir filiación y con prioridad solo si hay un original comprobado. Separa un progenitor inscrito de un hueco explícito y omite vivas y privadas.
+`gwt-leads puntas direct` allows direct ancestors to be reviewed locally, without inferring filiation and with priority only when there is a checked original. It tells a recorded parent apart from an explicit gap and leaves out living and private people.

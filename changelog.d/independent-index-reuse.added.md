@@ -1,1 +1,1 @@
-Avisa antes de repetir una consulta en dos portales con el mismo índice y filtros comprobados, sin cerrar la búsqueda de originales.
+Warns before repeating a search in two portals with the same index and checked filters, without closing the search for originals.

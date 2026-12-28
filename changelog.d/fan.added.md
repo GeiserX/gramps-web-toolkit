@@ -1,1 +1,1 @@
-`gwt-fan`: abanico de ascendientes directos de una persona en SVG, desde un volcado, sin red. Un color por linea de abuelo, los nuevos en ambar, los huecos en gris, leyenda y recuento en la propia imagen y version `--mobile` legible en el telefono. No nombra a los posiblemente vivos.
+`gwt-fan`: fan of a person's direct ancestors in SVG, from a dump, with no network. One colour per grandparent line, the new ones in amber, the gaps in grey, a legend and the count in the image itself, and a `--mobile` version that reads on a phone. It does not name people who may be alive.

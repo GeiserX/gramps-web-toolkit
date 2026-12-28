@@ -1,1 +1,1 @@
-gwt-apply fix_ref: quita de un objeto una referencia colgante (un handle de nota, cita o medio cuyo objeto ya no existe), que detach no puede nombrar. Si el objeto existe, es conflicto y apunta a detach.
+`gwt-apply fix_ref`: removes from an object a dangling reference (a note, citation or media handle whose object no longer exists), which `detach` cannot name. When the object does exist it is a conflict and the answer points at `detach`.

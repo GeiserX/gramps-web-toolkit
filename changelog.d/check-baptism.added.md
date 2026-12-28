@@ -1,1 +1,1 @@
-`gwt-check` avisa de un padre o madre bautizado después del nacimiento de un hijo (`baptism-after-child`) y de dos cónyuges con el mismo bautismo, el mismo evento o el mismo día y lugar exactos (`shared-baptism-spouses`); ambos son solo para revisar.
+`gwt-check` warns of a father or mother baptised after the birth of a child (`baptism-after-child`) and of two spouses with the same baptism, the same event or the exact same day and place (`shared-baptism-spouses`); both are for review only.

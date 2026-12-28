@@ -1,1 +1,1 @@
-gwt-fetch iiif --list --locators muestra identificadores de lienzo y permalinks observados en el manifiesto, sin abrir enlaces ni descargar imágenes. Los localizadores URL se conservan solo como HTTP(S) sin credenciales; el listado TSV habitual no cambia.
+`gwt-fetch iiif --list --locators` shows the canvas identifiers and permalinks seen in the manifest, without opening links or downloading images. URL locators are kept only as HTTP(S) with no credentials; the usual TSV listing does not change.

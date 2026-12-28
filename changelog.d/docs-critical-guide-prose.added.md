@@ -1,1 +1,1 @@
-Comprueba en Docs que cada entrada de la guía institucional de Chile conserva en la prosa del artículo sus condiciones de acceso y límites, sin que dependan de una tabla; no modifica el contenido de la guía.
+Checks in Docs that every entry of the Chilean institutional guide keeps its access conditions and limits in the prose of the article, rather than depending on a table; it changes nothing in the guide's content.

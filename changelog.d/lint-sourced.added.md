@@ -1,1 +1,1 @@
-`gwt-lint sourced` regla opt-in: cada acta nueva de un tipo configurado debe citar su fuente (en el árbol o en la lista) con página; sin `[sourced] types` no mira, así que listas antiguas, datos secundarios e hipótesis con etiqueta weak no se bloquean.
+`gwt-lint sourced` opt-in rule: every new act of a configured type has to cite its source (in the tree or in the list) with a page; without `[sourced] types` it does not look, so old lists, secondary data and hypotheses labelled weak are not blocked.

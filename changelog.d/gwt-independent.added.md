@@ -1,1 +1,1 @@
-Nuevo `gwt-independent --clues clues.tsv`: cuenta cuántas actas independientes sostienen una hipótesis. Dos fichas de la misma boda (marido y esposa, con ARK distinto) cuentan como una sola pista, y un grupo con solo índice y sin folio sale como "independencia no comprobada" y no suma.
+New `gwt-independent --clues clues.tsv`: counts how many independent acts support a hypothesis. Two record pages of the same wedding (husband and wife, with different ARKs) count as one clue, and a group with only an index and no leaf comes out as "independence not checked" and adds nothing.

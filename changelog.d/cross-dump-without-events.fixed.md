@@ -1,1 +1,1 @@
-- `gwt-cross` lee un volcado sin clave de eventos (años y lugares salen vacíos en vez de rechazar el archivo) y ya no se detiene con un índice fuera de rango cuando una fila no tiene ningún candidato con `--min-score 0`.
+- `gwt-cross` reads a dump with no events key (years and places come out empty instead of refusing the file) and no longer stops with an index out of range when a row has no candidate at all with `--min-score 0`.

@@ -1,1 +1,1 @@
-Documenta el registro de entrada al ARNAD, el Salón de Investigadores, las copias y las colecciones públicas de Chile. Incluye el cambio presencial del ARNAD y los límites de acceso de Chiloé y Magallanes.
+Documents the entry register of ARNAD, the researchers' room, the copies and the public collections of Chile. It includes the ARNAD change to in-person work and the access limits of Chiloe and Magallanes.

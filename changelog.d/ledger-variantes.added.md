@@ -1,1 +1,1 @@
-gwt-ledger variantes --name NOMBRE: lectura sola; agrupa las filas vivas del nombre por variante de consulta y muestra, primero las que mas aciertan, los hits y las busquedas totales de cada variante, para ver cuales responden y cuales se buscan sin acierto.
+`gwt-ledger variantes --name NAME`: read-only; it groups the live rows of the name by search variant and shows, most hits first, the hits and the total searches of each variant, so it is clear which ones answer and which are searched with no hit.

@@ -1,1 +1,1 @@
-`gwt-read familysearch search --person I4849` anota el id del arbol en la fila de queries.tsv y el nuevo `gwt-read familysearch ledger --person I4849 --out DIR` lista las busquedas ya hechas para esa persona (sin tocar la cuenta); las filas viejas sin columna person siguen valiendo.
+`gwt-read familysearch search --person I4849` records the tree id in the row of `queries.tsv`, and the new `gwt-read familysearch ledger --person I4849 --out DIR` lists the searches already made for that person (without touching the account); old rows with no `person` column still count.

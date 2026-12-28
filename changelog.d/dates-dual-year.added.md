@@ -1,1 +1,1 @@
-Revisa años escritos como 1731/32 cuando una convención local de año nuevo el 25 de marzo está documentada para ese tomo y fecha.
+Checks years written as 1731/32 when a local convention of a new year on 25 March is documented for that volume and date.

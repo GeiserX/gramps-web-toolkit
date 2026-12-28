@@ -1,1 +1,1 @@
-`gwt-atlas --film` rechaza tramos con límites invertidos, no numéricos o no positivos. Indica la línea y distingue un archivo inválido de un año sin coincidencias; no emite resultados parciales.
+`gwt-atlas --film` refuses stretches with inverted, non-numeric or non-positive bounds. It names the line and tells an invalid file from a year with no matches; it emits no partial results.

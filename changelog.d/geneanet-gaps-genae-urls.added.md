@@ -1,1 +1,1 @@
-gwt-geneanet gaps --genae-urls: cada tarea de directo sin padres lleva la dirección de búsqueda de Genae (apellidos, provincia y años de nacimiento ± margen) para encontrar su propio bautismo; solo texto, sin red ni consulta automática, y sin enlazar nada en el árbol.
+`gwt-geneanet gaps --genae-urls`: every direct-line task with no parents carries the Genae search address (surnames, province and birth years with a margin) so its own baptism can be found; text only, with no network and no automatic query, and it links nothing in the tree.

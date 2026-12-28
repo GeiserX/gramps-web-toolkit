@@ -1,1 +1,1 @@
-`gwt-gate` avisa a la persona una sola vez por cada parada, aunque varias lanes la encuentren a la vez, y un aviso que nunca salio (la lane murio entre la parada y el aviso) lo manda la siguiente lane que lo reporta, en vez de perderse para siempre.
+`gwt-gate` tells the person once per stop, even when several lanes find it at the same time, and a notice that never went out (the lane died between the stop and the notice) is sent by the next lane that reports it, instead of being lost for good.

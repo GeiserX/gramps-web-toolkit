@@ -1,1 +1,1 @@
-`gwt-cross` descarta comparaciones de nombres que no pueden alcanzar la misma puntuación mínima sin calcular su similitud completa. Conserva los resultados y empates anteriores.
+`gwt-cross` drops name comparisons that cannot reach the same minimum score without working out their full similarity. It keeps the earlier results and ties.

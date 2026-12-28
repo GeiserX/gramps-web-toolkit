@@ -1,1 +1,1 @@
-gwt-lugar-fuentes: un lugar escrito entre comillas latinas o seguido de una comilla ya no arrastra el signo (antes salia "Espinardo" con la comilla pegada y se marcaba como lugar no conocido).
+`gwt-lugar-fuentes`: a place written between guillemets or followed by a quote no longer drags the mark along (before, "Espinardo" came out with the quote stuck to it and was marked as a place not known).

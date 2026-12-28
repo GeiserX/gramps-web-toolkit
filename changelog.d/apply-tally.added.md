@@ -1,1 +1,1 @@
-gwt-apply imprime justo después de la línea de resumen una línea `TALLY` con lo que hicieron las operaciones `done` (crear, actualizar, fusionar, borrar, por clase); en simulacro dice que es simulado y que no escribió nada.
+`gwt-apply` prints, right after the summary line, a `TALLY` line with what the `done` operations did (create, update, merge, delete, by class); in a dry run it says it was simulated and wrote nothing.

@@ -1,1 +1,1 @@
-`gwt-fetch geo-fr` conserva en el TSV las marcas de comuna actual y revisión humana, también cuando el nombre coincide exactamente. Adaptado de Sergio Fernández en GeiserX #299.
+`gwt-fetch geo-fr` keeps the current-commune and human-review marks in the TSV, also when the name matches exactly. Adapted from Sergio Fernandez in GeiserX #299.

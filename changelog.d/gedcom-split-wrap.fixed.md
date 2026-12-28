@@ -1,1 +1,1 @@
-Portado de Sergio (#370): al partir un GEDCOM, un valor que el lector habia unido desde lineas CONC se vuelve a cortar para que cada linea quede por debajo de 255 caracteres; GEDCOM 7 no lleva CONC ni limite y un puntero nunca se corta.
+Ported from Sergio (#370): when splitting a GEDCOM, a value the reader had joined from CONC lines is cut again so every line stays under 255 characters; GEDCOM 7 carries no CONC and no limit, and a pointer is never cut.

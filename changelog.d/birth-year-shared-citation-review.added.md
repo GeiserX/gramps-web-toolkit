@@ -1,1 +1,1 @@
-`gwt report estimated-years --review-birth-years` señala, para revisión local, años de nacimiento históricos compatibles con una edad en la defunción cuando ambos eventos comparten su única cita visible. Una pista no prueba que el año sea erróneo o se haya calculado.
+`gwt report estimated-years --review-birth-years` points out, for local review, historical birth years that fit an age at death when both events share their only visible citation. A hint does not prove the year is wrong or was calculated.

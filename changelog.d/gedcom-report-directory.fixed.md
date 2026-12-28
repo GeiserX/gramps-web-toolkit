@@ -1,1 +1,1 @@
-`gwt-import-gedcom` rechaza un directorio como destino del informe antes de escribir el JSONL o GEDCOM principal, incluso con `--force`.
+`gwt-import-gedcom` refuses a directory as the destination of the report before writing the JSONL or the main GEDCOM, even with `--force`.
