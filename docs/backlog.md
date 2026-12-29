@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Noventa y un fallos, huecos y mejoras del toolkit, compilados el 27 y el 28 de diciembre de 2026 a partir de lo que
+Ciento diecinueve fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -14,6 +14,9 @@ Origen de cada bloque: las tandas del coordinador y del escritor de Gramps (17),
 codigo y de lo que salio mal esa tarde, y las de los lectores de Marvera (10), FamilySearch (11), Almarzo (10)
 y Lumbre/Quirell (7) y Villazul (5, sin la que ya estaba en la lista). Las de Claude son las de la revision
 propia, marcadas aqui como tales.
+
+La ultima tanda es la ronda de friccion de la noche de los cinco lectores (entradas 107 a 119), ya deduplicada
+contra lo anterior: lo que repetia una entrada vieja se dice en la entrada nueva como pariente y no suma otra.
 
 Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
 enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
@@ -1100,3 +1103,169 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Coste.** M
 
 **Abierta**.
+
+## 107. El `info.json` de Touraine contesta 404 en HTML y el servidor solo sirve `/full/max/`
+
+**Que pasa.** En el IIIF de Touraine, `info.json` no devuelve metadatos sino una pagina HTML de 404, asi que no se pueden pedir regiones nativas (`x,y,w,h`): lo unico que funciona es `/full/max/`. Cada lector baja el folio entero y recorta en local, y lo que se pierde por el camino es resolucion. Lo reportaron los lectores; el toolkit no lo ha reproducido.
+
+**Que haria falta.** Que la ruta IIIF sondee `info.json` y, cuando conteste HTML o 404, lo diga con esas palabras ("este servidor no publica endpoint IIIF de imagen") y caiga a `/full/max/` sin intentar regiones.
+
+**Como comprobarlo.** Una unidad de Touraine: pedir `info.json` (sale HTML), pedir una region nativa (falla) y `/full/max/` (sale). Con la respuesta guardada como caso de test.
+
+**Coste.** S
+
+**Abierta**.
+
+## 108. La misma vue devuelve contenido distinto segun el tamano pedido
+
+**Que pasa.** El canvas 232, pedido a 700 px, mostro una portada; pedido a 1150 px, mostro actos. La portada era el canvas 233. Un hallazgo hecho a baja resolucion no fija la vue: el servidor puede estar devolviendo otra cosa que lo pedido. Pariente de la 93 (mismos bytes para dos vues distintas).
+
+**Que haria falta.** Que toda descarga guarde la vue, el tamano pedido y el tamano real que llego, y que la comparacion entre dos vues se haga siempre al mismo tamano declarado. Un aviso cuando el real no coincide con el pedido.
+
+**Como comprobarlo.** Dos peticiones de la misma vue a dos tamanos y la diferencia media entre ellas; si son paginas distintas, el aviso tiene que salir.
+
+**Coste.** M
+
+**Abierta**.
+
+## 109. `full/1150` devuelve 1124 de ancho: el recorte no puede asumir el ancho pedido
+
+**Que pasa.** Se piden 1150 px y llegan 1124: el servidor tiene su propio tope y no lo dice. La aritmetica que convierte una fraccion del folio en pixeles usa el ancho pedido, asi que el recorte se desplaza y se queda corto sin avisar. Pariente de la 86 (tope de unos 5800 px sin documentar).
+
+**Que haria falta.** Leer el ancho real de la imagen que llega y calcular sobre el; guardar pedido y real junto al fichero.
+
+**Como comprobarlo.** Una peticion `full/1150` en una unidad de Touraine y el ancho del JPEG que llega (1124); repetir el mismo recorte calculado con 1150 y con 1124 y ver el desplazamiento.
+
+**Coste.** S
+
+**Abierta**.
+
+## 110. Un 404 llega como JPEG de 256x256 y no se distingue de una vue que existe
+
+**Que pasa.** A una vue inexistente el servidor contesta con un JPEG de 256x256 sin cabeceras utiles, y a veces con lo mismo cuando rechaza o limita. El lector no puede separar "esta vue no existe" de "me han cortado", y una tanda de 404 puede ser lo uno o lo otro. Pariente de la 54 y de la 77.
+
+**Que haria falta.** Que la descarga mire el cuerpo antes de darlo por imagen (tamano, dimensiones, tipo) y que un 256x256 sin metadatos se trate como respuesta del servidor y no como vue, con un mensaje que nombre las dos causas posibles.
+
+**Como comprobarlo.** Pedir una vue inexistente y una existente de la misma unidad y comparar bytes y dimensiones.
+
+**Coste.** S
+
+**Abierta**.
+
+## 111. El manifest no dice nada por canvas: ni folio, ni ano, ni tipo de acto, ni portada
+
+**Que pasa.** El manifest de un rollo trae las imagenes y nada mas. No hay por canvas folio, ano, tipo de acto, marca de portada, si la vue es doble o sencilla, ni tarjeta de paginas intermedias en blanco. Los barridos van a ciegas y las tarjetas solo se descubren abriendolas. Pariente de la 73 y de la 92.
+
+**Que haria falta.** Una ficha por vue que el lector escriba una vez y reuse: folio, ano, tipo, portada si o no, doble o sencilla, blanco si o no. Aunque el archivo no la de, que la guarde el toolkit y que el barrido diga cuantas vues quedan sin ficha.
+
+**Como comprobarlo.** Un manifest real y una ficha inventada de tres vues: el barrido tiene que decir cuantas vues quedan sin ficha.
+
+**Coste.** M
+
+**Abierta**.
+
+## 112. El manifest es 0-indexado y una ficha del reparto traia mal la imagen y la fecha
+
+**Que pasa.** La imagen n del manifest es `items[n-1]`, y equivocarse un lugar no da error: da otra vue, con su 404 silencioso o su pagina equivocada. En las fichas del reparto, una traia la imagen 83 con fecha 17-VII-1684 cuando el acta era la 84 del 10-VIII-1684. Pariente de la 84.
+
+**Que haria falta.** Que la conversion vue-imagen viva en un solo sitio, con test de los dos extremos (la primera y la ultima), y que la ficha del reparto se compruebe contra la imagen que cita antes de darla por buena.
+
+**Como comprobarlo.** La primera y la ultima vue de un manifest conocido; y una ficha inventada con la imagen desplazada un lugar, que tiene que salir como no coincidente.
+
+**Coste.** S
+
+**Abierta**.
+
+## 113. Una vue de una sola cara rompe el recorte por mitades y nada la marca
+
+**Que pasa.** El recorte estandar parte la vue en dos mitades (0.52 / 0.48). En un rollo con vues de una sola cara, la mitad derecha es el margen o la vue siguiente, y el lector se pasa la noche leyendo aire. Nada en el manifest ni en el nombre del fichero dice cual es doble y cual sencilla. Pariente de la 70.
+
+**Que haria falta.** Deteccion barata de una sola cara (el margen en blanco de una mitad) con aviso, y que el recorte por mitades se pueda desactivar por unidad.
+
+**Como comprobarlo.** Dos imagenes inventadas, una doble y una sencilla, y ver que la segunda sale marcada.
+
+**Coste.** M
+
+**Abierta**.
+
+## 114. Una hoja "en blanco" no es fiable: hay actas escritas en los bordes
+
+**Que pasa.** Saltarse las hojas casi vacias por densidad de tinta deja actas fuera: hay actas escritas en los bordes de hojas casi vacias, y la hoja siguiente no las repite. Una hoja que parece blanca puede llevar la partida.
+
+**Que haria falta.** Que "en blanco" no sea una conclusion del barrido sino una marca que alguien pone despues de mirar, y que la cola de folios no cierre una hoja por densidad de tinta.
+
+**Como comprobarlo.** Una hoja inventada con una linea en el borde: la deteccion por densidad tiene que darla por blanca y la revision tiene que poder desmentirlo.
+
+**Coste.** S
+
+**Abierta**.
+
+## 115. `tools read` renderiza el recorte a 1400-2000 px: una region grande no se lee a nativo
+
+**Que pasa.** La lectura de una imagen se renderiza a unos 1400-2000 px de ancho, asi que una region de mas de ~0,18 del folio se ve por debajo de su resolucion: una linea de un acta costo ocho trozos. Pariente de la 55 y de la 61.
+
+**Que haria falta.** Poder pedir la lectura a tamano nativo o por region, y que la herramienta diga a que densidad esta leyendo.
+
+**Como comprobarlo.** Una imagen de 2000 px de ancho con texto conocido: leerla entera y leerla por region, y comparar lo que se puede certificar.
+
+**Coste.** M
+
+**Abierta**.
+
+## 116. Falta preprocesado antes de leer: zoom, contraste, y recorte por pixeles
+
+**Que pasa.** Cada lector se monta su PNG con autocontraste a mano. El recorte por fracciones se pide a ciegas: se acierta por prueba y error, y una fraccion mal puesta se lleva el margen o la linea. Por pixeles se apunta a lo que se ve. Pariente de la 40, la 52 y la 61.
+
+**Que haria falta.** Un recorte que acepte pixeles ademas de fracciones, y un preprocesado declarable (zoom, autocontraste) aplicado antes de leer, con los mismos numeros en la cita.
+
+**Como comprobarlo.** El mismo recorte pedido por fraccion y por pixeles sobre una imagen inventada; y la misma region con y sin autocontraste.
+
+**Coste.** M
+
+**Abierta**.
+
+## 117. Una imagen por llamada de lectura: una caja de 104 vues son 208 lecturas
+
+**Que pasa.** Cada lectura abre una imagen. Una caja de 104 vues, con sus dos mitades, son unas 208 llamadas, y a diez vistas por tanda eso son muchas tandas para una sola caja.
+
+**Que haria falta.** Lectura por lotes: una lista de vues o de regiones en una llamada, con el resultado por item y sin abortar el lote entero cuando una falla.
+
+**Como comprobarlo.** Tres imagenes inventadas en una llamada, una de ellas inexistente: dos resultados y un error nombrado.
+
+**Coste.** M
+
+**Abierta**.
+
+## 118. La lista de huecos no incluye unidades enteras
+
+**Que pasa.** La lista de huecos dice que ano falta dentro de una unidad, pero no que falte la unidad: en Prunay no aparecen las cotes E-depot 184/5 a 184/8, ni I1478 e I1479. Un ano que esta en una unidad que nadie ha listado se da por no existir. Pariente de la 62 y de la 63.
+
+**Que haria falta.** Que el mapa de unidades por parroquia y cote se compare con el catalogo del archivo, y que una cote del catalogo que no este en el mapa salga como unidad sin listar.
+
+**Como comprobarlo.** Un catalogo inventado con cuatro cotes y un mapa con dos: las dos que faltan tienen que salir.
+
+**Coste.** S
+
+**Abierta**.
+
+## 119. `gwt-check dump` pide un `tree.json.gz` que los lectores no tienen
+
+**Que pasa.** La comprobacion arranca pidiendo un volcado comprimido con un nombre concreto; quien tiene el volcado de otra forma se para ahi, sin saber que formato vale. Pariente de la 11 y de la 78.
+
+**Que haria falta.** Aceptar el volcado como se tenga (ruta, comprimido o no) y decir que falta cuando falta, en vez de pedir un nombre.
+
+**Como comprobarlo.** El mismo volcado en `.gz` y en plano: los dos tienen que comprobar igual.
+
+**Coste.** S
+
+**Abierta**.
+
+## Friccion de la noche que no es del toolkit
+
+Cuatro cosas que costaron la noche y que no se arreglan en este repositorio. Se apuntan aqui para que no se pierdan
+y para que nadie las busque en el codigo del toolkit.
+
+- **El limite de 120 s por llamada de shell.** Caben unas diez vistas por tanda. No se arregla con mas tiempo, se arregla con la 117 (lectura por lotes).
+- **`/tmp` no sobrevive entre tandas.** Se perdieron las claves de deduplicacion, los feeds y lo pendiente. Lo que haya que conservar va a un directorio de proyecto.
+- **El vigilante de Telegram machaca la linea base.** Su `scan.py` escribe "unverified" sobre el ultimo valor bueno. Es del vigilante, no del toolkit.
+- **El RSS de YouTube (cuatro canales) contesta 503 con un UA honesto**, y la pagina del canal no da URL ni fecha exacta. Queda como fuente no fiable, no como fallo a arreglar.
