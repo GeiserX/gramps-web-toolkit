@@ -814,3 +814,67 @@ def test_a_repeated_id_in_the_list_is_counted_and_kept_once(tmp_path):
     with redirect_stdout(StringIO()), redirect_stderr(err):
         Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
     assert '1 id(s) repeated in the list' in err.getvalue()
+
+
+class FoliosAsQueueTasks(unittest.TestCase):
+    """A folio handed to a lane is a task of its own, keyed by book and view, so a folio a lane is reading is not
+    handed to a second one: the queue's claim and lease then protect it, and its state changes instead."""
+
+    def files(self):
+        tmp = Path(tempfile.mkdtemp())
+        miss = tmp / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1770), person('P2', 1772)])), encoding='utf-8')
+        sheet = tmp / 'books.tsv'
+        sheet.write_text(HEADER.rstrip('\n') + '\tkind\tark\n'
+                         'DEMO-1\tZorvalo\t1700\t1800\t640\t\tARK1\n', encoding='utf-8')
+        log = tmp / 'l.tsv'
+        log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
+        return str(miss), str(sheet), str(log)
+
+    def tasks(self, *extra):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            Q.main(['--missing', self.files()[0], '--books', self.files()[1], '--log', self.files()[2],
+                    '--ready', '--queue-jsonl', *extra])
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def test_the_emitted_lines_are_one_task_per_folio_after_two_deduped_adds(self):
+        import os, subprocess, sys
+        tasks = self.tasks('--fuente', 'familysearch')
+        self.assertTrue(tasks, 'the ready folios come out as tasks')
+        self.assertTrue(all(task['kind'] == 'sweep' and task['source'] == 'familysearch' for task in tasks))
+        tmp = tempfile.mkdtemp()
+        lines, cola = os.path.join(tmp, 'folios.jsonl'), os.path.join(tmp, 'cola.tsv')
+        with open(lines, 'w', encoding='utf-8') as fh:
+            fh.write(''.join(json.dumps(task, ensure_ascii=False) + '\n' for task in tasks))
+        queue = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'queue', 'gwt-queue')
+        for _ in range(2):  # sembrar dos veces no duplica el folio
+            subprocess.run([sys.executable, queue, '--queue', cola, 'add', '--jsonl', lines, '--dedupe'],
+                           check=True, capture_output=True)
+        rows = [line.split('\t') for line in Path(cola).read_text(encoding='utf-8').splitlines()[1:]]
+        self.assertEqual(len(rows), len(tasks), 'a folio is one task, however many times the list is seeded')
+        self.assertEqual(sorted(row[18] for row in rows), sorted(task['dedupe_key'] for task in tasks))
+
+    def test_the_task_says_which_book_and_view_in_words(self):
+        task = self.tasks()[0]
+        self.assertRegex(task['note'], r'libro \S+, vista \d+')
+
+    def test_the_review_mark_travels_in_the_task(self):
+        reviewed = Path(tempfile.mkdtemp()) / 'reviewed.json'
+        reviewed.write_text(json.dumps(dict(
+            readings=[dict(key='r1', manifestation=dict(unit='DEMO-1', view='370'))],
+            reviews=[dict(reading='r1', status='possible-duplicate')])), encoding='utf-8')
+        task = self.tasks('--fuente', 'familysearch', '--revisado', str(reviewed))[0]
+        self.assertIn('revisado=posible-duplicado', task['note'],
+                      'the mark the review left has to reach the lane, or the folio comes back unflagged')
+
+    def test_the_task_carries_where_the_reading_stopped(self):
+        task = self.tasks()[0]
+        self.assertIn('vista ', task['note'])
+        self.assertIn('ultima leida', task['note'])
+        self.assertIn('retomar', task['note'])
+
+    def test_the_task_does_not_carry_the_whole_person_list_as_its_key(self):
+        tasks = self.tasks()
+        self.assertTrue(all(',' not in task['person'] for task in tasks),
+                        'a queue task belongs to one person: the others are in the label')

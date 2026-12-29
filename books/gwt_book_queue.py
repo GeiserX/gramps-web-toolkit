@@ -647,6 +647,21 @@ def run(args):
             if dudosas:
                 print(f'gwt-book-queue: {len(dudosas)} folio(s) go out flagged as a possible duplicate',
                       file=sys.stderr)
+        if getattr(args, 'queue_jsonl', False) is True:
+            if not args.fuente:
+                print('gwt-book-queue: no --fuente: the tasks carry no source, so a lane that claims by source '
+                      'will not take them', file=sys.stderr)
+            for row in ready:  # una tarea por folio: la clave es libro y vista, no la persona
+                book, vista = row.get('libro'), row.get('vista')
+                note = (f"libro {book}, vista {vista}; ultima leida {row.get('ultima_vista')}; "
+                        f"retomar: {row.get('retomar')}; visor: {row.get('visor')}")
+                if row.get('revisado'):
+                    note += f"; revisado={row['revisado']}"
+                print(json.dumps({'person': str(row.get('persona') or '-').split(',')[0],
+                                  'label': row.get('persona') or '', 'kind': 'sweep',
+                                  'source': args.fuente or '', 'query': f'{book} {vista}', 'priority': 0,
+                                  'note': note, 'dedupe_key': f'{book}:{vista}'}, ensure_ascii=False))
+            return 0
         if getattr(args, 'por_persona', False) is True:
             acts = {}
             for r in rows:
@@ -719,6 +734,11 @@ def main(argv=None):
     p.add_argument('--revisado', help='with --ready, the reviewed round gwt-round-reconcile reads: a folio the '
                                       'round already admitted as the same original stays out, and one left as a '
                                       'possible duplicate goes out flagged')
+    p.add_argument('--queue-jsonl', action='store_true', dest='queue_jsonl',
+                   help='with --ready, print the folios as JSON lines for `gwt-queue add --jsonl --dedupe`: one task '
+                        'per folio, keyed by book and view, so a folio a lane is reading is not handed to another. '
+                        'It prints the folios as they are and returns, so --limite and --por-persona do not apply')
+    p.add_argument('--fuente', default='', help='with --queue-jsonl, the source a lane claims these folios for')
     p.add_argument('--por-persona', action='store_true', dest='por_persona',
                    help='with --ready, one line per person (their first folio to open) instead of one per folio')
     p.add_argument('--filas', help='a list of folios already prepared (nombre, sosa, gen, acta, parroquia, anios, '
