@@ -67,6 +67,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#927): `gwt-book-queue --ready --por-persona` da una linea por persona.
+
 ## 6. El rango declarado de un libro no queda marcado como fiable o no fiable
 
 **Que pasa.** Cuando un hito contradice la hoja del catalogo, hoy se avisa por stderr; el libro no queda marcado, asi que el siguiente lector se fia otra vez del rango.
@@ -214,6 +216,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** `gwt-fetch iiif` sobre una unidad 259 de AD41.
 
 **Coste.** S
+
+**Cerrada** (#927): un `info.json` que da 404 ya dice que ese servidor no tiene endpoint IIIF y por donde ir.
 
 ## 21. `gwt-fan` pierde el modificador y la calidad de la fecha
 
@@ -473,6 +477,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#927): la columna `describes` de la hoja de libros liga el indice con su tomo; `--ready` y `relevo` lo dicen.
+
 ## 47. La hoja del libro no tiene campo para los tramos que la coleccion no tiene
 
 **Que pasa.** Santa Maria de Gracia no tiene matrimonios 1726-1735 ni indices de bautismos 1709-1830, y no hay donde apuntarlo.
@@ -511,6 +517,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
+**Cerrada** (#927): un entregable prometido es una tarea `followup` con `--source deliverable` en `gwt-queue` (documentado).
+
 ## 51. Falta un modulo AD41 equivalente a `gwt-ad37`
 
 **Que pasa.** Construccion de la URL IIIF, las dos cajas de la doble pagina y la resolucion maxima de cada cote se montaron a mano para DEMO-209/3 y DEMO-209/4.
@@ -548,6 +556,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un libro con vistas repetidas: nada avisa.
 
 **Coste.** S
+
+**Cerrada** (#927): `images-save` anota las vistas que dan 404 y `images-check` ya señalaba las copias.
 
 ## 55. Falta un tope de densidad de pixeles antes de aceptar un nombre o una edad
 
@@ -926,6 +936,9 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Que la comprobación sea obligatoria antes de aceptar un «ilegible»: pedir la cara a 1:1 por IIIF (`gwt-fetch iiif --image-base ... --native`, o `gwt-ad41 image --recorte`), y si sigue sin leerse, declararlo anotando la resolución servida, no la que se pidió. `gwt-brief` lo recuerda al lector antes de que abra la página.
 
 **Coste.** S
+
+**Cerrada** (#927): `gwt-coverage` no acepta `ilegible-tinta` sin `--served-px`, y `gwt-brief` recuerda pedir la cara a 1:1.
+
 ## 91. El script de `sweep-js` sigue filtrando por `q.groupName`, que no filtra
 
 **Qué pasa.** `gwt-fulltext sweep-js` imprime un script que arma cada dirección con `q.groupName` y el número de film. El propio módulo dice unas líneas más arriba que `q.groupName` no filtra y que por eso no se escribe nunca: la búsqueda devuelve aciertos de toda la colección y el barrido se lee como si fueran del film.
@@ -933,6 +946,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Que el script use el par que sí filtra (`c.collectionId=on` con `f.collectionId`), o que se niegue a imprimirlo sin `--collection`, y que una prueba mire el texto del script y no solo las llamadas de Python.
 
 **Coste.** S
+
+**Cerrada** (#927): `sweep-js` exige `--collection` y filtra con `c.collectionId`/`f.collectionId`.
 
 ## 92. The AD41 registers publish a IIIF manifest per item and nothing reads it
 
@@ -949,3 +964,5 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **What it would take.** Before a view is called a duplicate, ask the server for it at another size and compare that answer too; only when both sizes match is it the same image. The size used for the second request, and the reason, belong in the warning and in the hash file, so the reader can see why a page was left out. Invented fixtures for the tests.
 
 **Cost.** S
+
+**Cerrada** (#927): dos vistas con los mismos bytes se piden a otro ancho antes de dar una por copia.

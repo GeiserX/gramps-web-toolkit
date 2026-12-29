@@ -220,6 +220,8 @@ gwt-fetch iiif --image-base "https://img.example.org/iiif/X_{unit:03}/X_{unit:03
 
 Checked on archives41.fr: with the toolkit's own descriptive User-Agent and the viewer as Referer the answer is 200; with curl's default User-Agent it is 403. `gwt-fetch` sends both by itself. A browser also gets in, but it is not used and the User-Agent is never faked. A 403 with this format means stop.
 
+When `info.json` answers 404 the message says that the server has no IIIF Image API endpoint for that unit (AD41 E-dépôt 259 is one): take the image from the archive's viewer instead, for AD41 with `gwt-ad41`.
+
 ## `locate`: where a word is on a saved image
 
 ```

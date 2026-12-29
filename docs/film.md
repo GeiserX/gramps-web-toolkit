@@ -102,6 +102,8 @@ gwt-film images-check --film F --out DIR
 
 It prints the same table, names every page that is a copy of an earlier one on stderr and exits 3 if there is one, 0 if not, 2 if the folder does not exist. Only files named `F-NNNN.jpg|png|webp|gif` count; another film in the folder is not compared. Two pages that are really different never share a sha256, so a match means the archive served the same file twice; a page that is only blank is a different file each time. Images are read for you to look at in the viewer's own terms: no bulk collection, one range at a time.
 
+A view the server answers with 404 does not stop the run: `images-save` lists it and records it in `F.hashes.tsv` as `no such view`. When two views of one run come back as the same bytes and the address has `{w}`, the script asks both again 100 px narrower; they are refused as a copy only if they match at that size too, and kept when they differ. A copy of a page saved by an earlier run was compared at one size only: read both in one run to confirm.
+
 ## Worked example
 
 Anchors from one session on a baptism book: image 57 shows f. 59 r; image 159 shows f. 160 r; image 160

@@ -12,7 +12,7 @@ import argparse, csv, datetime, fcntl, os, re, sys
 
 # The columns of the shared coverage log: branch, book, ark or item, image or vue, years, commune, finding or empty,
 # date, agent. English names on the command line; the file carries the log's own column names.
-COLS = ['branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'date', 'agent']
+COLS = ['branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'date', 'agent', 'served_px']  # served_px is written only when given
 HEAD = ['rama', 'libro', 'ark_o_item', 'vue_imagen', 'a\u00f1os', 'comuna', 'hallazgo_o_vacio', 'fecha', 'agente']
 # ilegible-tinta: the ink cannot be read; not the same as vacio (read, and nothing there)
 RESULTS = ('hallazgo', 'vacio', 'bloqueado', 'parcial', 'ilegible-tinta')
@@ -57,10 +57,13 @@ def read(path):
     return [dict(zip(COLS, (r + [''] * len(COLS))[:len(COLS)])) for r in rows]
 
 
-def add(path, row):
+def add(path, row, check=True):
     res = _ALIAS.get(str(row.get('result', '')).lower(), str(row.get('result', '')).lower())
     if res not in RESULTS:
         raise ValueError(f"result must be one of {RESULTS} (or {tuple(_ALIAS)})")
+    if check and res == 'ilegible-tinta' and not re.fullmatch(r'[1-9][0-9]*', str(row.get('served_px', ''))):
+        raise ValueError('ilegible-tinta needs --served-px, the width in pixels of the image read: ask for the face at 1:1 '
+                         '(gwt-fetch iiif --image-base ... --native, or gwt-ad41 image --recorte) before calling it unreadable')
     row = {c: str(row.get(c, '')).replace('\t', ' ').replace('\n', ' ') for c in COLS}
     row['result'] = res
     row['date'] = row['date'] or datetime.date.today().isoformat()
@@ -75,7 +78,7 @@ def add(path, row):
             f.seek(0, 2)
             if f.tell() == 0:
                 f.write('\t'.join(HEAD) + '\n')
-            f.write('\t'.join(row[c] for c in COLS) + '\n')
+            f.write('\t'.join(row[c] for c in COLS if c != 'served_px' or row[c]) + '\n')
             f.flush()
             return True
         finally:
@@ -109,7 +112,7 @@ def main(argv=None):
     a = sub.add_parser('add')
     a.add_argument('--file', required=True)
     for c in COLS:
-        a.add_argument('--' + c, default='')
+        a.add_argument('--' + c.replace('_', '-'), default='')
     cv = sub.add_parser('convert', help='rewrite a log from the first column order (date, agent, branch, ...) to the shared one')
     cv.add_argument('--from-file', required=True)
     cv.add_argument('--to-file', required=True)
@@ -127,7 +130,7 @@ def main(argv=None):
             with open(a2.from_file, encoding='utf-8', newline='') as f:
                 for r in csv.DictReader(f, delimiter='\t'):
                     if all(k in r for k in old[:9]):
-                        n += add(a2.to_file, {k: r[k] for k in COLS})
+                        n += add(a2.to_file, {k: r.get(k, '') for k in COLS}, check=False)
         except OSError as e:
             print(f'gwt-coverage: {e}', file=sys.stderr)
             return 2

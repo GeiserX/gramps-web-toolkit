@@ -52,7 +52,7 @@ def _usage():
 
 usage = _usage()
 
-COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo', 'url', 'copia_de')
+COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo', 'url', 'copia_de', 'describes')
 KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
          'transcripcion': 'transcription', 'transcription': 'transcription'}
 KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2}
@@ -410,6 +410,15 @@ def pending_folios(views, last, resume=None):
     return kept, skipped
 
 
+def per_person(ready):
+    """One line per person: the first folio of the ready list that serves each one."""
+    out = {}
+    for row in ready:
+        for person in row['persona'].split(','):
+            out.setdefault(person, row)
+    return [(person, row) for person, row in out.items()]
+
+
 def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume=None, arks=None):
     """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
     the collection and the view. The next view to open comes first inside each book, and the books keep the order
@@ -428,7 +437,9 @@ def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume
     for folio in views:
         book = by_book.get(folio['book']) or {}
         collection = folio['book'] + (f" ({book['url']})" if book.get('url') else '')
-        out.append({'persona': folio['people'], 'acta': folio['missing'] or '-',
+        if book.get('describes'):
+            collection += f" [indice de {book['describes']}]"
+        out.append({'libro': folio['book'], 'persona': folio['people'], 'acta': folio['missing'] or '-',
                     'parroquia': book.get('place') or '-', 'años': folio['years'] or '-',
                     'fecha': folio.get('fecha') or '-',
                     'porque': folio.get('porque') or '-',
@@ -498,6 +509,14 @@ def run(args):
         _, skipped = pending_folios(folio_rows(rows), last, resume)
         ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log),
                            resume=resume, arks=book_arks(args.books))
+        if getattr(args, 'por_persona', False) is True:
+            acts = {}
+            for r in rows:
+                acts.setdefault((r['person'], r['book']), r['missing'])
+            generations = {r['person']: r.get('generation') for r in rows}
+            ready = [dict(row, persona=person, acta=acts.get((person, row['libro'])) or '-',
+                          generacion=generation_label(generations.get(person)))
+                     for person, row in per_person(ready)]
         if isinstance(limite, int):
             if limite < 1:
                 print('gwt-book-queue: --limite has to be 1 or more', file=sys.stderr)
@@ -552,6 +571,8 @@ def main(argv=None):
     p.add_argument('--ready', action='store_true',
                    help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
                         'the next view first')
+    p.add_argument('--por-persona', action='store_true', dest='por_persona',
+                   help='with --ready, one line per person (their first folio to open) instead of one per folio')
     p.add_argument('--filas', help='una lista ya preparada de folios (nombre, sosa, gen, acta, parroquia, anios, '
                                    'cote, ark_vista1): se imprime tal cual, con su ark, y se cuentan las que no lo traen')
     return run(p.parse_args(argv))

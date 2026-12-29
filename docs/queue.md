@@ -249,3 +249,13 @@ The state is one JSON file: `--dir`, else `$GWT_LEASES`, else `./leases`. Run th
 ### Reservation consistency
 
 A waiting lane reserves at most one seat to yield; a repeated check does not reserve another. A reservation clears if the waiting lane releases it, expires, or a seat becomes free. Pausing clears yield marks; resuming considers only live waiters and seats. The state is checked before and after each command under the same lock. An unreadable, invalid or ambiguous file is not replaced. The state, lock and temporary files are owner-only; errors omit paths and saved data. Existing waits without a separate arrival time keep their original place. These local reservations do not change site access rules or polling limits. Adapted from Sergio Fernández’s [GeiserX #300](https://github.com/GeiserX/gramps-web-toolkit/pull/300).
+
+## A promised deliverable
+
+A crop or a transcription promised to someone is a task too, so it has a state and shows in `report` until it is done:
+
+```bash
+gwt-queue add --person I0001 --kind followup --source deliverable --label "crop of the DEMO baptism"
+```
+
+`claim` it when you start, `done` when it is delivered.

@@ -305,17 +305,17 @@ def test_images_js_missing_map_exits_2(tmp_path):
     assert gf.main(['images-js', '--film', 'F', '--map', str(tmp_path / 'none.tsv'), '--url-template', TEMPLATE, '--image', '1']) == 2
 
 
-def node_images(script, plan, origin='https://archive.invalid'):
+def node_images(script, plan, origin='https://archive.invalid', same=False):
     """plan: list of (status, content-type, byte count) answered in order."""
     harness = """
-const plan = %s; const calls = []; const delays = [];
+const same = %s === true; const plan = %s; const calls = []; const delays = [];
 global.setTimeout = (fn, ms) => { delays.push(ms); fn(); };
 global.location = {origin: %s};
 global.window = {};
 global.fetch = async (url) => { calls.push(url); const [status, type, n] = plan.shift() || [404, 'text/html', 10];
-  return {status, headers: {get: () => type}, blob: async () => new Blob([new Uint8Array(n).fill(65)])}; };
+  return {status, headers: {get: () => type}, blob: async () => new Blob([new Uint8Array(n).fill(same ? 65 : 65 + calls.length)])}; };
 (async () => { const r = await eval(%s); console.log(JSON.stringify({r, calls, delays})); })();
-""" % (json.dumps(plan), json.dumps(origin), json.dumps(script))
+""" % (json.dumps(same), json.dumps(plan), json.dumps(origin), json.dumps(script))
     done = subprocess.run([NODE, '-e', harness], capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
@@ -694,3 +694,25 @@ def test_the_lower_image_number_is_the_original_whatever_the_order_in_the_file(t
     res = result_file(tmp_path, {'711': data_url('jpeg', b'P'), '710': data_url('jpeg', b'P')})
     assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
     assert [p.name for p in out.glob('*.jpg')] == ['F-0710.jpg']
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_asks_two_identical_views_again_at_another_size_and_skips_a_404(tmp_path, capsys):
+    plan = [(200, 'image/jpeg', 3000), (200, 'image/jpeg', 3000), (200, 'image/jpeg', 3000),
+            (200, 'image/jpeg', 2500), (404, 'text/html', 10)]
+    got = node_images(script_for(tmp_path, capsys), plan, same=True)
+    assert got['r']['done'] and got['r']['missing'] == [3]
+    assert sorted(got['r']['confirm']) == ['1', '2'] and got['r']['width'] == 1900
+    assert got['calls'][2].endswith('/full/1900,/0/default.jpg')
+
+
+def test_images_save_keeps_twins_that_differ_at_another_size_and_records_absent_views(tmp_path, capsys):
+    page = 'data:image/jpeg;base64,' + 'A' * 40
+    res, out = tmp_path / 'r.json', tmp_path / 'out'
+    res.write_text(json.dumps({'images': {'1': page, '2': page}, 'confirm': {'1': 'x', '2': 'y'}, 'missing': [3],
+                               'width': 1900}), encoding='utf-8')
+    assert gf.main(['images-save', str(res), '--film', 'F', '--out', str(out)]) == 0
+    assert sorted(p.name for p in out.glob('*.jpg')) == ['F-0001.jpg', 'F-0002.jpg']
+    assert '3' in capsys.readouterr().err
+    assert gf.main(['images-check', '--film', 'F', '--out', str(out)]) is not None
+    assert '3\t\t\tno such view' in capsys.readouterr().out

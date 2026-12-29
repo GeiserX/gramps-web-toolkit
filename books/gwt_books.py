@@ -645,6 +645,8 @@ def cmd_relevo(args):
                 continue
             print(f"{row['image']}\t{row['state']}\t{row['date']}\t{row['note']}")
     gaps_declared = book_gaps(getattr(args, 'books', None)).get(args.book, '')
+    for line in index_links(getattr(args, 'books', None), args.book):
+        print(line)
     for title, rows in (('Ranges the collection does not have', [gaps_declared] if gaps_declared else []),
                         ('Declared missing years', read_notes(log, args.book, 'missing')),
                         ('Date contradictions (or a second series)', chronology_issues(marks, desc)),
@@ -652,6 +654,16 @@ def cmd_relevo(args):
                         ('Sought', read_notes(log, args.book, 'sought'))):
         print(f'\n## {title}\n' + ('\n'.join(f'- {x}' for x in rows) or '- none recorded'))
     return 0
+
+
+def index_links(path, book):
+    """'Index X describes volume Y' lines for a book, from the sheet's optional `describes` column."""
+    if not path:
+        return []
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004 - the file the user named
+        rows = list(csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE))
+    return [f"Index {r['book']} describes volume {r['describes']}" for r in rows
+            if r.get('book') and r.get('describes') and book in (r['book'], r['describes'])]
 
 
 INDEX_COLUMNS = ('parish', 'tipo', 'first_year', 'last_year', 'estado', 'orden', 'ref', 'checked')

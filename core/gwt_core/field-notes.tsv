@@ -15,3 +15,4 @@ path	gwt_ad41.py and gwt-fetch find their siblings by themselves now; with an ol
 film	before cutting tiles or computing image numbers by hand, use gwt-film, gwt-fulltext and gwt-fetch crop; if the command is missing, install the toolkit (pipx install .), do not rewrite it
 fetch	a 403 from archives.touraine.fr is a deliberate block: stop; never change the User-Agent
 fetch	before calling a face illegible, ask it at 1:1 through IIIF; if it is still illegible, write down the resolution the server gave, not the one you asked for
+film	before calling a page unreadable, ask for that face at 1:1 (gwt-fetch iiif --native, or gwt-ad41 image --recorte) and record the served width

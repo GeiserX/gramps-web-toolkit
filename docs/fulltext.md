@@ -154,8 +154,10 @@ The file has the columns `group,image,name,phrase,note` and is created with its 
 A sweep asks the full-text search for a name and its spellings, page after page. The program itself never touches the network. `sweep-js` prints a script that you paste in the console of a familysearch.org tab you are already signed in on (it uses that session, reads only, and sends nothing but search requests):
 
 ```
-gwt-fulltext sweep-js --group 000000042 --name Dobar --table variantes.json --pages 4
+gwt-fulltext sweep-js --collection 1234567 --name Dobar --table variantes.json --pages 4
 ```
+
+`--collection` is required: the script filters with `c.collectionId=on` and `f.collectionId`. It never writes `q.groupName`, which does not filter, so a sweep covers a collection, not one film: a result from it is not a negative for a film.
 
 The script asks for 100 results at a time, waits 3 seconds between pages and 20 seconds between queries (`--page-pause` and `--query-pause`; below 2 and 10 seconds they are refused), and runs one request at a time. It saves its place in the tab's `sessionStorage`, so after a reload you paste it again and it carries on where it stopped. It stops, and says why in `stopped`, on an HTTP 429 or any other error, on an answer that is not JSON or carries an `errors` list (the service may be failing; nothing is read as an empty result), and on an empty answer after earlier hits (the search may be throttling; run it again to accept the empty answer). When it finishes, `window.gwtSweep` holds `{results: [...], done: true}` and the same object is in `sessionStorage`; save it as a JSON file. The place is not sent as a search parameter (the place parameters make the search answer nothing): filter it afterwards.
 

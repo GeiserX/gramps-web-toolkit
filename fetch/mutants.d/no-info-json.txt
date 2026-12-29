@@ -1,0 +1,1 @@
+gwt_fetch/iiif.py | == 404: | == 410: | a missing info.json says the server has no IIIF endpoint

@@ -1,0 +1,2 @@
+gwt_film.py | confirm[str(num)] != confirm[str(twin)]: | False: | two views that differ at another size are both kept
+gwt_film.py | state.missing.push(item.image); | return state; | a view that does not exist does not stop the run

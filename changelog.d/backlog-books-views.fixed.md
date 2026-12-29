@@ -1,0 +1,1 @@
+- `gwt-book-queue --ready --por-persona`, a `describes` column for indices, `gwt-film images-save` records absent views and confirms copies at a second size, `gwt-coverage` asks `--served-px` for unreadable ink, `gwt-fulltext sweep-js` filters by `--collection` (it replaces `--group`), and `gwt-fetch iiif` explains a missing `info.json`.

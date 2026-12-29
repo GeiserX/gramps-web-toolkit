@@ -1,0 +1,2 @@
+gwt_book_queue.py | out.setdefault(person, row) | out[person] = row | the first folio of each person is the one listed
+gwt_books.py | and book in (r['book'], r['describes'])] | and book == r['book']] | the described volume says which index covers it

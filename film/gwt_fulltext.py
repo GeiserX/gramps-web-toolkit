@@ -276,7 +276,7 @@ def cmd_log(args):
 SWEEP_JS = r"""(async () => {
   // gwt-fulltext sweep: paste in the console of a familysearch.org tab you are already signed in on. Read only.
   const CFG = __CFG__;
-  const KEY = 'gwt-sweep-' + CFG.group + '-' + CFG.queries.join('|').length;
+  const KEY = 'gwt-sweep-' + CFG.collection + '-' + CFG.queries.join('|').length;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const state = JSON.parse(sessionStorage.getItem(KEY) || '{"q":0,"offset":0,"results":[],"seen":0,"suspect":-1}');
   const save = () => sessionStorage.setItem(KEY, JSON.stringify(state));
@@ -286,7 +286,7 @@ SWEEP_JS = r"""(async () => {
     const q = CFG.queries[state.q];
     for (let page = state.offset / 100; page < CFG.pages; page++) {
       const url = '/service/search/fulltext/search?count=100&m.defaultFacets=on&m.queryRequireDefault=on&offset=' +
-        (page * 100) + '&q.fullName=' + encodeURIComponent(q) + '&q.groupName=' + encodeURIComponent(CFG.group);
+        (page * 100) + '&q.fullName=' + encodeURIComponent(q) + '&c.collectionId=on&f.collectionId=' + encodeURIComponent(CFG.collection);
       let res;
       try { res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }); }
       catch (e) { return stop('network error: ' + e); }
@@ -330,14 +330,15 @@ SWEEP_JS = r"""(async () => {
 """
 
 
-def sweep_js(group, queries, pages, page_pause, query_pause):
-    cfg = {'group': group, 'queries': queries, 'pages': pages, 'pagePause': page_pause, 'queryPause': query_pause}
+def sweep_js(collection, queries, pages, page_pause, query_pause):
+    cfg = {'collection': collection, 'queries': queries, 'pages': pages, 'pagePause': page_pause, 'queryPause': query_pause}
     return SWEEP_JS.replace('__CFG__', json.dumps(cfg, ensure_ascii=False))
 
 
 def cmd_sweep_js(args):
-    if not re.fullmatch(r'\d{9}', args.group):
-        raise ValueError('the DGS number is nine digits, leading zeros included: ' + args.group)
+    if not re.fullmatch(r'\d+', args.collection or ''):
+        raise ValueError('sweep-js needs --collection, the numeric f.collectionId: q.groupName does not filter by film, '
+                         'so a sweep by --group would read the whole of the search as that film')
     if not 1 <= args.pages <= 10:
         raise ValueError('--pages is between 1 and 10 (a page holds 100 results)')
     if args.page_pause < 2 or args.query_pause < 10:
@@ -345,7 +346,7 @@ def cmd_sweep_js(args):
     queries = list(dict.fromkeys(all_variants(args.name, args.table, args.variants_basic)))
     if args.variants_basic:
         warn_basic_pass('sweep-js')
-    print(sweep_js(args.group, queries, args.pages, args.page_pause, args.query_pause))
+    print(sweep_js(args.collection, queries, args.pages, args.page_pause, args.query_pause))
     return 0
 
 
@@ -1319,7 +1320,7 @@ def main(argv=None):
     g.add_argument('--from', dest='src', help='a tab-separated file of image, name, phrase, note lines instead of one hit')
     g.set_defaults(fn=cmd_log)
     w = sub.add_parser('sweep-js', help='print a script to paste in a signed-in FamilySearch tab: a slow, resumable full-text sweep')
-    w.add_argument('--group', required=True, help='the DGS number of the film, nine digits')
+    w.add_argument('--collection', help='the numeric f.collectionId of the collection (required: q.groupName does not filter by film)')
     w.add_argument('--name', required=True, help='the surname (or words) to search; its spelling variants are searched too')
     w.add_argument('--table', help='a JSON file of name: [spellings] added to the variants')
     w.add_argument('--pages', type=int, default=4, help='pages of 100 results per query (default 4)')

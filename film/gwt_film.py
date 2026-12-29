@@ -502,7 +502,7 @@ IMAGES_JS = r"""(async () => {
   // gwt-film images-js: paste in the console of a tab already open on the archive's site. Read only, one image at a time.
   const CFG = __CFG__;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const state = { images: {}, stopped: null, done: false };
+  const state = { images: {}, missing: [], confirm: {}, width: CFG.other, stopped: null, done: false };
   window.gwtImages = state;
   const origin = new URL(CFG.items[0].url).origin;
   if (location.origin !== origin) { state.stopped = 'open a tab on ' + origin + ' first'; return state; }
@@ -511,6 +511,7 @@ IMAGES_JS = r"""(async () => {
     let res;
     try { res = await fetch(item.url, { credentials: 'same-origin' }); }
     catch (e) { state.stopped = 'network error on image ' + item.image + ': ' + e; return state; }
+    if (res.status === 404) { state.missing.push(item.image); if (i < CFG.items.length - 1) await sleep(CFG.pause * 1000); continue; }
     if (res.status !== 200) { state.stopped = 'http ' + res.status + ' on image ' + item.image; return state; }
     const type = (res.headers.get('content-type') || '').split(';')[0].trim();
     if (!type.startsWith('image/')) { state.stopped = 'image ' + item.image + ' came back as ' + (type || 'no type') + ', not an image (a challenge page?)'; return state; }
@@ -518,7 +519,22 @@ IMAGES_JS = r"""(async () => {
     if (bytes.length < CFG.minBytes) { state.stopped = 'image ' + item.image + ' is only ' + bytes.length + ' bytes: a placeholder, past the last image?'; return state; }
     let bin = '';
     for (let k = 0; k < bytes.length; k += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
-    state.images[item.image] = 'data:' + type + ';base64,' + btoa(bin);
+    const data = 'data:' + type + ';base64,' + btoa(bin);
+    const twin = Object.keys(state.images).find(k => state.images[k] === data);
+    state.images[item.image] = data;
+    if (twin !== undefined && item.other) {   // the same bytes at one size prove nothing: ask both at another
+      for (const other of [CFG.items.find(x => String(x.image) === twin), item]) {
+        await sleep(CFG.pause * 1000);
+        let again;
+        try { again = await fetch(other.other, { credentials: 'same-origin' }); }
+        catch (e) { state.stopped = 'network error on image ' + other.image + ': ' + e; return state; }
+        if (again.status !== 200) { state.stopped = 'http ' + again.status + ' on image ' + other.image; return state; }
+        const b = new Uint8Array(await (await again.blob()).arrayBuffer());
+        let s = '';
+        for (let k = 0; k < b.length; k += 8192) s += String.fromCharCode.apply(null, b.subarray(k, k + 8192));
+        state.confirm[other.image] = btoa(s);
+      }
+    }
     if (i + 1 < CFG.items.length) await sleep(CFG.pause * 1000);
   }
   state.done = true;
@@ -531,8 +547,8 @@ MAX_IMAGES = 40
 MIN_BYTES = 2000
 
 
-def images_script(items, pause):
-    cfg = {'items': items, 'pause': pause, 'minBytes': MIN_BYTES}
+def images_script(items, pause, other=None):
+    cfg = {'items': items, 'pause': pause, 'minBytes': MIN_BYTES, 'other': other}
     return IMAGES_JS.replace('__CFG__', json.dumps(cfg))
 
 
@@ -565,8 +581,14 @@ def cmd_images_js(args):
     for n in want:
         if not SAFE_REF.fullmatch(refs[n]):
             raise ValueError(f'image {n}: the reference has a character that does not belong in an address')
-        items.append({'image': n, 'url': args.url_template.replace('{ref}', refs[n]).replace('{w}', str(args.width)).replace('{region}', region)})
-    print(images_script(items, args.pause))
+        url = args.url_template.replace('{ref}', refs[n]).replace('{region}', region)
+        items.append({'image': n, 'url': url.replace('{w}', str(args.width))})
+        if '{w}' in url:
+            items[-1]['other'] = url.replace('{w}', str(args.width - 100 if args.width >= 200 else args.width + 100))
+    other = None
+    if '{w}' in args.url_template:
+        other = args.width - 100 if args.width >= 200 else args.width + 100
+    print(images_script(items, args.pause, other))
     return 0
 
 
@@ -612,13 +634,20 @@ def cmd_images_save(args):
         seen.setdefault(sha, num)
         start.add(num)
     written, refused = 0, []
+    confirm = data.get('confirm') if isinstance(data.get('confirm'), dict) else {}
     for name, payload in sorted(decoded, key=lambda d: d[0]):
         num = int(re.search(r'-(\d{4})\.\w+$', name).group(1))
         data_bytes = base64.b64decode(payload)
         sha = hashlib.sha256(data_bytes).hexdigest()
-        if seen.get(sha, num) != num:       # the archive answered with a page that is already here
+        twin = seen.get(sha, num)
+        if twin != num and confirm.get(str(num)) and confirm.get(str(twin)) and confirm[str(num)] != confirm[str(twin)]:
+            print(f'note: images {twin} and {num} are the same file at one size and differ at width {data.get("width")}: '
+                  'two views, both kept', file=sys.stderr)
+        elif twin != num:       # the archive answered with a page that is already here
             where = 'already in the folder' if seen[sha] in start else 'earlier in this run'
-            print(f'duplicate: image {num} is the same file as image {seen[sha]} ({where}); not written. '
+            sizes = (f'also at width {data.get("width")}' if confirm.get(str(num)) and confirm.get(str(twin))
+                     else 'at one size only: read both again in one images-js run to confirm')
+            print(f'duplicate: image {num} is the same file as image {seen[sha]} ({where}); not written, compared {sizes}. '
                   f'Image {seen[sha]} was kept as it is: open both to see which one is the real page', file=sys.stderr)
             refused.append((num, sha, seen[sha]))
             continue
@@ -631,7 +660,10 @@ def cmd_images_save(args):
         seen[sha] = num
         print('wrote', name)
         written += 1
-    write_hashes(args.out, film, refused)
+    absent = [n for n in data.get('missing') or [] if isinstance(n, int)]
+    write_hashes(args.out, film, refused, absent)
+    if absent:
+        print(f"{len(absent)} view(s) do not exist (http 404): {', '.join(as_ranges(absent))}", file=sys.stderr)
     if refused:
         print(f'{len(refused)} image(s) came back as a copy of another page: they are not marked as read, read them again later',
               file=sys.stderr)
@@ -652,7 +684,17 @@ def disk_hashes(folder, film):
     return sorted(rows)
 
 
-def hash_rows(folder, film, refused=()):
+def known_absent(folder, film):
+    """The views an earlier run recorded as not existing, from the hashes file."""
+    path = os.path.join(folder, film + '.hashes.tsv')
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        return {int(c[0]) for c in (line.rstrip('\n').split('\t') for line in fh)
+                if len(c) == 4 and c[3] == 'no such view' and c[0].isdigit()}
+
+
+def hash_rows(folder, film, refused=(), absent=()):
     """One row per image: number, sha256, the earlier image with the same bytes (or empty) and whether the file is
     on disk. A refused copy (never written) is a row of its own."""
     first, rows = {}, []
@@ -660,15 +702,18 @@ def hash_rows(folder, film, refused=()):
         of = first.setdefault(sha, num)
         rows.append((num, sha, '' if of == num else of, 'on disk'))
     rows += [(num, sha, of, 'not written') for num, sha, of in refused]
+    have = {r[0] for r in rows}
+    rows += [(num, '', '', 'no such view') for num in (known_absent(folder, film) | set(absent)) - have]
     return sorted(rows, key=lambda r: (r[0], r[3]))
 
 
-def write_hashes(folder, film, refused=()):
+def write_hashes(folder, film, refused=(), absent=()):
     """`<film>.hashes.tsv` in the folder: image, sha256, duplicate_of, state. Rewritten whole, sorted."""
     path = os.path.join(folder, film + '.hashes.tsv')
+    rows = hash_rows(folder, film, refused, absent)  # read before the file is truncated
     with open(path, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
         fh.write('image\tsha256\tduplicate_of\tstate\n')
-        for r in hash_rows(folder, film, refused):
+        for r in rows:
             fh.write('\t'.join(str(c) for c in r) + '\n')
     return path
 

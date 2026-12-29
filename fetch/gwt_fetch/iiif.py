@@ -555,7 +555,11 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
     except ArchiveRefused:
         raise
     except Exception as e:  # a missing page or a broken info.json fails this image, not the run
-        print(f"gwt-fetch: {label}: {base}/info.json: {e.__class__.__name__}: {e}", file=sys.stderr)
+        hint = ""
+        if getattr(getattr(e, "response", None), "status_code", None) == 404:
+            hint = (" (this server has no IIIF Image API endpoint for this unit: save the image from the archive's "
+                    "viewer instead, for AD41 see gwt-ad41)")
+        print(f"gwt-fetch: {label}: {base}/info.json: {e.__class__.__name__}: {e}{hint}", file=sys.stderr)
         return False
     # A region is asked at size `full`: the cut itself is the native pixels. Archives that only answer
     # `/full/` (AD41 among them) reply 404 to any other size, including the pixel width that a whole

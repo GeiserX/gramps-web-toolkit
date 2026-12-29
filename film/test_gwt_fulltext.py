@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_fulltext as F
 
 GROUP = '000000042'
+COLL = '1234567'
 
 
 def run(*argv):
@@ -141,11 +142,11 @@ class TableTest(unittest.TestCase):
         self.assertEqual(err, '')
 
     def test_cli_sweep_js_basic_marks_a_partial_negative(self):
-        code, out, err = run('sweep-js', '--group', GROUP, '--name', 'Rosa', '--variants-basic')
+        code, out, err = run('sweep-js', '--collection', COLL, '--name', 'Rosa', '--variants-basic')
         self.assertEqual(code, 0)
         self.assertIn('PARTIAL', err)
         self.assertNotIn('larosa', out)
-        code, out, err = run('sweep-js', '--group', GROUP, '--name', 'Rosa')
+        code, out, err = run('sweep-js', '--collection', COLL, '--name', 'Rosa')
         self.assertEqual(code, 0)
         self.assertEqual(err, '')
 
@@ -377,11 +378,11 @@ async function go(code) { return await eval(code); }
 
 class SweepJsTest(unittest.TestCase):
     def js(self, queries=('dobar', 'dovar'), pages=3):
-        return F.sweep_js(GROUP, list(queries), pages, 3, 20)
+        return F.sweep_js(COLL, list(queries), pages, 3, 20)
 
     def test_script_names_the_film_the_queries_and_the_pauses(self):
-        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
-        self.assertIn('"group": "' + GROUP + '"', out)
+        _, out, _ = run('sweep-js', '--collection', COLL, '--name', 'Dobar')
+        self.assertIn('"collection": "' + COLL + '"', out)
         self.assertIn('"dobar"', out)
         self.assertIn('"dovar"', out)
         self.assertIn('"pagePause": 25', out)
@@ -390,35 +391,35 @@ class SweepJsTest(unittest.TestCase):
     def test_table_spellings_become_queries(self):
         path = table_file('{"Dobar": ["Dovart"]}')
         self.addCleanup(os.unlink, path)
-        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar', '--table', path)
+        _, out, _ = run('sweep-js', '--collection', COLL, '--name', 'Dobar', '--table', path)
         self.assertIn('"dovart"', out)
 
     def test_script_never_uses_the_place_parameters_that_break_the_search(self):
-        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        _, out, _ = run('sweep-js', '--collection', COLL, '--name', 'Dobar')
         for bad in ('q.birthLikePlace', 'q.recordCountry', 'q.anyPlace'):
             self.assertNotIn(bad, out)
 
     def test_script_stops_on_429_and_is_read_only(self):
-        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        _, out, _ = run('sweep-js', '--collection', COLL, '--name', 'Dobar')
         self.assertIn('429', out)
         self.assertNotIn("method: 'POST'", out)
         self.assertNotIn('DELETE', out)
 
     def test_bad_group_exits_2(self):
-        code, _, err = run('sweep-js', '--group', '7', '--name', 'Dobar')
+        code, _, err = run('sweep-js', '--name', 'Dobar')
         self.assertEqual(code, 2)
-        self.assertIn('nine digits', err)
+        self.assertIn('--collection', err)
 
     def test_pages_out_of_range_exits_2(self):
         for pages in ('0', '11'):
-            code, _, err = run('sweep-js', '--group', GROUP, '--name', 'Dobar', '--pages', pages)
+            code, _, err = run('sweep-js', '--collection', COLL, '--name', 'Dobar', '--pages', pages)
             self.assertEqual(code, 2, pages)
             self.assertIn('--pages', err)
 
     def test_quick_pauses_are_refused(self):
-        self.assertEqual(run('sweep-js', '--group', GROUP, '--name', 'D', '--page-pause', '1')[0], 2)
-        self.assertEqual(run('sweep-js', '--group', GROUP, '--name', 'D', '--query-pause', '9')[0], 2)
-        self.assertEqual(run('sweep-js', '--group', GROUP, '--name', 'D', '--page-pause', '2', '--query-pause', '10')[0], 0)
+        self.assertEqual(run('sweep-js', '--collection', COLL, '--name', 'D', '--page-pause', '1')[0], 2)
+        self.assertEqual(run('sweep-js', '--collection', COLL, '--name', 'D', '--query-pause', '9')[0], 2)
+        self.assertEqual(run('sweep-js', '--collection', COLL, '--name', 'D', '--page-pause', '2', '--query-pause', '10')[0], 0)
 
     @unittest.skipUnless(NODE, 'node is not installed')
     def test_node_pages_until_a_short_page_then_goes_to_the_next_query(self):
@@ -427,7 +428,8 @@ class SweepJsTest(unittest.TestCase):
         self.assertEqual(len(got['first']['results']), 107)
         offsets = [c.split('offset=')[1].split('&')[0] for c in got['calls']]
         self.assertEqual(offsets, ['0', '100', '0'])
-        self.assertIn('q.groupName=' + GROUP, got['calls'][0])
+        self.assertIn('c.collectionId=on&f.collectionId=' + COLL, got['calls'][0])
+        self.assertNotIn('q.groupName', got['calls'][0])
         self.assertIn('q.fullName=dovar', got['calls'][2])
         self.assertEqual(got['delays'], [3000, 20000])
 
@@ -1266,7 +1268,7 @@ class UrlTest(unittest.TestCase):
         self.assertEqual(out, '')
 
     def test_sweep_pauses_default_to_25_seconds(self):
-        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        _, out, _ = run('sweep-js', '--collection', COLL, '--name', 'Dobar')
         self.assertIn('"pagePause": 25', out)
         self.assertIn('"queryPause": 25', out)
 
