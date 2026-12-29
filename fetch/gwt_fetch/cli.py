@@ -62,6 +62,15 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--list", action="store_true", help="print what would be fetched, download nothing")
         sp.add_argument("--rawstore", action="store_true", help=RAWSTORE_HELP)
 
+    s = sub.add_parser("ad41-catalogue", help="search the AD41 catalogue by name and keep what came back",
+                       allow_abbrev=False)
+    s.add_argument("term", help="the name to search for in the catalogue")
+    s.add_argument("--serie", help="only call numbers starting with this series, e.g. 'E-dépôt 209'")
+    s.add_argument("--page", metavar="FILE", help="parse a results page saved from your own browser; asks the archive for nothing")
+    s.add_argument("--save", metavar="FILE", help="the saved search to read first and update (JSON)")
+    s.add_argument("--today", help="the day to stamp as the probe date (default: today)")
+    s.add_argument("--filas", action="store_true", help="print rows for gwt-book-queue --filas, not a summary")
+    s.add_argument("--json", action="store_true", help="print the saved record as JSON")
     s = sub.add_parser("archive-meta", help="read one Gallica or MDC IIIF manifest; no images", allow_abbrev=False)
     s.add_argument("manifest", help="exact official manifest URL")
     s.add_argument("--vista", type=int, required=True, help="one-based position in the manifest")
@@ -349,6 +358,9 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "archive-meta":
         from . import public_iiif_meta
         return public_iiif_meta.run(args.manifest, args.vista)
+    if args.cmd == "ad41-catalogue":
+        from . import ad41_catalogue
+        return ad41_catalogue.run(args)
     if args.cmd == "archive-route":
         from . import archive_route
         return archive_route.run(args.url)

@@ -222,6 +222,45 @@ Checked on archives41.fr: with the toolkit's own descriptive User-Agent and the 
 
 When `info.json` answers 404 the message says that the server has no IIIF Image API endpoint for that unit (AD41 E-dépôt 259 is one): take the image from the archive's viewer instead, for AD41 with `gwt-ad41`.
 
+## `ad41-catalogue`: a name search on the archive's own catalogue, kept
+
+The AD41 catalogue answers a search by name with the registers that name it, and that list is reading work already
+done. `gwt-fetch ad41-catalogue TERM` asks the archive's own simple search
+(`/archives/recherche/simple?RECH_S=<term>`) and reads the notices out of its answer: the call number, the commune,
+the years, how many views the register holds and the ark its viewer opens.
+
+```sh
+gwt-fetch ad41-catalogue Demo --serie "E-dépôt 209" --save demo-search.json
+gwt-fetch ad41-catalogue Demo --serie "E-dépôt 209" --save demo-search.json --filas > filas.tsv
+```
+
+- `--save FILE` keeps the term, the series, the day it was probed and every call number with its commune, years,
+  views, title and ark. The second run prints the call numbers that were **not** there the first time: a new call
+  number is a register to open, the rest is already known. A call number keeps the day it first appeared.
+- `--filas` prints rows for `gwt-book-queue --filas` (the name searched, the commune as `parroquia`, the years, the
+  call number and the viewer of its first view). Nothing is invented: a field the notice does not give is empty.
+- `--json` prints the whole record; `--today` stamps a different probe date.
+
+The notice shape was read off the archive's own answer: a row carries the ark in an `/ark:/57457/<ark>/...` link,
+the call number in `span.cote`, the view count in `p.nb_vues`, the title in the `toglong` `span.unittitle`, the
+years in `span.date` and the commune after `strong.arc_libelle_strong`. A row with no ark or no call number is
+counted and left out, and a page that answers with no results says zero instead of reading as "the archive has
+nothing".
+
+### The archive's gate
+
+The catalogue answers a client that is not a browser with a proof-of-work page ("Making sure you're not a bot!",
+Anubis). The toolkit does not solve it, does not retry it and does not look for another route: it says which gate it
+met and stops. The way through is the reader's own browser, which the archive lets in:
+
+1. Run the search in the browser.
+2. Save the results page (`Ctrl+S`, "web page, HTML only").
+3. `gwt-fetch ad41-catalogue TERM --page saved.html --save demo-search.json`
+
+`--page` parses the saved page and asks the archive for nothing. Without `--page` the command asks once, with the
+toolkit's own User-Agent and the viewer as Referer, one request every three seconds, and stops on the gate or on a
+refusal. It never asks for an image.
+
 ## `locate`: where a word is on a saved image
 
 ```
