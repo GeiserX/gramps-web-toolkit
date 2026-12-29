@@ -64,7 +64,7 @@ class Start(Base):
             vue = int(out.split()[-1])
             opened.append(vue)
             code, out = self.run_it('corte', *args, '--vue', vue, '--lado', 'dentro' if vue >= 137 else 'antes')
-        self.assertEqual(out, 'empieza en la vista 137')
+        self.assertEqual(out, 'it starts at vue 137')
         self.assertLessEqual(len(opened), 9)
 
     def test_contradictions_and_a_book_that_is_not_there(self):
@@ -73,7 +73,7 @@ class Start(Base):
         err = io.StringIO()
         with redirect_stdout(io.StringIO()), redirect_stderr(err):
             V.main(['corte', '--hoja', self.sheet, '--libro', 'DEMO', *args, '--vue', '20', '--lado', 'antes'])
-        self.assertIn('se contradicen', err.getvalue())
+        self.assertIn('they contradict each other', err.getvalue())
         Path(self.sheet).unlink()
         self.assertEqual(self.run_it('corte', *args, '--total', 5, '--vue', 5, '--lado', 'antes'), (1, ''))
 

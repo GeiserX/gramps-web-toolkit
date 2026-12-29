@@ -72,13 +72,13 @@ def _object(x):
 
 def _only(items):
     if not isinstance(items, list) or len(items) != 1:
-        raise Invalid('se requiere una sola secuencia o imagen inequívoca')
+        raise Invalid('exactly one unambiguous sequence or image is required')
     return _object(items[0])
 
 
 def _count(value, limit):
     if type(value) is not int or not 1 <= value <= limit:
-        raise Invalid('tamaño o número de vista fuera de límites')
+        raise Invalid('size or vue number out of limits')
     return value
 
 
@@ -93,12 +93,12 @@ def _fields(pairs):
 
 def parse_manifest(raw, url):
     if not MANIFEST.fullmatch(url) or len(raw) > MANIFEST_LIMIT:
-        raise Invalid('se requiere la URL HTTPS de un manifiesto público de AD41')
+        raise Invalid('an HTTPS URL of a public AD41 manifest is required')
     m = _object(json.loads(raw, object_pairs_hook=_fields))
     reuse = _object(m.get('ligeoReUseProfil'))
     if (m.get('@context') not in PRESENTATION or m.get('@type') != 'sc:Manifest'
             or m.get('@id') != url or reuse.get('manifestDownloadable') is not True):
-        raise Invalid('manifiesto AD41 público o formato Presentation 2 no confirmado')
+        raise Invalid('public AD41 manifest or Presentation 2 format not confirmed')
     major, canvases = ordered_canvases(m, require_one_sequence=True)
     if major != 2 or not isinstance(canvases, list):
         raise Invalid('la secuencia no contiene vistas')
@@ -155,7 +155,7 @@ def view(canvases, url, number):
             or service.get('@context') not in IMAGE_CONTEXT or service.get('profile') not in LEVELS
             or 'service' in service or not isinstance(sid, str) or not SERVICE.fullmatch(sid)
             or Path(sid).stem != filename):
-        raise Invalid('servicio JPEG público del mismo archivo no verificable')
+        raise Invalid('public JPEG service of the same file not verifiable')
     if not _download_announced(row, sid):
         raise Unavailable('el archivo no anuncia la descarga original de esta vista')
     # Image-service coordinates refer to the resource pixels, not the canvas layout.
@@ -218,10 +218,10 @@ def image_request(service, dimensions, region):
     w, h = dimensions
     if region is not None:
         if not re.fullmatch(r'\d{1,5},\d{1,5},\d{1,5},\d{1,5}', region, re.ASCII):
-            raise Invalid('el recorte requiere x,y,ancho,alto en píxeles')
+            raise Invalid('the crop needs x,y,width,height in pixels')
         x, y, rw, rh = map(int, region.split(','))
         if not rw or not rh or x + rw > w or y + rh > h or rw * rh > PIXEL_LIMIT:
-            raise Invalid('recorte fuera de la imagen o del máximo de píxeles')
+            raise Invalid('crop outside the image or over the pixel limit')
         return f'{service}/{x},{y},{rw},{rh}/full/0/default.jpg', (rw, rh)
     width = min(w, OUT_WIDTH, max(1, int((PIXEL_LIMIT * w / h) ** 0.5)))
     return f'{service}/full/{width},/0/default.jpg', (width, h * width / w)
@@ -386,9 +386,9 @@ def _read(opener, gate, url, accept, limit):
                 raise Unavailable('partial answer or redirect; no other route is tried')
             declared = resp.headers.get('Content-Length')
             if declared is not None and (not declared.isascii() or not declared.isdecimal() or int(declared) > limit):
-                raise Unavailable('respuesta mayor que el límite o longitud inválida')
+                raise Unavailable('response over the limit or invalid length')
             if resp.headers.get('Content-Encoding', 'identity').lower() != 'identity':
-                raise Unavailable('codificación remota no admitida')
+                raise Unavailable('remote encoding not accepted')
             media = resp.headers.get_content_type()
             allowed = {'application/json', 'application/ld+json'} if accept == 'application/json' else {'image/jpeg'}
             if media not in allowed:
@@ -398,7 +398,7 @@ def _read(opener, gate, url, accept, limit):
                 raise Unavailable('answer type not allowed; no other route is tried')
             body = resp.read(limit + 1)
             if len(body) > limit or (declared is not None and len(body) != int(declared)):
-                raise Unavailable('respuesta truncada o mayor que el límite')
+                raise Unavailable('truncated response or one over the limit')
             return body
     except HTTPError as exc:
         with exc:
@@ -421,9 +421,9 @@ def _decoder():
     try:
         from PIL import Image, ImageFile
     except ImportError:
-        raise Unavailable('guardar imágenes requiere el extra crop de Toolkit (Pillow)') from None
+        raise Unavailable('saving images needs the Toolkit crop extra (Pillow)') from None
     if ImageFile.LOAD_TRUNCATED_IMAGES:
-        raise Unavailable('el decodificador está configurado para aceptar imágenes truncadas')
+        raise Unavailable('the decoder is set to accept truncated images')
 
     def dimensions(data):
         if not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'):
@@ -432,7 +432,7 @@ def _decoder():
             with Image.open(BytesIO(data), formats=('JPEG',)) as image:
                 w, h = image.size
                 if image.format != 'JPEG' or min(w, h) < 1 or w * h > PIXEL_LIMIT:
-                    raise Unavailable('JPEG fuera del límite de píxeles')
+                    raise Unavailable('JPEG over the pixel limit')
                 image.load()  # A header and end-of-image marker alone do not verify a JPEG.
                 return w, h
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
@@ -555,16 +555,16 @@ def main(argv=None, *, opener=None, gate=None):
             q.add_argument('--vista', type=int, required=True)
         if name == 'image':
             q.add_argument('--salida', type=Path, required=True, help='nuevo archivo .jpg, nunca se sobrescribe')
-            q.add_argument('--recorte', help='x,y,ancho,alto en los píxeles del recurso, no del lienzo')
+            q.add_argument('--recorte', help='x,y,width,height in the pixels of the resource, not of the canvas')
     for name, desc in [('info', 'medidas de una vista desde su info.json'),
                        ('count', 'contar las vistas de una unidad sin manifiesto, por sondeo')]:
         q = s.add_parser(name, help=desc, allow_abbrev=False)
         q.add_argument('info', help='URL HTTPS .../<unidad>_NNNN.jpg/info.json')
         if name == 'info':
-            q.add_argument('--ancho-cm', type=float, help='ancho en cm del papel que ocupa la imagen: da píxeles/cm')
+            q.add_argument('--ancho-cm', type=float, help='width in cm of the paper the image covers: gives pixels per cm')
         else:
-            q.add_argument('--desde', type=int, default=0, help='última vista que se sabe que existe')
-            q.add_argument('--hasta', type=int, help='primera vista que se sabe que falta')
+            q.add_argument('--desde', type=int, default=0, help='last vue known to exist')
+            q.add_argument('--hasta', type=int, help='first vue known to be missing')
     q = s.add_parser('ark', help='anotar una vez la cota con su ark, o dar el manifiesto de una cota ya anotada',
                      allow_abbrev=False)
     q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
@@ -581,8 +581,8 @@ def main(argv=None, *, opener=None, gate=None):
                    help='la peticion IIIF completa (/full/max/0/default.jpg), la que abre la vista')
     q = s.add_parser('caja', help='convertir una caja de pantalla en el --recorte en pixeles de la imagen, sin red',
                      allow_abbrev=False)
-    q.add_argument('--caja', required=True, help='x,y,ancho,alto de lo que se quiere, en pantalla')
-    q.add_argument('--pantalla', required=True, help='x,y,ancho,alto de la imagen ENTERA en pantalla')
+    q.add_argument('--caja', required=True, help='x,y,width,height of what is wanted, on screen')
+    q.add_argument('--pantalla', required=True, help='x,y,width,height of the WHOLE image on screen')
     q.add_argument('--tamano', required=True, help='ANCHOxALTO de la imagen, como lo da view')
     a = p.parse_args(argv)
     if a.cmd == 'caja':
@@ -625,7 +625,7 @@ def main(argv=None, *, opener=None, gate=None):
             data = _read(opener, gate, image_url, 'image/jpeg', IMAGE_LIMIT)
             w, h = decode(data)
             if (w, h) == ERROR_IMAGE:
-                raise Unavailable('el archivo contestó con su imagen de error de 256x256, no con la página pedida')
+                raise Unavailable('the server answered with its 256x256 error image, not the page asked for')
             height_error = 0 if a.recorte else 1
             if w * h > PIXEL_LIMIT or w != expected[0] or abs(h - expected[1]) > height_error:
                 raise Unavailable('dimensiones JPEG distintas de las solicitadas')

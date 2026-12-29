@@ -118,10 +118,10 @@ def cmd_siguiente(args):
     way = direction(anchors)
     anchors, bad = usable(anchors, way)
     for vue, ano in bad:
-        print(f'aviso: la lectura vue {vue} ano {ano} se contradice y no se usa como ancla', file=sys.stderr)
+        print(f'warning: the reading vue {vue} year {ano} contradicts itself and is not used as an anchor', file=sys.stderr)
     way = direction(anchors)
     if not anchors:
-        print('sin anclas para ese libro y seccion', file=sys.stderr)
+        print('no anchors for that book and section', file=sys.stderr)
         return 1
     exact = [vue for vue, ano in anchors if ano == args.ano]
     if exact:
@@ -156,8 +156,8 @@ def cmd_alta(args):
     rows = read_rows(args.lecturas)
     anchors = (sections(rows) if rows else {}).get((args.libro, args.seccion), [])
     if not args.dudosa and (args.vue, args.ano) in contradictions(anchors, direction(anchors)):
-        print(f'aviso: vue {args.vue} ano {args.ano} contradice la direccion de la seccion; '
-              'repite la lectura o marcala --dudosa', file=sys.stderr)
+        print(f'warning: vue {args.vue} year {args.ano} contradicts the direction of the section; '
+              'repeat the reading or mark it --dudosa', file=sys.stderr)
     return 0
 
 CENTURIES = {'quinientos': 1500, 'seiscientos': 1600, 'setecientos': 1700, 'ochocientos': 1800, 'novecientos': 1900}
@@ -302,7 +302,7 @@ def heading_candidates(directory, libro, seccion=None):
 def cmd_portadillas(args):
     libro = args.libro.strip()
     if not libro or any(c in args.libro for c in '\t\r\n'):
-        print('portadillas: hace falta un identificador de libro en una sola celda', file=sys.stderr)
+        print('title pages: a book id is needed in a single cell', file=sys.stderr)
         return 2
     try:
         candidates = heading_candidates(args.transcripts, libro, args.seccion)
@@ -413,7 +413,7 @@ def cmd_folio(args):
         return 2
     anchors, step = got
     if not anchors:
-        print('sin folios leidos para ese libro', file=sys.stderr)
+        print('no folios read for that book', file=sys.stderr)
         return 1
     found = [None if a is None else a[1] + (args.vue - a[0]) * step for a in around(anchors, 0, args.vue)]
     return answer(found, lambda f: ' '.join(face_text(f + i) for i in range(step)))
@@ -425,7 +425,7 @@ def cmd_vista(args):
         return 2
     anchors, step = got
     if not anchors:
-        print('sin folios leidos para ese libro', file=sys.stderr)
+        print('no folios read for that book', file=sys.stderr)
         return 1
     face = 2 * args.folio + ('r', 'v').index(args.lado)
     found = [None if a is None else a[0] + (face - a[1]) // step for a in around(anchors, 1, face)]
@@ -478,14 +478,14 @@ def cmd_corte(args):
     low = max((v for v, side in mine.items() if side == 'antes'), default=0)
     high = min((v for v, side in mine.items() if side == 'dentro'), default=None)
     if high is not None and high <= low:
-        print(f'se contradicen: dentro en {high} y antes en {low}; repite esas vistas', file=sys.stderr)
+        print(f'they contradict each other: inside at {high} and before at {low}; repeat those vues', file=sys.stderr)
         return 1
     if high == low + 1:
-        print(f'empieza en la vista {high}')
+        print(f'it starts at vue {high}')
         return 0
     top = high if high is not None else args.total + 1 if args.total else None
     if top is None:
-        print('falta --total (imagenes del film) o una vista ya dentro del libro', file=sys.stderr)
+        print('either --total (images in the film) or a vue already inside the book is missing', file=sys.stderr)
         return 2
     if top <= low + 1:
         print('no empieza en este film', file=sys.stderr)

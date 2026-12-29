@@ -929,10 +929,10 @@ def cmd_fsview(args):
     if args.map:
         ref = read_map(args.map).get(image, '')
         ok = bool(ARK.search(ref)) and parse_ark(ref) == ark
-        print(f'comprobado en el arkmap: imagen {image}' if ok else
-              f'NO coincide: el arkmap da {ref or "nada"} para la imagen {image}')
+        print(f'checked in the arkmap: image {image}' if ok else
+              f'does NOT match: the arkmap gives {ref or "nothing"} for image {image}')
     else:
-        print('sin comprobar: pasa --map (arkmap guardado con gwt-film arks-save)')
+        print('unchecked: pass --map (an arkmap saved with gwt-film arks-save)')
     if args.tomos:
         if not args.film:
             raise SystemExit('--tomos needs --film')
@@ -940,7 +940,7 @@ def cmd_fsview(args):
         for tomo, waypoint in found:
             print(f'tomo {tomo}\twaypoint {waypoint}')
         if not found:
-            print('tomo desconocido: ninguna fila de --tomos cubre esa imagen')
+            print('unknown volume: no row of --tomos covers that image')
             ok = False
     return 0 if ok else 1
 

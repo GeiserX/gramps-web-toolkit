@@ -72,7 +72,7 @@ def test_homonyms_need_place_even_if_year_only_fits_one_book(tmp_path, capsys):
                    fuente=valencia, galeria=valencia, imagen_verificada='6')])
     assert query(path, '--anio', '1800') == 2
     out, err = capsys.readouterr()
-    assert out == '' and 'parroquia ambigua' in err
+    assert out == '' and 'ambiguous parish' in err
     assert query(path, '--localidad', 'villa zorvalo', '--diocesis', 'orihuela-alicante') == 0
     assert len(json.loads(capsys.readouterr().out)['libros']) == 1
     assert query(path, parish='Quirell') == 1

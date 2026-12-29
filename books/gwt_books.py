@@ -1183,7 +1183,7 @@ def main(argv=None):
     rl.add_argument('--total', type=positive)
     rl.add_argument('--books', help='the catalogue sheet: its `gaps` column names the ranges the collection lacks')
     rl.add_argument('--estados', action='store_true',
-                    help='la lista de vistas con su estado: leida, no leida (con la nota, donde estan las caras) y sin abrir')
+                    help='the list of vues with their state: leida, no leida (with the note, where the faces are) and sin abrir')
     ix = sub.add_parser('indices', help='what indices a parish has, by period, from a versioned TSV')
     ix.add_argument('--parish', required=True)
     ix.add_argument('--year', type=int)

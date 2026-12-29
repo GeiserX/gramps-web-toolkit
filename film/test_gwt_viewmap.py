@@ -116,7 +116,7 @@ class Viewmap(unittest.TestCase):
         code, out, err = run_err(['siguiente', '--lecturas', self.tmp.name, '--libro', 'L',
                                   '--seccion', 'bautismos', '--ano', '1657'])
         self.assertEqual((code, out.strip()), (0, '55'))
-        self.assertIn('vue 60 ano 1650 se contradice', err)
+        self.assertIn('vue 60 year 1650 contradicts itself', err)
     def test_alta_rejects_bad_vue_and_year(self):
         for vue, ano in (('0', '1650'), ('5', '1200'), ('5', '2100')):
             code, _, _ = run_err(['alta', '--lecturas', self.tmp.name, '--libro', 'L',
@@ -128,7 +128,7 @@ class Viewmap(unittest.TestCase):
         code, _, err = run_err(['alta', '--lecturas', self.tmp.name, '--libro', 'LIBRO-INVENTADO',
                                 '--seccion', 'bautismos', '--vue', '300', '--ano', '1640'])
         self.assertEqual(code, 0)
-        self.assertIn('contradice la direccion', err)
+        self.assertIn('contradicts the direction', err)
     def test_alta_quiet_when_consistent(self):
         _, _, err = run_err(['alta', '--lecturas', self.tmp.name, '--libro', 'LIBRO-INVENTADO',
                              '--seccion', 'bautismos', '--vue', '300', '--ano', '1670'])

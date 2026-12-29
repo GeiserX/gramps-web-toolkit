@@ -90,7 +90,7 @@ def test_fsview_says_no_when_the_map_gives_another_ark(tmp_path, capsys):
     amap = tmp_path / 'map.tsv'
     amap.write_text('image\tref\n12\t3:1:DEMO-BBBB\n', encoding='utf-8')
     code, out = run(capsys, gwt_film.main, 'fsview', '--ark', ARK, '--image', 12, '--map', amap)
-    assert code == 1 and 'NO coincide' in out
+    assert code == 1 and 'does NOT match' in out
 
 
 def test_fsview_does_not_take_a_volume_of_another_film(tmp_path, capsys):
@@ -99,7 +99,7 @@ def test_fsview_does_not_take_a_volume_of_another_film(tmp_path, capsys):
     books.write_text('film\tfirst\tlast\ttomo\twaypoint\nOTRO\t1\t50\tT9\tWP-OTRO\n', encoding='utf-8')
     code, out = run(capsys, gwt_film.main, 'fsview', '--ark', ARK, '--image', 12, '--map', amap,
                     '--tomos', books, '--film', 'DEMO')
-    assert code == 1 and 'tomo desconocido' in out and 'T9' not in out
+    assert code == 1 and 'unknown volume' in out and 'T9' not in out
 
 
 def test_cite_refuses_image_zero():

@@ -129,7 +129,7 @@ def read_catalog(path):
             r['acceso'] = ('imagen-abierta' if r['galeria'] else 'solo-indice' if r['indice'] else 'solo-inventario')
             out.append(r)
     if not out:
-        raise ValueError('catálogo sin libros')
+        raise ValueError('catalogue with no books')
     return out
 
 
@@ -159,7 +159,7 @@ def query(args):
             and (not args.diocesis or r['diocesis'] == args.diocesis)]
     scopes = {(r['diocesis'], fold(r['localidad'])) for r in rows}
     if len(scopes) > 1:
-        print('gwt-atlas: parroquia ambigua; indica --diocesis y/o --localidad', file=sys.stderr)
+        print('gwt-atlas: ambiguous parish; give --diocesis and/or --localidad', file=sys.stderr)
         return 2
     rows = [r for r in rows if (not canonical_type or canonical_type in r['tipos'])
             and (not args.acceso or args.acceso == r['acceso'])]

@@ -100,7 +100,7 @@ def run(url, number, *, opener=None, gate=None):
         print('gwt-fetch ad37-iiif: estructura de manifiesto o vista no admitida', file=sys.stderr)
         return 2
     except (Refused, Paused, OSError):
-        print('gwt-fetch ad37-iiif: consulta detenida; sin reintento ni alternativa', file=sys.stderr)
+        print('gwt-fetch ad37-iiif: request stopped; no retry and no fallback', file=sys.stderr)
         return 3
     print(json.dumps(result, ensure_ascii=False))
     return 0
