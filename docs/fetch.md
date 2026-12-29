@@ -261,6 +261,26 @@ met and stops. The way through is the reader's own browser, which the archive le
 toolkit's own User-Agent and the viewer as Referer, one request every three seconds, and stops on the gate or on a
 refusal. It never asks for an image.
 
+## `ad41-registres`: the registers of one commune and a stretch of years
+
+The archive's register search answers with a table, one row per register: the link that opens the viewer, the call
+number, the commune, the parish, what the register holds, the years and a remark (a lacuna, a missing cover, an
+antiphonal written on the binding). That row is the ficha a reader needs before asking for the book.
+
+```sh
+gwt-fetch ad41-registres "Villa Demo" --first 1700 --last 1710 --page saved.html
+gwt-fetch ad41-registres "Villa Demo" --first 1700 --last 1710 --page saved.html --filas --name Demo > filas.tsv
+```
+
+- The search is the archive's own (`/archive/recherche/etatcivil/n:19?Rech_commune=...&RECH_unitdate_debut=...`).
+- The table's columns are read by their **header** (`Vues`, `Cote`, `Commune`, `Paroisse`, `Description`,
+  `Années`, `Remarques`), never by position, so a table that comes in another order still reads right.
+- `--serie` keeps the call numbers of one series; `--filas` prints rows for `gwt-book-queue --filas`, with the
+  parish and the years, and nothing invented where the table gives nothing.
+- `--page FILE` parses a page saved from the reader's own browser and asks the archive for nothing. Without it the
+  command asks once, and a proof-of-work answer stops it: the same gate as the catalogue search, and the same rule,
+  the toolkit does not solve it.
+
 ## `locate`: where a word is on a saved image
 
 ```
