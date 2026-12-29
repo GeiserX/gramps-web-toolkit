@@ -1251,13 +1251,13 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Abierta**.
 
-## 119. `gwt-check dump` pide un `tree.json.gz` que los lectores no tienen
+## 119. Las comprobaciones necesitan un volcado JSON, y quien tiene el arbol como respaldo `.gramps` no llega a el
 
-**Que pasa.** La comprobacion arranca pidiendo un volcado comprimido con un nombre concreto; quien tiene el volcado de otra forma se para ahi, sin saber que formato vale. Pariente de la 11 y de la 78.
+**Que pasa.** `gwt-check` lee un volcado JSON, comprimido o no (el lector mira los dos primeros bytes), y rechaza un respaldo `.gramps` con un mensaje correcto: un respaldo puede ser el arbol anterior de `--since`, no el que se comprueba. El problema es el camino hasta el volcado: se hace contra el arbol vivo, y `dump --input` exige un volcado completo en disco. Un lector que solo tiene el arbol como respaldo `.gramps`, o solo un trozo, no tiene por donde llegar al fichero que las comprobaciones piden, y el mensaje le dice que no vale pero no cual seria el camino. Pariente de la 11 y de la 78.
 
-**Que haria falta.** Aceptar el volcado como se tenga (ruta, comprimido o no) y decir que falta cuando falta, en vez de pedir un nombre.
+**Que haria falta.** Un camino desde un respaldo `.gramps`, o desde un volcado parcial mas su contexto, hasta un volcado JSON completo; y que el mensaje que hoy dice que un `.gramps` no sirve diga tambien como sacar el volcado.
 
-**Como comprobarlo.** El mismo volcado en `.gz` y en plano: los dos tienen que comprobar igual.
+**Como comprobarlo.** Un `.gramps` inventado con dos personas: `gwt check check` tiene que decir que no sirve y cual es el camino. Y el mismo volcado en `.gz` y en plano, que ya comprueban igual hoy.
 
 **Coste.** S
 
