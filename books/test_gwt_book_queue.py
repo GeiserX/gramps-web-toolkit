@@ -23,6 +23,39 @@ def books(*rows):
             for r in rows]
 
 
+class ReadMarks(unittest.TestCase):
+    def reviewed(self, status, unit='B1', view='7'):
+        return {'readings': [{'key': 'r1', 'manifestation': {'unit': unit, 'view': view}}],
+                'reviews': [{'reading': 'r1', 'status': status}]}
+
+    def test_an_admitted_leaf_is_marked_read(self):
+        self.assertEqual(Q.read_marks(self.reviewed('same-leaf-reviewed')), {('B1', '7'): 'leida'})
+
+    def test_another_exemplar_of_the_same_act_is_read_too(self):
+        self.assertEqual(Q.read_marks(self.reviewed('other-exemplar-reviewed')), {('B1', '7'): 'leida'})
+
+    def test_a_possible_duplicate_is_marked_as_such(self):
+        self.assertEqual(Q.read_marks(self.reviewed('possible-duplicate')), {('B1', '7'): 'posible-duplicado'})
+
+    def test_a_distinct_review_marks_nothing(self):
+        self.assertEqual(Q.read_marks(self.reviewed('distinct-reviewed')), {})
+
+    def test_an_admitted_leaf_wins_over_a_later_doubt(self):
+        round_ = self.reviewed('possible-duplicate')
+        round_['reviews'].append({'reading': 'r1', 'status': 'same-leaf-reviewed'})
+        self.assertEqual(Q.read_marks(round_), {('B1', '7'): 'leida'})
+
+    def test_a_reading_without_physical_coordinates_marks_nothing(self):
+        round_ = self.reviewed('same-leaf-reviewed', unit=None)
+        self.assertEqual(Q.read_marks(round_), {})
+
+    def test_apply_marks_splits_kept_read_and_doubtful(self):
+        ready = [dict(libro='B1', vista=7), dict(libro='B1', vista=8), dict(libro='B1', vista=9)]
+        marks = {('B1', '7'): 'leida', ('B1', '8'): 'posible-duplicado'}
+        siguen, leidas, dudosas = Q.apply_marks(ready, marks)
+        self.assertEqual([r['vista'] for r in siguen], [9])
+        self.assertEqual([r['vista'] for r in leidas], [7])
+        self.assertEqual([(r['vista'], r['revisado']) for r in dudosas], [(8, 'posible-duplicado')])
 class PlaceGuard(unittest.TestCase):
     def test_a_book_of_the_persons_own_parish_is_accepted(self):
         self.assertEqual(Q.place_verdict('Villa Inventada A', 'villa inventada a'), ('accept', 'ok'))
