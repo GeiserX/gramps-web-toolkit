@@ -1000,6 +1000,16 @@ def _folded(text):
     return ' '.join(re.sub(r'[^0-9a-z]+', ' ', flat).split())
 
 
+DASHES = ('-', '\u2013', '\u2014')
+
+
+def _said(value):
+    """What a log cell says, or '' when it says nothing: a lone dash, short or long, is how the log writes "none",
+    and counting it as a reading would say an entry was read when nobody opened it."""
+    text = (value or '').strip()
+    return '' if text in DASHES else text
+
+
 def dup_acts(rows, places=None, portals=None):
     """The same entry seen in more than one book: one original, several copies. Two rows from different books on
     the same date are a candidate; when what was read on them folds to the same words, the candidate is strong.
@@ -1027,10 +1037,17 @@ def dup_acts(rows, places=None, portals=None):
             books = sorted({r['book'] for r in group})
             if len(books) < 2:
                 continue
-            words = {_folded((r.get('acts') or '') + ' ' + (r.get('note') or '')) for r in group}
+            words = {_folded(_said(r.get('acts')) + ' ' + _said(r.get('note'))) for r in group}
             one = len(words) == 1 and all(words)
             seen_in = sorted({portals[b] for b in books if portals.get(b)})
+            by_portal = {}
+            for r in group:
+                portal = portals.get(r['book'])
+                if portal:
+                    by_portal.setdefault(portal, []).append(f"{r['book']}:{r['image']}")
+            read = any(_said(r.get('acts')) or _said(r.get('note')) for r in group)
             out.append({'date': day, 'books': books, 'portals': seen_in or [],
+                        'by_portal': by_portal, 'original_read': read,
                         'place': place or '-',
                         'views': [f"{r['book']}:{r['image']}" for r in group],
                         'acts': '; '.join(sorted({r['acts'] for r in group if r.get('acts')})),
@@ -1112,6 +1129,23 @@ def book_places(path):
         return {}
 
 
+PORTAL_FIRST = ('familysearch', 'fs')
+
+
+def print_table(found):
+    """One row per entry, one column per portal, and whether the original has been read: two portals holding the
+    same entry are one original seen twice, so certifying it twice is the mistake this table exists to stop. A
+    portal with nothing on that entry prints a dash; `original_read` is `si` when at least one view of the entry
+    carries what was read there (its acts, or a note), `no` when nobody has read it yet."""
+    names = sorted({name for row in found for name in row['by_portal']},
+                   key=lambda n: (0 if n.casefold() in PORTAL_FIRST else 1, n.casefold()))
+    print('date\tplace\toriginal_read\t' + ''.join(f'{name}\t' for name in names) + 'verdict')
+    for row in found:
+        cells = [';'.join(row['by_portal'].get(name) or []) or '-' for name in names]
+        print('\t'.join([row['date'], row['place'], 'si' if row['original_read'] else 'no', *cells, row['verdict']]))
+    return 0
+
+
 def cmd_dup_acts(args):
     rows = read_log(args.log or 'libros.tsv')
     found = dup_acts(rows, book_places(getattr(args, 'books', None)),
@@ -1122,6 +1156,8 @@ def cmd_dup_acts(args):
     if not found:
         print('no entry appears in more than one book')
         return 0
+    if getattr(args, 'tabla', False):
+        return print_table(found)
     print('date\tplace\tbooks\tportals\tviews\tacts\tverdict')
     for row in found:
         print('\t'.join([row['date'], row['place'], ','.join(row['books']), ','.join(row['portals']) or '-',
@@ -1168,6 +1204,9 @@ def main(argv=None):
                    help='the gwt-books log (default ./libros.tsv); accepted here or before the command')
     d.add_argument('--json', action='store_true')
     d.add_argument('--books', help='the catalogue sheet: two books of different parishes are never the same act')
+    d.add_argument('--tabla', action='store_true',
+                   help='one row per entry and one column per portal, with original_read: two portals holding the '
+                        'same entry are one original, so it is not certified twice')
     r = sub.add_parser('read-so-far', help='what one reader left for the next: views, last one read, next to open')
     r.add_argument('--book', type=book_name, required=True)
     r.add_argument('--from', dest='from_date', help='first date of the stretch, YYYY[-MM[-DD]]')

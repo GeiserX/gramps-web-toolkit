@@ -1,0 +1,1 @@
+Adds `--tabla` to `gwt-books dup-acts`: one row per entry and one column per portal, with `original_read` saying whether the entry has actually been read. Two portals holding the same entry are one original, so the table is what stops certifying it twice, and a portal with nothing on that entry prints a dash.

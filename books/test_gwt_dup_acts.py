@@ -171,3 +171,68 @@ def test_the_handover_page_lists_the_states_and_the_note_of_each_negative(tmp_pa
     assert '1\tleida\t1750-01-02\t-' in text
     assert '3\tno leida\t1750-02-02\tsin acta: leidas v0120 y v0124' in text
     assert '2 de 5' in text or 'sin abrir' in text
+
+
+class DupActsTable(unittest.TestCase):
+    """One row per entry and one column per portal, with whether the original has been read: two portals holding the
+    same entry are one original, so it is not certified twice and not left uncertified either."""
+
+    def found(self, *rows, portals=None):
+        return B.dup_acts(list(rows), portals=portals or {'DEMO-1': 'familysearch', 'DEMO-2': 'geneanet'})
+
+    def test_two_portals_with_the_same_entry_are_one_original_and_both_show_up(self):
+        entry = self.found(row('DEMO-1', 10, '1692-03-02', 'bautismos'), row('DEMO-2', 55, '1692-03-02', 'bautismos'))
+        self.assertEqual(entry[0]['verdict'], 'one original, several portals')
+        self.assertEqual(entry[0]['by_portal'], {'familysearch': ['DEMO-1:10'], 'geneanet': ['DEMO-2:55']})
+        self.assertTrue(entry[0]['original_read'], 'a view with its acts read is an original read')
+
+    def test_the_table_gives_a_column_per_portal(self):
+        out = StringIO()
+        with redirect_stdout(out):
+            B.print_table(self.found(row('DEMO-1', 10, '1692-03-02', 'bautismos'),
+                                     row('DEMO-2', 55, '1692-03-02', 'bautismos')))
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], 'date\tplace\toriginal_read\tfamilysearch\tgeneanet\tverdict')
+        self.assertEqual(lines[1].split('\t')[2:5], ['si', 'DEMO-1:10', 'DEMO-2:55'])
+
+    def test_an_entry_nobody_read_says_no(self):
+        entry = self.found(row('DEMO-1', 10, '1692-03-02'), row('DEMO-2', 55, '1692-03-02'))
+        self.assertFalse(entry[0]['original_read'])
+        out = StringIO()
+        with redirect_stdout(out):
+            B.print_table(entry)
+        self.assertEqual(out.getvalue().splitlines()[1].split('\t')[2], 'no')
+
+    def test_a_portal_that_has_nothing_on_that_entry_prints_a_dash(self):
+        two = self.found(row('DEMO-1', 10, '1692-03-02', 'bautismos'), row('DEMO-2', 55, '1692-03-02', 'bautismos'))
+        one = B.dup_acts([row('DEMO-3', 8, '1701-05-05', 'bautismos'), row('DEMO-4', 9, '1701-05-05', 'bautismos')],
+                         portals={'DEMO-3': 'familysearch', 'DEMO-4': 'familysearch'})
+        out = StringIO()
+        with redirect_stdout(out):
+            B.print_table(two + one)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0].split('\t')[3:5], ['familysearch', 'geneanet'])
+        self.assertEqual(lines[1].split('\t')[3:5], ['DEMO-1:10', 'DEMO-2:55'])
+        self.assertEqual(lines[2].split('\t')[3:5], ['DEMO-3:8;DEMO-4:9', '-'],
+                         'the portal that has nothing on that entry prints a dash, not a blank')
+
+
+class DupActsDashIsNotAReading(unittest.TestCase):
+    """The log writes "none" as a lone dash. Counting that dash as a reading says an entry was read when nobody
+    opened it, which is the mistake the table exists to stop."""
+
+    def found(self, note, acts=''):
+        return B.dup_acts([row('DEMO-1', 10, '1692-03-02', acts, note), row('DEMO-2', 55, '1692-03-02', acts, note)],
+                          portals={'DEMO-1': 'familysearch', 'DEMO-2': 'geneanet'})
+
+    def test_a_dash_note_is_not_a_reading(self):
+        for note in ('-', '\u2013', '\u2014'):
+            entry = self.found(note)
+            self.assertFalse(entry[0]['original_read'], f'note {note!r} says nothing was read')
+            self.assertEqual(entry[0]['verdict'], 'review', f'note {note!r} is no evidence either')
+
+    def test_a_dash_act_is_not_a_reading(self):
+        self.assertFalse(self.found('-', acts='-')[0]['original_read'])
+
+    def test_a_real_note_is_still_a_reading(self):
+        self.assertTrue(self.found('fol. 3, bautismos')[0]['original_read'])
