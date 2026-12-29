@@ -1477,25 +1477,25 @@ y para que nadie las busque en el codigo del toolkit.
 
 **Abierta**.
 
-## 137. El mismo asiento en dos portales es un original, y la cola no lo abre dos veces
+## 137. El mismo asiento en dos portales ya es un original en el libro; falta que la cola lo sepa
 
-**Que pasa.** El mismo bautismo aparece en FamilySearch y en Geneanet, o en el archivo departamental y en un indice que copia de el. Hoy cada portal entra como una busqueda distinta, y dos lectores pueden acabar abriendo el mismo folio por dos caminos: se cuenta como dos hallazgos lo que es uno, y se gasta un navegador de mas.
+**Que pasa.** `ledger/gwt_round_reconcile.py` ya lo resuelve: cada manifestacion lleva ruta, portal, repositorio y vista, cada revision se decide como `same-leaf-reviewed`, `other-exemplar-reviewed`, `distinct-reviewed` o `possible-duplicate`, y el resumen cuenta originales distintos (`distinct_originals_in_read_window`), manifestaciones verificadas por acta y vista fisica, y duplicados posibles sin resolver. Lo que falta es que la cola de folios lo use: `gwt-book-queue` no consulta esa decision, asi que un folio que el libro ya tiene por hoja leida se puede repartir otra vez y dos lectores abren la misma hoja contandola como dos hallazgos.
 
-**Que haria falta.** Una huella del asiento (parroquia, tipo de acto, ano, folio o vista, y los nombres normalizados) que la cola y el libro de resultados compartan, de modo que dos portales con la misma huella cuenten como un solo original y el segundo se marque como duplicado con enlace al primero. Un indice o un arbol ajeno nunca produce huella de original: solo el asiento leido.
+**Que haria falta.** Que la cola lea las decisiones de `ledger/gwt_round_reconcile.py` antes de entregar un folio: si el acta y la vista fisica ya estan como `same-leaf-reviewed` u `other-exemplar-reviewed`, el folio no sale; si estan como `possible-duplicate`, sale marcado como tal para que el lector lo cierre, no como hallazgo nuevo. La decision sigue siendo de la revision: la cola no inventa identidad.
 
-**Como comprobarlo.** Dos entradas inventadas del mismo acta por dos portales: la cola devuelve un original y un duplicado con su enlace, no dos busquedas. Las mismas dos con el folio distinto: dos originales.
+**Como comprobarlo.** Un libro de resultados inventado con un acta admitida como `same-leaf-reviewed` y un folio que apunta a esa misma vista: la cola no lo entrega. El mismo folio con `possible-duplicate`: lo entrega marcado. Sin decision: lo entrega como hoy.
 
-**Coste.** M
+**Coste.** S
 
 **Abierta**.
 
-## 138. El relevo entre lectores dice la ultima vista leida y que falta, sin repetirla a ciegas
+## 138. El relevo ya lleva ultima vista y como retomar; falta que no se pueda reabrir sin el
 
-**Que pasa.** Cuando un lector deja una via a medias, el siguiente empieza por donde le parece y vuelve a abrir vistas ya leidas, o peor, salta una vista que nadie ha mirado. El tramo de anos de un libro se recorre a ciegas.
+**Que pasa.** `gwt-book-queue --ready` ya da `ultima_vista` (de la ultima fila del registro `gwt-books`), `retomar` (de las notas del libro) y, cuando una lectura se paro, vuelve a poner esa vista como la siguiente a abrir en vez de saltar a la siguiente (`pending_folios` con `resume`). Lo que falta es la puerta: nada impide reabrir una via sin relevo, y entonces el siguiente lector empieza por la primera vista y repite lo ya leido.
 
-**Que haria falta.** Un relevo con tres datos obligatorios: ultima vista leida (libro, folio o vista, y ano si se conoce), que se estaba buscando, y que haria falta para retomar (siguiente vista, o el motivo por el que no se puede). La cola guarda ese relevo y lo devuelve al siguiente que reclame la via; un relevo sin ultima vista no vale, y una via sin relevo no se reabre desde el principio.
+**Que haria falta.** Que una via sin ultima vista no se reabra desde el principio: o lleva relevo, o queda bloqueada con el motivo ("falta la ultima vista leida"). Y que el relevo se escriba al parar, no al terminar.
 
-**Como comprobarlo.** Una via con tres vistas leidas y relevo en la segunda: el siguiente lector recibe la tercera, no la primera. Un relevo sin ultima vista: se rechaza y la via queda bloqueada hasta que se rellene.
+**Como comprobarlo.** Una via inventada con tres vistas leidas y relevo en la segunda: el siguiente lector recibe la tercera, no la primera. La misma via sin relevo: se queda bloqueada con el motivo escrito, y no se le entrega la primera vista.
 
 **Coste.** S
 
@@ -1510,5 +1510,17 @@ y para que nadie las busque en el codigo del toolkit.
 **Como comprobarlo.** Tres fallos inventados con la misma causa en la misma coleccion: a la tercera se abre la mejora una sola vez y la via queda cerrada por causa, sin cuarta llamada.
 
 **Coste.** S
+
+**Abierta**.
+
+## 140. La sesion de FamilySearch es un asiento mas, y `gwt-read` no llama a `challenge()`
+
+**Que pasa.** Hoy cinco lectores compartian una sola sesion de FamilySearch. `gwt-lease` ya reparte asientos (`SEATS = 5`) y sabe pausar (`pause`, con sus codigos: 0 concedido, 3 pausado, 4 sin asiento ni turno), pero no distingue una sesion de navegador de una peticion suelta: nada impide que dos carriles usen la misma sesion a la vez, y una busqueda asignada se cuenta como lector ocupado aunque no tenga navegador. Por otro lado, `gwt-gate` ya sabe nombrar un muro (`challenge(body, url)`, que devuelve `perfdrive`, `imperva`, `cloudflare`, `anubis`, `hcaptcha` o `recaptcha`, o nada) y `gwt-access` ya separa los estados del indice (`not-checked`, `blocked`, `zero`, `hits`) de los del original (`not-opened`, `located`, `blocked`, `opened`, `read`); lo que falta es que `gwt-read` llame a `challenge()`: hoy trata el bloqueo por el codigo de respuesta (429 y 403 van al codigo 3, y el 503 al 8), pero una pagina de reto servida con 200 no la reconoce nadie y se puede leer como si fuera la vista pedida.
+
+**Que haria falta.** (a) Que la sesion de FamilySearch se reserve como un asiento mas de `gwt-lease`, con dueno y caducidad, y que una busqueda que la necesita no cuente como lector ocupado hasta tenerla. (b) Que `gwt-read` llame a `gate.challenge()` sobre el cuerpo recibido y, si lo reconoce, pare esa via como bloqueada por muro, nombrando el proveedor, sin resolverlo ni rodearlo; el estado ya tiene donde ir (`blocked` en `gwt-access`) y "sin cobertura" sigue siendo otra cosa (ver 31, 64 y 128).
+
+**Como comprobarlo.** Dos tareas inventadas que piden la misma sesion: la segunda espera su asiento y no se cuenta como lector ocupado. Y una pagina de reto inventada servida con 200: `gwt-read` la nombra como muro, con su proveedor, y no la da por leida; la misma pagina con 403 y con 429 tiene que seguir saliendo por el codigo 3, como hoy.
+
+**Coste.** M
 
 **Abierta**.
