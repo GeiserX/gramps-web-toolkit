@@ -1,0 +1,3 @@
+gwt_fetch/iiif.py | return AD37 | return None | AD37 requests lose the portal Referer.
+gwt_fetch/iiif.py | return AD41 | return None | AD41 requests lose the portal Referer.
+gwt_fetch/net.py | self.session.headers["User-Agent"] = USER_AGENT | self.session.headers["User-Agent"] = "Mozilla/5.0" | The client drops its own name and pretends to be a browser.

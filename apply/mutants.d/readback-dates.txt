@@ -1,0 +1,15 @@
+# Dates in a readback (apply/tests/test_readback_dates.py). file | text | replacement | why
+gwt_apply/client.py | row = _canonical_date(row) | pass | the text the server renders for a date is not a mismatch
+gwt_apply/client.py | if k not in ("sortval", "year", "text", "newyear", "format")} | if k not in ("sortval", "year", "newyear", "format")} | the display text of a date with values is left out
+gwt_apply/client.py | if k not in ("sortval", "year", "text", "newyear", "format")} | if k not in ("sortval", "text", "newyear", "format")} | the year the server derives from a date is left out
+gwt_apply/client.py | if k not in ("sortval", "year", "text", "newyear", "format")} | if k not in ("sortval", "year", "text", "format")} | an ordinary new-year day equals none sent
+gwt_apply/client.py | if k not in ("sortval", "year", "text", "newyear", "format")} | if k in ("dateval",)} | a field the server added to a date is a mismatch
+gwt_apply/client.py | row.update(modifier=modifier, quality=quality, calendar=calendar) | row.update(quality=quality, calendar=calendar, modifier=0) | a changed modifier is a mismatch
+gwt_apply/client.py | row.update(modifier=modifier, quality=quality, calendar=calendar) | row.update(modifier=modifier, calendar=calendar, quality=0) | a changed quality is a mismatch
+gwt_apply/client.py | row.update(modifier=modifier, quality=quality, calendar=calendar) | row.update(modifier=modifier, quality=quality, calendar=0) | a changed calendar is a mismatch
+gwt_apply/client.py | if not any(values): | if False: | a date with no values keeps its text
+gwt_apply/client.py | if not any(values): | if True: | a date with values does not keep its text
+gwt_apply/client.py | row["text"] = text | pass | the text of a text-only date must match
+gwt_apply/client.py | if date.get("newyear"): | if False: | another new-year day is another date
+gwt_apply/client.py | if date.get("format") is not None: | if False: | a display format someone set is a mismatch
+gwt_apply/revert.py | if "dateval" in written and "modifier" in written: | if False: | revert treats server-rendered date text as another edit

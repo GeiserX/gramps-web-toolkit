@@ -1,0 +1,4 @@
+gwt_fsindex.py | text = re.sub(r'\r(?!\n)', ' ', fh.read()) | text = fh.read() | A bare carriage return splits one act into two rows.
+gwt_fsindex.py | r'\r(?!\n)' | r'\r' | A CRLF line ending adds a space to the last field.
+gwt_fsindex.py | encoding='utf-8-sig' | encoding='utf-8' | A byte order mark hides the first column.
+gwt_fsindex.py | strict=True | strict=False | An unclosed quote passes as a field.

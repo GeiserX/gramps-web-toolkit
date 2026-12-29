@@ -27,7 +27,7 @@ worth a search ("hueco: posible hijo no indexado"), and two less than nine month
 ("revisar fechas"). Exit 0 with children found, 1 when the couple has none in the index, 2 on input it cannot
 use. Offline: it reads the file and nothing else, and writes nothing.
 """
-import argparse, csv, datetime, json, os, re, sys, unicodedata
+import argparse, csv, datetime, io, json, os, re, sys, unicodedata
 
 COLUMNS = ('given', 'surname', 'father', 'mother', 'date_iso', 'type', 'place', 'ref')
 REQUIRED = ('given', 'father', 'mother', 'date_iso')
@@ -84,7 +84,8 @@ def read_index(path):
         return None
     try:
         with open(path, encoding='utf-8-sig', newline='') as fh:
-            rows = list(csv.DictReader(fh, delimiter='\t', strict=True))
+            text = re.sub(r'\r(?!\n)', ' ', fh.read())
+        rows = list(csv.DictReader(io.StringIO(text, newline=''), delimiter='\t', strict=True))
     except (OSError, UnicodeError, csv.Error) as exc:
         print(f'gwt-fsindex: {path}: {exc}', file=sys.stderr)
         return None

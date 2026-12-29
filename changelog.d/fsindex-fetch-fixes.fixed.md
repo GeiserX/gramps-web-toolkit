@@ -1,0 +1,1 @@
+- `gwt-fsindex` replaces a lone carriage return in a TSV field with a space so the rest of the row stays intact. `gwt-fetch viewmap` flags likely refusals separately from possible blank pages. `gwt-fetch iiif` sends the archive's home page as the `Referer` for AD37 and AD41 while keeping the toolkit's self-identifying `User-Agent`. Based on work by Marco Tevar (HALCONDEORO).

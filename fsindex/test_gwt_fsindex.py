@@ -1,6 +1,6 @@
 import io, json, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
-from gwt_fsindex import main
+from gwt_fsindex import main, read_index
 
 INDEX = """given\tsurname\tfather\tmother\tdate_iso\ttype\tplace\tref
 Pere\tArnal Miral\tTibo Arnal\tRosa Miral\t1730-03-02\tbautismo\tVillarreal Inventada\tr1
@@ -33,6 +33,35 @@ class Fsindex(unittest.TestCase):
         self.path = os.path.join(self.dir, 'index.tsv')
         with open(self.path, 'w', encoding='utf-8') as fh:
             fh.write(INDEX)
+
+    def test_bare_cr_keeps_the_row_and_later_columns_together(self):
+        with open(self.path, 'wb') as fh:
+            fh.write(b'given\tfather\tmother\tdate_iso\tref\n'
+                     b'A\tB\rC\tD\t1800\tx\nE\tF\tG\t1801\ty\n')
+        self.assertEqual(read_index(self.path), [
+            dict(given='A', father='B C', mother='D', date_iso='1800', ref='x'),
+            dict(given='E', father='F', mother='G', date_iso='1801', ref='y'),
+        ])
+
+    def test_crlf_ends_rows_and_survives_in_quoted_fields(self):
+        with open(self.path, 'wb') as fh:
+            fh.write(b'given\tfather\tmother\tdate_iso\r\n'
+                     b'A\t"B\r\nC"\tD\t1800\r\nE\tF\tG\t1801\r\n')
+        self.assertEqual(read_index(self.path), [
+            dict(given='A', father='B\r\nC', mother='D', date_iso='1800'),
+            dict(given='E', father='F', mother='G', date_iso='1801'),
+        ])
+
+    def test_bom_is_not_part_of_the_first_column_name(self):
+        with open(self.path, 'wb') as fh:
+            fh.write(b'\xef\xbb\xbfgiven\tfather\tmother\tdate_iso\nA\tB\tC\t1800\n')
+        self.assertEqual(read_index(self.path), [dict(given='A', father='B', mother='C', date_iso='1800')])
+
+    def test_unclosed_quote_is_still_an_error(self):
+        with open(self.path, 'wb') as fh:
+            fh.write(b'given\tfather\tmother\tdate_iso\nA\t"B\tC\t1800\n')
+        with redirect_stderr(io.StringIO()):
+            self.assertIsNone(read_index(self.path))
 
     def test_children_of_the_couple_in_date_order(self):
         code, out, _ = run([self.path, '--padre', 'Tibo Arnal', '--madre', 'Rosa Miral'])

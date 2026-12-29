@@ -1,0 +1,14 @@
+gwt_fetch/viewmap.py | "flag": refusal(p) or | "flag": | A refusal can look like a blank page.
+gwt_fetch/viewmap.py | if sample.lstrip().startswith(b"<"): | if False: | HTML with an invalid byte goes unmarked.
+gwt_fetch/viewmap.py | sample = fh.read(256) | sample = fh.read() | Binary data after the sample hides a text response.
+gwt_fetch/viewmap.py | bool(text) and sum | sum | Empty files count as text.
+gwt_fetch/viewmap.py | >= 0.9 * len(text) | > 0.9 * len(text) | Text at the printable threshold goes unmarked.
+gwt_fetch/viewmap.py | if p.stat().st_size > REFUSAL_MAX_BYTES: | if False: | A large square scan counts as a challenge.
+gwt_fetch/viewmap.py | if p.stat().st_size > REFUSAL_MAX_BYTES: | if p.stat().st_size >= REFUSAL_MAX_BYTES: | A challenge at the byte limit goes unmarked.
+gwt_fetch/viewmap.py | <= REFUSAL_MAX_PX | < REFUSAL_MAX_PX | A challenge at the pixel limit goes unmarked.
+gwt_fetch/viewmap.py | min(w, h) / max(w, h) >= REFUSAL_SQUARE | True | A narrow crop counts as a challenge.
+gwt_fetch/viewmap.py | except ImportError: | except ValueError: | Without Pillow the folder scan fails.
+gwt_fetch/viewmap.py | if row["flag"] == "suspect_blank": | if True: | A zero median clears the refusal flag.
+gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"] == "suspect_blank") | flagged = sum(1 for row in data if row["flag"]) | The blank count includes refused views.
+gwt_fetch/viewmap.py | if refused: | if False: | The report omits the refusal count.
+gwt_fetch/viewmap.py | if sample.startswith(b"%PDF-"): | if False: | A valid PDF with an ASCII header is flagged as refused.

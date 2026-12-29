@@ -30,7 +30,7 @@ import json
 import time
 from datetime import datetime, timezone
 
-from .client import NAMESPACE, Client, Retryable, ApiError
+from .client import _canonical_date, NAMESPACE, Client, Retryable, ApiError
 from .lock import LOCK_HANDLE
 
 IGNORE = {"change", "extended", "profile", "backlinks", "_read", "_snap", "_class", "gramps_id"}
@@ -141,10 +141,14 @@ def pre_problems(snap: dict, tree: str | None, entries: list[dict]) -> list[str]
 
 def _covers(live, written) -> bool:
     """Does `live` hold everything in `written`? The server drops `_class` inside nested objects and fills in
-    defaults, so dicts are compared by the keys that were sent; lists must have the same length and order."""
+    defaults, so dicts are compared by the keys that were sent; lists must have the same length and order.
+    Dates compare by meaning via `_canonical_date` so server-rendered display text does not look like another edit."""
     if isinstance(written, dict):
-        return isinstance(live, dict) and all(
-            _covers(live.get(k), v) for k, v in written.items() if k != "_class")
+        if not isinstance(live, dict):
+            return False
+        if "dateval" in written and "modifier" in written:
+            return _canonical_date({k: v for k, v in live.items() if k != "_class"}) == _canonical_date({k: v for k, v in written.items() if k != "_class"})
+        return all(_covers(live.get(k), v) for k, v in written.items() if k != "_class")
     if isinstance(written, list):
         return isinstance(live, list) and len(live) == len(written) and all(_covers(a, b) for a, b in zip(live, written))
     return live == written

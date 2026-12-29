@@ -18,6 +18,7 @@ from typing import Any
 import requests
 
 from . import version
+from .dates import date_key
 
 # the Gramps Web maintainer asks every API client to say who it is
 USER_AGENT = f"gramps-web-toolkit/{version()} (gwt-apply; +https://github.com/GeiserX/gramps-web-toolkit)"
@@ -151,6 +152,24 @@ REF_DEFAULTS = {
 }
 # the same for a list inside an item of one of the lists above: the Surnames of an alternate name
 NESTED_DEFAULTS = {("alternate_names", "surname_list"): {"prefix": "", "origintype": "", "connector": ""}}
+
+
+def _canonical_date(date: dict) -> dict:
+    """A Date by what it means (`date_key`), without what the server derives from it: the sort value, the year, an unset
+    format, and the display text it renders for a date with values ("before 1717"). A date with no values keeps its text,
+    the only thing it says. The new-year day and the dual-year flag in `dateval` move the date, so they stay."""
+    modifier, quality, values, calendar, text = date_key(date)
+    row = {k: v for k, v in date.items() if k not in ("sortval", "year", "text", "newyear", "format")}
+    row.update(modifier=modifier, quality=quality, calendar=calendar)
+    if not any(values):
+        text = date.get("text") or ""
+    if text:
+        row["text"] = text
+    if date.get("newyear"):
+        row["newyear"] = date["newyear"]
+    if date.get("format") is not None:
+        row["format"] = date["format"]
+    return row
 
 
 def _empty_date(value) -> bool:
@@ -756,10 +775,7 @@ class Client:
             if isinstance(value, dict):
                 row = {k: clean(v) for k, v in value.items() if k != "_class"}
                 if "dateval" in row:
-                    row.pop("sortval", None)
-                    row.pop("year", None)
-                    if row.get("format") is None:
-                        row.pop("format", None)
+                    row = _canonical_date(row)
                 if isinstance(row.get("date"), dict) and "dateval" in row["date"]:
                     row.pop("year", None)  # derived from the date, like sortval
                 for role in ("father_handle", "mother_handle"):

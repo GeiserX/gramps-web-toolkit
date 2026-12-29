@@ -59,6 +59,19 @@ def unlink(T, child, family):
     fam['child_ref_list'] = [c for c in fam['child_ref_list'] if c['ref'] != child]
 
 
+def tree(**families):
+    """An invented tree in memory from family=(father, mother, child, ...); None is a parent not recorded."""
+    T = {t: {} for t in ('people', 'families', 'tags', 'notes', 'citations')}
+    for fh, (father, mother, *children) in families.items():
+        for p in filter(None, (father, mother, *children)):
+            T['people'].setdefault(p, {'handle': p, 'gramps_id': p, 'parent_family_list': []})
+        for c in children:
+            T['people'][c]['parent_family_list'].append(fh)
+        T['families'][fh] = {'handle': fh, 'father_handle': father, 'mother_handle': mother,
+                             'child_ref_list': [{'ref': c} for c in children]}
+    return T
+
+
 def big_pedigree(path, gens=11, drop=()):
     """An invented full pedigree with no implex: P1 and every ancestor up to `gens` generations (Ahnentafel ids
     P2, P3, ...), plus Cf, a son of a brother of P1's father, and Cm, a son of a sister of P1's mother. Ids in
@@ -244,6 +257,54 @@ class KinTest(unittest.TestCase):
             rep = self.kin('P1', cousin, T)
             self.assertEqual([r['name']['en'] for r in rep['relationships']], ['first cousin'], cousin)
             self.assertTrue(rep['truncated'])
+
+    def test_every_ancestor_past_the_cap_keeps_one_path(self):
+        with tempfile.TemporaryDirectory() as td:
+            T = R.load(big_pedigree(os.path.join(td, 'ped.json'), gens=5))
+        full, cut = R.ancestor_paths(T, 'hP1')
+        self.assertEqual((len(full), cut), (63, False))
+        capped, cut = R.ancestor_paths(T, 'hP1', max_paths=4)
+        self.assertEqual((capped, cut), (full, True))
+        self.assertFalse(R.ancestor_paths(T, 'hP1', max_paths=62)[1])  # exactly as many paths as the cap: none past it
+
+    def test_the_cap_drops_only_more_paths_to_an_ancestor_already_reached(self):
+        # C's parents M and N are half-siblings through G, whose father is GF: two paths each to G and GF
+        T = tree(FC=('M', 'N', 'C'), FM=('G', 'W1', 'M'), FN=('G', 'W2', 'N'), FG=('GF', 'GM', 'G'))
+        full, cut = R.ancestor_paths(T, 'C')
+        self.assertEqual((len(full['G']), len(full['GF']), cut), (2, 2, False))
+        capped, cut = R.ancestor_paths(T, 'C', max_paths=4)
+        self.assertEqual({p: len(v) for p, v in capped.items()}, dict.fromkeys(full, 1))
+        self.assertTrue(cut)
+
+    def test_a_dropped_path_alone_sets_truncated(self):
+        T = tree(FC=('M', 'N', 'C'), FM=('G', 'W1', 'M'), FN=('G', None, 'N'))  # the second path to G is the last step
+        self.assertEqual(R.ancestor_paths(T, 'C', max_paths=5)[1], False)
+        capped, cut = R.ancestor_paths(T, 'C', max_paths=4)
+        self.assertEqual((len(capped['G']), cut), (1, True))
+
+    def test_a_loop_past_the_cap_ends(self):
+        T = tree(F1=('P', 'Q', 'C'), F2=('C', 'R', 'P'))  # C is recorded as the father of their own father
+        capped, cut = R.ancestor_paths(T, 'C', max_paths=1)
+        self.assertEqual(({p: len(v) for p, v in capped.items()}, cut), (dict.fromkeys('CPQR', 1), True))
+
+    def test_a_deep_relation_is_found_past_the_cap(self):
+        # the shared couple is 11 generations up, past the 2,000 paths of a full pedigree
+        with tempfile.TemporaryDirectory() as td:
+            T = R.load(big_pedigree(os.path.join(td, 'ped.json')))
+        T['people']['hZ'] = {'handle': 'hZ', 'gramps_id': 'Z', 'parent_family_list': ['hF2047']}
+        T['families']['hF2047']['child_ref_list'].append({'ref': 'hZ', 'frel': 'Birth', 'mrel': 'Birth'})
+        rep = R.kin(T, 'hP1', 'hZ')
+        self.assertEqual([(r['generations'], r['half']) for r in rep['relationships']], [([11, 1], False)])
+        self.assertTrue(rep['truncated'])
+        self.assertEqual(R.relationships(T, 'hP1', 'hZ', max_paths=4)[0][0]['generations'], [11, 1])
+
+    def test_a_couple_with_one_path_dropped_is_not_called_half(self):
+        # X is A's father and also a great-grandfather through P. B is a grandchild of the couple X and Y
+        T = tree(F1=('X', 'P', 'A'), F2=('C1', 'W1', 'P'), F3=('X', 'Y', 'C1', 'C2'), F4=('C2', 'W2', 'B'))
+        for cap in (R.MAX_PATHS, 4):
+            rels, cut = R.relationships(T, 'A', 'B', max_paths=cap)
+            self.assertEqual([(r['generations'], r['half']) for r in rels], [([1, 2], True), ([3, 2], False)], cap)
+            self.assertEqual(cut, cap == 4)
 
     def test_wrapper_runs(self):
         out = subprocess.run([sys.executable, CLI, 'kin', KIN, 'A3', 'B3', '--lang', 'es'], capture_output=True,

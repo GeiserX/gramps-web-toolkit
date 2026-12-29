@@ -180,10 +180,11 @@ def parent_steps(T, h):
 
 def ancestor_paths(T, h, max_gen=MAX_GEN, max_paths=MAX_PATHS):
     """{ancestor: [path, ...]}, h itself with the empty path. A path is a tuple of steps (child, parent, role, family,
-    child_ref) from h upwards. The walk goes one generation at a time, so the cap drops the most distant paths
-    first, never a whole side. Returns (paths, truncated)."""
+    child_ref) from h upwards. The walk goes one generation at a time. Past the cap an ancestor already reached gets no
+    more paths, and one reached for the first time still keeps one, so the cap never hides an ancestor. Returns
+    (paths, truncated): truncated says that the walk passed the cap."""
     out = {h: [()]}
-    count = 0
+    count, truncated = 0, False
     todo = collections.deque([(h, (), frozenset((h,)))])
     while todo:
         cur, path, seen = todo.popleft()
@@ -193,12 +194,14 @@ def ancestor_paths(T, h, max_gen=MAX_GEN, max_paths=MAX_PATHS):
             if parent in seen:
                 continue  # a person recorded as their own ancestor: bad data, never an endless walk
             if count >= max_paths:
-                return out, True
+                truncated = True
+                if parent in out:
+                    continue
             count += 1
             p2 = path + ((cur, parent, role, fh, ref),)
             out.setdefault(parent, []).append(p2)
             todo.append((parent, p2, seen | {parent}))
-    return out, False
+    return out, truncated
 
 
 def ahnentafel(path):
@@ -244,8 +247,15 @@ def line_groups(pa, pb):
     return groups
 
 
+def shared_parents(T, fam, member):
+    """The parents in `fam` of both children the two paths of `member` come up from. Read from the family itself: past
+    the path cap the walk can leave out the path to one parent of a couple."""
+    of_a, of_b = ({p for p, _, f, _ in parent_steps(T, path[-1][0]) if f == fam} for path in member[1:])
+    return of_a & of_b
+
+
 def is_half(T, g1, g2, fam_a, fam_b, members):
-    return bool(g1 and g2) and (fam_a != fam_b or len(members) == 1 and all(
+    return bool(g1 and g2) and (fam_a != fam_b or len(shared_parents(T, fam_a, members[0])) == 1 and all(
         T['families'][fam_a].get(k) in T['people'] for k in ('father_handle', 'mother_handle')))
 
 
@@ -473,7 +483,7 @@ DIGEST_I18N = {
         'new_citation': 'new citation: ', 'confidence': 'confidence %s', 'new_media': 'new media: ',
         'weak_mark': '[weak]',
         'cut_note': ('kin paths were cut at %d per person for %d of these people: a more distant '
-                     'relationship, or the only one, may be missing'),
+                     'relationship may be missing'),
     },
     'es': {
         'title': 'Novedades en el árbol', 'since': ' desde el %s', 'nothing_new': 'Nada nuevo.',
@@ -486,7 +496,7 @@ DIGEST_I18N = {
         'new_citation': 'cita nueva: ', 'confidence': 'confianza %s', 'new_media': 'archivo nuevo: ',
         'weak_mark': '[débil]',
         'cut_note': ('los caminos de parentesco se cortaron en %d por persona para %d de estas personas: '
-                     'puede faltar una relación más lejana, o la única'),
+                     'puede faltar una relación más lejana'),
     },
     'fr': {
         'title': "Nouveautés de l'arbre", 'since': ' depuis le %s', 'nothing_new': 'Rien de nouveau.',
@@ -499,7 +509,7 @@ DIGEST_I18N = {
         'new_citation': 'nouvelle citation : ', 'confidence': 'confiance %s', 'new_media': 'nouveau média : ',
         'weak_mark': '[faible]',
         'cut_note': ('les chemins de parenté ont été coupés à %d par personne pour %d de ces personnes : '
-                     'un lien plus lointain, ou le seul, peut manquer'),
+                     'un lien plus lointain peut manquer'),
     },
 }
 
@@ -626,7 +636,7 @@ def print_kin(T, rep, lang):
         print_relationship(T, r, lang)
     print_implex(T, rep)
     if rep['truncated']:
-        print(f'  (path list cut at {MAX_PATHS} paths per person: the most distant relationships are not shown)')
+        print(f'  (path list cut at {MAX_PATHS} paths per person: more distant ones may be missing)')
 
 
 # ---- digest ------------------------------------------------------------------------------------------------------

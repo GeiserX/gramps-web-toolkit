@@ -7,7 +7,9 @@ description: "Save register pages from IIIF archives and Spanish or French porta
 
 A research agent that opens a browser to save a register page is slow and leaves no trace of where the file came from. `gwt-fetch` downloads the file straight from the portal and writes one `manifest.tsv` row per file, so every image in your tree can be traced back to its source URL and checksum.
 
-Python 3.11 or newer with `requests` for downloads. The offline `coverage`, `viewmap` and `notarial-plan` commands use only the standard library. Run it as [`fetch/gwt-fetch`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/fetch/gwt-fetch), symlinked onto your `PATH` if you like, or install the package (`pipx install gramps-web-toolkit`, see [Getting started](getting-started.md)) for `gwt fetch` and `gwt-fetch`. The code is in [`fetch/gwt_fetch/`](https://github.com/GeiserX/gramps-web-toolkit/tree/main/fetch/gwt_fetch). Tests: `cd fetch && python3 -m pytest`.
+Use Python 3.11 or newer and install `requests` for downloads. The offline commands `coverage`, `viewmap` and `notarial-plan` can run with the standard library. If you install Pillow, `viewmap` can also check image dimensions.
+
+Run [`fetch/gwt-fetch`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/fetch/gwt-fetch) directly or put a symlink on your `PATH`. To use both `gwt fetch` and `gwt-fetch`, install the package with `pipx install gramps-web-toolkit` (see [Getting started](getting-started.md)). The code is in [`fetch/gwt_fetch/`](https://github.com/GeiserX/gramps-web-toolkit/tree/main/fetch/gwt_fetch). Run the tests with `cd fetch && python3 -m pytest`.
 
 `iiif` works with any IIIF archive in any country. `digibib`, `gazeta`, `boe` and `geo` cover Spanish sources only. `europeana` searches every provider in any country; `--provider Hispana` narrows it to Spain.
 
@@ -115,6 +117,8 @@ These archives serve plain manifests that `gwt-fetch iiif` reads as they are; bu
 | Internet Archive | `https://iiif.archive.org/iiif/{identifier}/manifest.json` |
 | Archives départementales de Loir-et-Cher (AD41, France) | `https://www.archives41.fr/ark:/57457/{ark}/manifest` |
 
+For AD37 and AD41, `iiif` sends the archive's home page as the `Referer` on manifest and image requests. This also applies to `--image-base`.
+
 For public AD41 manifests, `--list` gives the canvas table and `--region` selects a column. The optional `--stop-on-refusal` flag before `iiif` preserves the default behavior. A refusal or an HTML response in place of an image stops the batch. Files already verified and their manifest rows remain.
 
 AD41 runs on Ligeo, which writes its reuse terms into the manifest. When a manifest has a `ligeoReUseProfil`, or any view has a `ligeo` field, `gwt-fetch iiif` downloads a view only when the manifest says `"ligeoReUseProfil": {"manifestDownloadable": true}` and the view says `"ligeoRestrictedAccess": false`. A missing or malformed term counts as no permission. Each refused view gets a line on stderr and no request, not even for a `--region` cut. Unlike an HTTP refusal, which stops the batch, the other views still download, and the run exits 1. `--list` and `--locators` still show every view. `--image-base` reads no manifest, so it cannot check these terms: use it only for a view the manifest allows.
@@ -153,20 +157,28 @@ gwt-fetch touraine pages ARK --pages 40-44 --out /tmp/reg
 
 Exit status follows the rest of `gwt-fetch`: 0 when everything asked was done, 1 when a page failed.
 
-## `viewmap`: which downloaded views are probably blank
+## `viewmap`: check for refused views and blank pages
 
-A sweep of a register costs one image read per view, and reading is the slow step. Blank endpapers and printed placeholder cards are much smaller files than pages with writing. `viewmap` is offline: it measures the files in a folder and never opens the network or an image.
+Run `viewmap` before you read a register. It checks local files offline. An archive may have sent an error page or a challenge image in place of a scan. Blank endpapers and printed cards also tend to be smaller than pages with writing.
 
 ```
 gwt-fetch viewmap --folder /tmp/reg                 # table on stdout, count on stderr
 gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewmap.tsv in the folder
 ```
 
-- Columns: `file`, `bytes`, `ratio_to_median` (size divided by the median size of the folder, three decimals) and `flag`, which is `suspect_blank` when the ratio is below `--threshold` (default 0.55; a ratio equal to the threshold is not flagged).
-- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing, are not images, repeat an earlier name, or carry a folder part (`../x.jpg`, `sub/x.jpg`, an absolute path) are skipped, so only files directly inside the folder are measured. File names keep their exact spelling. A tab, line break or quote in a name is escaped as a quoted TSV field; use a quote-aware TSV reader rather than splitting the output into lines or tabs.
-- When the median size is 0 (more than half of the files are empty) there is no ratio to compare with: an empty file is flagged `suspect_blank` and every non-empty file gets a blank ratio and no flag.
-- The TSV and stdout may contain private file names. Use the command locally, keep its output private, and use a trusted folder. Treat names as text when importing into a spreadsheet; do not evaluate them as formulas. Without `--write` no file is created. With it, `viewmap.tsv` is owner-only (0600) and a destination link is refused. Exit 2 on a missing folder or a read/write error; diagnostics omit local paths. The CLI writes UTF-8 bytes to stdout regardless of the terminal encoding, identical to the saved report. If stdout itself fails after `--write` saved the report, the local report remains saved and the CLI reports the output error.
-- The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.
+The TSV columns are `file`, `bytes`, `ratio_to_median` and `flag`. The ratio is the file size divided by the folder median, to three decimal places. The command reports separate counts on stderr and prints the refusal count when it finds any.
+
+- `refused` means the file looks like HTML or plain text in the first 256 bytes. With Pillow, the same flag covers possible challenge images up to 64,000 bytes and 320 pixels on the longer side. The shorter side must measure at least 90% of the longer side.
+- `suspect_blank` means the ratio falls below `--threshold` (default 0.55) and the file has no refusal flag. A ratio equal to the threshold passes.
+- When more than half the files are empty, the median is zero. Empty files get `suspect_blank`. Other files have a blank ratio and keep any `refused` flag.
+
+Check each flagged view before you report a range as read. A small scan can contain faint writing, and ink from the other side can make a blank page look full. Use `coverage` to record what you read.
+
+If `manifest.tsv` lists files, `viewmap` uses those names. Otherwise it checks every file with a supported extension, in any letter case (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`). It skips missing files, unsupported extensions, duplicate names and paths such as `../x.jpg`, `sub/x.jpg` or absolute paths. The report preserves each file name. Use a TSV reader that understands quoted fields, since names can contain tabs, line breaks or quotes.
+
+Use a trusted folder and keep the output private. The TSV and stdout can contain private file names. Import names into spreadsheets as text to prevent the spreadsheet from running them as formulas.
+
+By default the command writes to stdout and creates no file. With `--write`, it also saves `viewmap.tsv` with mode `0600` and refuses a link at that path. The CLI writes the same UTF-8 bytes to both outputs regardless of terminal encoding. A missing folder or a read or write error gives exit code 2. Error messages omit local paths. If stdout fails after the CLI saves the report, the file stays in place and the CLI reports the error.
 
 ## `coverage`: which views of a register a sweep read
 

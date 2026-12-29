@@ -1,0 +1,7 @@
+# The path cap of the ancestor walk (report/test_gwt_report.py). file | text | replacement | why
+gwt_report.py | if parent in out: | if True: | an ancestor reached for the first time past the cap still keeps one path
+gwt_report.py | if parent in out: | if False: | past the cap an ancestor already reached gets no more paths
+gwt_report.py | truncated = True | pass | a walk past the cap says so
+gwt_report.py | if count >= max_paths: | if count > max_paths: | the cap is the number of paths, not one more
+gwt_report.py | count, truncated = 0, False | count, truncated = 0, True | a walk that stays under the cap is not called cut
+gwt_report.py | len(shared_parents(T, fam_a, members[0])) == 1 and all( | len(members) == 1 and all( | a couple whose path to one parent was dropped is not a half relationship
