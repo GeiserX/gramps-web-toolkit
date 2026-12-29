@@ -270,7 +270,7 @@ def cmd_consulta(args):
     variants = None
     if args.variantes:
         if not args.apellido:
-            print('gwt-consulta: --variantes solo va con --apellido', file=sys.stderr)
+            print('gwt-consulta: --variantes goes with --apellido only', file=sys.stderr)
             return 2
         variants = read_variants(args.variantes)
         if variants is None:
@@ -285,22 +285,22 @@ def cmd_consulta(args):
     if args.homonimos is not None:
         lines = consulta.homonyms(args.homonimos)
         if not lines:
-            print('gwt-consulta: ningún nombre repetido' if not args.homonimos else
-                  f'gwt-consulta: nadie en el volcado se llama así: {args.homonimos}', file=sys.stderr)
+            print('gwt-consulta: no repeated name' if not args.homonimos else
+                  f'gwt-consulta: nobody in the dump is called that: {args.homonimos}', file=sys.stderr)
             return 1
         print('\n'.join(lines))
         return 0
     if args.persona:
         lines = consulta.person_card(args.persona)
         if lines is None:
-            print(f'gwt-consulta: {args.persona} no está en el volcado', file=sys.stderr)
+            print(f'gwt-consulta: {args.persona} is not in the dump', file=sys.stderr)
             return 1
         print('\n'.join(lines))
         return 0
     if args.ancestro:
         for pid in (args.ancestro, args.raiz):
             if pid not in tree.people:
-                print(f'gwt-consulta: {pid} no está en el volcado', file=sys.stderr)
+                print(f'gwt-consulta: {pid} is not in the dump', file=sys.stderr)
                 return 1
         if tree.living(tree.people[args.ancestro]):
             print(f'{args.ancestro} (posiblemente vivo)')
@@ -320,10 +320,10 @@ def cmd_consulta(args):
         return 0 if rows else 1
     lines1, lines2 = consulta.person_card(args.pareja[0]), consulta.person_card(args.pareja[1])
     if lines1 is None or lines2 is None:
-        print('gwt-consulta: uno de los dos no está en el volcado', file=sys.stderr)
+        print('gwt-consulta: one of the two is not in the dump', file=sys.stderr)
         return 1
     if not consulta.are_spouses(*args.pareja):
-        print('gwt-consulta: no comparten familia en el volcado; usa --persona con cada uno', file=sys.stderr)
+        print('gwt-consulta: they share no family in the dump; use --persona with each one', file=sys.stderr)
         return 1
     print('\n'.join(lines1))
     print('\n'.join(lines2))
@@ -343,7 +343,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     chosen = sum(1 for v in (args.persona, args.apellido, args.pareja, args.ancestro) if v) + (args.homonimos is not None)
     if chosen != 1:
-        print('gwt-consulta: uno de --persona, --apellido, --pareja, --ancestro o --homonimos', file=sys.stderr)
+        print('gwt-consulta: one of --persona, --apellido, --pareja, --ancestro or --homonimos', file=sys.stderr)
         return 2
     return cmd_consulta(args)
 

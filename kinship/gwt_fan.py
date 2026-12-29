@@ -1055,7 +1055,7 @@ def main(argv=None):
     ap.add_argument('--tips', help='write a TSV of the tree tips crossed with the dump and with --states: who lacks which parent, and the rows of --states that point at the wrong place')
     ap.add_argument('--dumped-at', help='date of the dump, YYYY-MM-DD; default: the one in the dump, else the date of the file')
     ap.add_argument('--against', help='an earlier fan SVG, --table or --tips file: warn when it was made from other data')
-    ap.add_argument('--png', help='también rasteriza el SVG a este PNG y no lo entrega si ha perdido el color')
+    ap.add_argument('--png', help='also rasterise the SVG to this PNG and refuse it if it has lost the colour')
     ap.add_argument('--names-from', type=int, default=NAMES_FROM, help=f'ring from which a person with no events is named when a descendant on the line was born before 1900 (default {NAMES_FROM}; a number above --generations turns it off)')
     ap.add_argument('--outer-from', type=int, default=None, help='from this ring on draw colour only, no text (default: every ring that fits a label keeps it); the names stay in --table')
     ap.add_argument('--auto', action='store_true', help='read every known generation and draw one empty ring beyond the deepest one (replaces --generations)')
@@ -1221,7 +1221,7 @@ def main(argv=None):
         if len(written) != 1:
             raise SystemExit('gwt-fan: --png necesita un solo SVG de salida, no el reparto por abuelos de --mobile')
         share, colours = rasterise(written[0], args.png)
-        print(f'gwt-fan: PNG {args.png}: {share * 100:.1f}% de los píxeles muestreados con color, {colours} colores distintos')
+        print(f'gwt-fan: PNG {args.png}: {share * 100:.1f}% of the sampled pixels with colour, {colours} distinct colours')
     if args.table:
         with open(args.table, 'w', encoding='utf-8') as fh:
             fh.write(table(tree, sosa, new, args.names_from, mark))

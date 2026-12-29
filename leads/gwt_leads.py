@@ -2142,7 +2142,7 @@ def chile_marriage_reference(rows):
 
 def chile_marriage_main(argv):
     parser = argparse.ArgumentParser(prog='gwt-leads archives chile-marriage', allow_abbrev=False,
-                                     description='Muestra una ficha de orientación. No busca ni pide certificados.')
+                                     description='Show an orientation sheet. It searches nothing and requests no certificates.')
     if argv and argv not in (['-h'], ['--help']):
         # Do not echo unsupported arguments, which could contain a name or identifier.
         print('gwt-leads archives chile-marriage: no acepta argumentos', file=sys.stderr)
@@ -2152,7 +2152,7 @@ def chile_marriage_main(argv):
         rows = read_catalogue(os.path.join(catalogue_dir(), 'CL.tsv'))
         result = chile_marriage_reference(rows)
     except BadInput:
-        print('gwt-leads archives chile-marriage: referencia oficial no verificable en el catálogo instalado',
+        print('gwt-leads archives chile-marriage: official reference not verifiable in the installed catalogue',
               file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False))
@@ -2201,7 +2201,7 @@ def chile_historical_places_reference():
 def chile_historical_places_main(argv):
     parser = argparse.ArgumentParser(
         prog='gwt-leads archives chile-historical-places', allow_abbrev=False,
-        description='Muestra referencias fechadas de topónimos chilenos sin buscar ni modificar lugares.')
+        description='Show dated references for Chilean place names without searching for or changing places.')
     if argv not in ([], ['-h'], ['--help']):
         print('gwt-leads archives chile-historical-places: no acepta argumentos', file=sys.stderr)
         return 2

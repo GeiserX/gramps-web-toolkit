@@ -122,7 +122,7 @@ def parse_day(text):
 def cmd_pascua(args):
     year = parse_year(args.year)
     if year is None or (year < 1583 and not args.juliana):
-        print('un año gregoriano desde 1583, o --juliana para el cómputo juliano', file=sys.stderr)
+        print('a Gregorian year from 1583, or --juliana for the Julian reckoning', file=sys.stderr)
         return 2
     print((easter_julian if args.juliana else easter_gregorian)(year).isoformat())
     return 0
@@ -132,7 +132,7 @@ def cmd_movil(args):
     names = feast_names(year, args.juliana) if year is not None else None
     hit = names.get(fold(args.fiesta)) if names else None
     if hit is None:
-        print('fiesta o año que no sé leer', file=sys.stderr)
+        print('a feast or a year I cannot read', file=sys.stderr)
         return 2
     if year < 1583 and not args.juliana and hit[1] in MOVABLE_KEYS:
         # A movable feast needs Easter, and the Gregorian computus starts in 1583: `pascua` already
@@ -164,7 +164,7 @@ def cmd_dia(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='gwt-calendario', description=__doc__.splitlines()[0])
-    parser.add_argument('--juliana', action='store_true', help='cómputo juliano, para registros anteriores a 1583')
+    parser.add_argument('--juliana', action='store_true', help='Julian reckoning, for records before 1583')
     parser.add_argument('cmd', nargs='?', help='pascua, movil o dia')
     parser.add_argument('args', nargs='*')
     args = parser.parse_args(argv)
@@ -184,7 +184,7 @@ def main(argv=None):
     elif key == 'dia' and len(args.args) == 1:
         args.fecha = args.args[0]
     else:
-        print('uso: pascua AÑO | movil FIESTA AÑO | dia AAAA-MM-DD', file=sys.stderr)
+        print('usage: pascua YEAR | movil FEAST YEAR | dia YYYY-MM-DD', file=sys.stderr)
         return 2
     return run(args)
 

@@ -155,7 +155,7 @@ class Consulta(unittest.TestCase):
     def test_pareja_of_strangers_is_refused(self):
         code, out, err = run(['--dump', self.path, '--pareja', 'I0001', 'I0003'])
         self.assertEqual((code, out), (1, ''))
-        self.assertIn('no comparten familia', err)
+        self.assertIn('they share no family', err)
     def test_pareja(self):
         code, out, _ = run(['--dump', self.path, '--pareja', 'I0001', 'I0002'])
         self.assertEqual(code, 0)
