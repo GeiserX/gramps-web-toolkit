@@ -173,7 +173,7 @@ dos valores, y la ficha sigue siendo valida: los codigos de salida no cambian y 
 
 ## A floor for names and ages
 
-`gwt-acts check CARDS.tsv --min-line-px N` rejects a `verificado-zoom` card whose `line_px` column (height in pixels of a line of text in the image it was read on) is missing or below `N`. A name or an age read at page resolution is not a reading. Off by default: the toolkit sets no `N`.
+`gwt-acts check CARDS.tsv --min-line-px N` rejects a `verificado-zoom` card whose `line_px` column (height in pixels of a line of text in the image it was read on) is missing or below `N`. A name or an age read at page resolution is not a reading. `$GWT_MIN_LINE_PX` sets `N` for every run; the flag wins. The toolkit ships no value of its own, so the floor is off until you set one, and `check` says on stderr when `verificado-zoom` cards record `line_px` that nothing checks.
 
 ## Opening date and body date
 

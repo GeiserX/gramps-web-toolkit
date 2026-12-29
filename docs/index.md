@@ -55,6 +55,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 ## Get started
 
 - [Getting started](getting-started.md): requirements, install, connecting to a tree, a first run.
+- [Install for readers](readers.md): the tools in a reader session, and whether there is a newer version.
 - [What the toolkit already does](what-exists.md): find your task, get the command, before writing a script.
 - [The research pipeline](pipeline.md): who researches, who verifies, who decides, who writes.
 - [The autonomous research loop](agent-loop.md): the queue, leads, ledger, gate and cache wired into one loop an agent runs on its own.

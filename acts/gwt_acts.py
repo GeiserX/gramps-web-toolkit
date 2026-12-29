@@ -111,6 +111,14 @@ def type_problems(get):
     return out
 
 
+def line_floor(flag):
+    """The floor in pixels: the flag, else $GWT_MIN_LINE_PX, else 0 (no check)."""
+    text = str(flag) if flag is not None else os.environ.get('GWT_MIN_LINE_PX', '').strip() or '0'
+    if not (text.isascii() and text.isdecimal()):
+        raise ValueError(f'the line height floor must be a whole number of pixels, not {text!r}')
+    return int(text)
+
+
 def line_problems(get, min_line_px):
     """A name or an age read on a text line lower than the floor was read at page resolution, not on the act."""
     if not min_line_px or get('state') != 'verificado-zoom':
@@ -614,8 +622,8 @@ def main(argv=None):
     c.add_argument('--dump', help='a gwt-check tree dump (JSON)')
     c.add_argument('--require-act-body', action='store_true',
                    help='require explicit source_kind=act-body on verificado-zoom cards')
-    c.add_argument('--min-line-px', type=int, default=0,
-                   help='reject verificado-zoom cards whose line_px (text line height in the image read) is lower; off by default')
+    c.add_argument('--min-line-px', type=int, default=None,
+                   help='reject verificado-zoom cards whose line_px (text line height in the image read) is lower; default $GWT_MIN_LINE_PX, else off')
     c.add_argument('--no-hints', action='store_true',
                    help='do not print the leads of a marriage that names a curator (they are printed by default)')
     c.add_argument('--country', default='fr', choices=sorted(MAJORITY),
@@ -634,11 +642,16 @@ def main(argv=None):
                   + ', '.join(CARD_COLUMNS) + '; see docs/acts.md', file=sys.stderr)
             return 2
         dump = json.load(open(args.dump, encoding='utf-8')) if args.dump else None
-        results = check(cards, dump, require_act_body=args.require_act_body,
-                        min_line_px=args.min_line_px)
+        floor = line_floor(args.min_line_px)
+        results = check(cards, dump, require_act_body=args.require_act_body, min_line_px=floor)
     except (OSError, ValueError, KeyError, csv.Error) as e:
         print(f'gwt-acts: cannot read the cards or the dump: {e}', file=sys.stderr)
         return 2
+    zoomed = sum((card.get('state') or '').strip() == 'verificado-zoom' and bool((card.get('line_px') or '').strip())
+                 for card in cards)
+    if not floor and zoomed:
+        print(f'gwt-acts: {zoomed} card(s) record line_px but no floor is set, so it is not checked: '
+              'set --min-line-px or GWT_MIN_LINE_PX', file=sys.stderr)
     print('card\tverdict\tdetail')
     for card, verdict, detail, _ in results:
         print(f'{cell(card)}\t{cell(verdict)}\t{cell(detail)}')

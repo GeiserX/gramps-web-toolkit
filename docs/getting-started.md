@@ -29,7 +29,7 @@ The commands above install the latest published release, which can lag behind Gi
 
 A copy that is behind says so. When `gwt <tool>` runs from a checkout whose `origin/main` is ahead of its `HEAD`, it prints one line on stderr before the tool answers: how many commits behind it is, both commit ids and `git pull --ff-only`. A checkout with no `origin/main` at all gets a line saying it cannot tell, which is the copy that silently keeps working two merges old. It reads only what git already holds locally, never fetches, and says nothing from an installed wheel. `gwt-book-queue` gives the same line, because a queue handed out by an old copy is the case it was built for.
 
-`gwt brief` starts a shift with what the copy knows: whether it is behind main, and the field notes of the tools about to be used (`--tool ad37 --tool fulltext`, repeatable; no `--tool` prints every note). The notes ship in the repository, so updating is enough to have them; a tool with no notes exits 2 rather than passing for an empty answer.
+`gwt brief` starts a shift with what the copy knows: whether there is a newer version (`--fetch` asks the remote first; see [Install for readers](readers.md)), and the field notes of the tools about to be used (`--tool ad37 --tool fulltext`, repeatable; no `--tool` prints every note). The notes ship in the repository, so updating is enough to have them; a tool with no notes exits 2 rather than passing for an empty answer.
 
 To work on the code, install the clone in editable mode: `python3 -m pip install -e .` at its root. The tools still run from their folders too (`ledger/gwt-ledger`, `check/gwt-check`, ...).
 

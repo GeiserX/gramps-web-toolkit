@@ -147,7 +147,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
-**Abierta** (#878): ya existen el formato y `gwt-books indices`, sin datos. Decision de Marco: si el mapa con parroquias reales puede vivir en este repo publico o debe quedarse en privado.
+**Cerrada** (#938): por ahora el mapa se queda fuera del repo (`gwt-books indices --map` o `$GWT_INDICES`), con formato documentado y validado. Es un valor por defecto conservador y reversible, no una decisión de Marco: si quiere el mapa de parroquias reales en el repo, se cambia.
 
 ## 14. Falta el localizador de los indices de matrimonio por letra del nombre de pila
 
@@ -307,7 +307,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
-**Abierta, hecha a medias** (#867): el skill, `agent-quickstart` y `gwt-brief` ya dicen que las herramientas existen. Falta instalarlas en las sesiones de los lectores: depende de como se lanzan (entorno o script de arranque fuera de este repo) y lo decide Marco.
+**Cerrada** (#938): pagina de instalacion para lectores; `gwt-brief` dice si hay version nueva (`--fetch` pregunta al remoto). El arranque de cada sesion queda como esta: no se toca nada fuera de este repo.
 
 ## 30. `gwt-fulltext url` deberia negarse a imprimir direcciones con `q.groupName`
 
@@ -567,7 +567,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
-**Abierta, hecha a medias** (#871): `gwt-acts check --min-line-px N` con la columna `line_px`; falta que Marco fije N y si va activo por defecto.
+**Cerrada** (#938): umbral con `--min-line-px` o `$GWT_MIN_LINE_PX`, con aviso si hay `line_px` sin umbral. Apagado por defecto: ninguna otra herramienta tiene un valor que copiar, y es un valor por defecto reversible, no una decisión de Marco.
 
 ## 56. Las listas anuales del cura no se tratan como fuente de pistas
 

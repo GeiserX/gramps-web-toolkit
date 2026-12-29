@@ -1,0 +1,1 @@
+gwt_core/brief.py | if failed: | if False: | a fetch that failed reads as up to date

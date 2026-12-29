@@ -669,20 +669,32 @@ def index_links(path, book):
 INDEX_COLUMNS = ('parish', 'tipo', 'first_year', 'last_year', 'estado', 'orden', 'ref', 'checked')
 
 
+def load_indices(path):
+    """The rows of the index map, a TSV kept outside this repository; any bad row stops the run with its line."""
+    try:
+        with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004 - the file the user named
+            reader = csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE)
+            columns, rows = tuple(reader.fieldnames or ()), list(reader)
+    except OSError as e:
+        raise SystemExit(f'{path}: {e.strerror}') from e
+    if columns != INDEX_COLUMNS:
+        raise SystemExit(f'{path}: the columns are {", ".join(INDEX_COLUMNS)}')
+    for number, row in enumerate(rows, 2):
+        first, last = row['first_year'] or '', row['last_year'] or ''
+        if not (row['parish'] or '').strip() or row['estado'] not in ('index', 'no-index') or \
+                not (first.isdecimal() and last.isdecimal()) or int(first) > int(last):
+            raise SystemExit(f'{path}: line {number} needs a parish, estado index or no-index and two years in order')
+    return rows
+
+
 def cmd_indices(args):
-    """What indices a parish has, by period, from a versioned TSV."""
+    """What indices a parish has, by period, from a TSV the user keeps."""
     path = args.map or os.environ.get('GWT_INDICES')
     if not path:
         raise SystemExit('indices needs --map FILE or $GWT_INDICES')
-    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004 - the file the user named
-        reader = csv.DictReader(fh, delimiter='\t')
-        if tuple(reader.fieldnames or ()) != INDEX_COLUMNS:
-            raise SystemExit(f'{path}: the columns are {", ".join(INDEX_COLUMNS)}')
-        rows = list(reader)
+    rows = load_indices(path)
     found = []
-    for number, row in enumerate(rows, 2):
-        if row['estado'] not in ('index', 'no-index') or not (row['first_year'].isdigit() and row['last_year'].isdigit()):
-            raise SystemExit(f'{path}: line {number} needs estado index or no-index and two years')
+    for row in rows:
         if fold_text(row['parish']) == fold_text(args.parish) and (not args.tipo or row['tipo'] == args.tipo) and \
                 (args.year is None or int(row['first_year']) <= args.year <= int(row['last_year'])):
             found.append(row)

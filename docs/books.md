@@ -293,7 +293,26 @@ These records live in `notas.tsv`, beside the log. The relevo page gives the las
 
 ## Which indices a parish has
 
-`gwt-books indices --parish "San Demo" [--year 1710] [--tipo matrimonios] --map indices.tsv` (or `$GWT_INDICES`) reads a TSV you keep under version control, with the columns `parish`, `tipo`, `first_year`, `last_year`, `estado` (`index` or `no-index`), `orden`, `ref`, `checked`. When nothing matches it exits `1` and says the answer is unknown, which is not the same as `no-index`.
+`gwt-books indices --parish "San Demo" [--year 1710] [--tipo matrimonios] --map indices.tsv` (or `$GWT_INDICES`) reads a map you keep outside this repository, with your real parishes in it. When nothing matches it exits `1` and says the answer is unknown, which is not the same as `no-index`.
+
+The map is a TSV with exactly these columns, in this order:
+
+| Column | Content |
+|---|---|
+| `parish` | Parish name. Required. Case and accents do not matter. |
+| `tipo` | Record type, such as `matrimonios`; `--tipo` must match it exactly. |
+| `first_year`, `last_year` | The period, two years, first not after last. |
+| `estado` | `index` or `no-index`. |
+| `orden` | How the index is ordered. |
+| `ref` | Where the index is. |
+| `checked` | The date somebody looked. |
+
+An invented example, shown with `|` for the tab:
+
+```text
+parish|tipo|first_year|last_year|estado|orden|ref|checked
+DEMO-Parish|matrimonios|1700|1750|index|alphabetical by groom|DEMO-1|2026-01-01
+```
 
 ### One ark or waypoint
 

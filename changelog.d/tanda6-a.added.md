@@ -1,0 +1,1 @@
+- `gwt-brief` always says whether there is a newer version (`--fetch` asks the remote), `gwt-acts check` takes `$GWT_MIN_LINE_PX` and says when no floor is set, and the index map of `gwt-books indices` is documented and validated. New page: install for readers.
