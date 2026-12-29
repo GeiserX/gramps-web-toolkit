@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento veintisiete fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento veintinueve fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -1366,5 +1366,29 @@ y para que nadie las busque en el codigo del toolkit.
 **Como comprobarlo.** Una unidad inventada servida en local con las tres respuestas (200, 404 y muro) y el exit esperado en cada una.
 
 **Coste.** L
+
+**Abierta**.
+
+## 128. El IIIF de AD41 contesta 403 al UA por defecto de curl y 200 a un UA de navegador
+
+**Que pasa.** Pedir una vue con el User-Agent por defecto de curl devuelve 403 con el motivo "administrative rules"; la misma peticion con UA de navegador devuelve 200. Lo reportaron los lectores; el toolkit no lo ha reproducido. El toolkit no imita navegadores: manda su propio UA honesto (`gwt-fetch`), asi que lo primero que hay que saber es si ese UA pasa o recibe el mismo 403, y decirlo con el motivo que da el servidor en vez de con un 404 generico.
+
+**Que haria falta.** Que la descarga mande siempre el UA honesto del toolkit y que, ante un 403, repita el motivo del servidor y nombre la salida legitima (abrir la pagina en el navegador del lector y guardar la imagen), sin disfrazarse nunca de navegador.
+
+**Como comprobarlo.** La misma vue con UA por defecto y con UA de navegador (403 y 200, segun los lectores) y con el UA del toolkit, que es lo que falta medir; y un servidor local inventado que conteste 403 con motivo, para ver que el mensaje lo repite.
+
+**Coste.** S
+
+**Abierta**.
+
+## 129. El lienzo real es mucho mayor que lo que devuelve `full/1150`: certificar con region nativa 1:1
+
+**Que pasa.** En el film 5MI225/R3 el lienzo real es de 3448x3176, muy por encima de los 1150 pedidos: `full/1150` no es la imagen, es una miniatura. Ampliar por parametro no devuelve detalle, solo pixeles interpolados, asi que una lectura hecha asi no certifica nada. Pariente de la 108, la 109 y la 110.
+
+**Que haria falta.** Que la regla quede escrita y que la herramienta la haga facil: pedir la region nativa 1:1 (`x,y,w,h/full/0`), decir el tamano real del lienzo antes de recortar, y ampliar solo en local y con el factor escrito en la cita. Nunca subir el parametro de tamano y llamarlo resolucion.
+
+**Como comprobarlo.** Una imagen inventada de 3448x3176: pedir `full/1150`, comprobar que llega a 1150 y que una linea de texto no se lee; pedir esa misma linea por region nativa y comprobar que si.
+
+**Coste.** S
 
 **Abierta**.
