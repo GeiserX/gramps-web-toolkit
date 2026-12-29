@@ -1,0 +1,5 @@
+gwt_leads.py | if max(a, lo) <= min(b, hi): | if True: | a book that does not touch the window is never offered
+gwt_leads.py | return book['years'] if chain[:len(book['place'])] == book['place'] else None | return book['years'] | only the exact parish name opens a book
+gwt_leads.py | if not parish or NEEDS_PARISH in fold(parish): | if not parish: | a ficha that needs a parish is never openable
+gwt_leads.py | for a, b in covered(span, book['lacunae']): | for a, b in [span]: | a lacuna takes its years out
+gwt_leads.py | if chain[0] in book['own']: | if False: | the range of the parish beats the volume

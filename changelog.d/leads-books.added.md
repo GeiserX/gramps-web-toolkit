@@ -1,0 +1,1 @@
+- `gwt-leads --format ficha --books FILE` closes each ficha on a register book (`full`, `slice` or `next-book`), from a sheet of parishes, call numbers, years and lacunae.

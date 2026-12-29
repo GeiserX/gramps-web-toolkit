@@ -104,7 +104,27 @@ source        table
 - **`source`** is `table` when a row of `--archives` (a file or `builtin:`) fits, else `no-source` with the collection columns empty. With this format a missing archives file, or a row with no `match` or `archive`, is a warning on stderr, not an error.
 - **`key`** is persons, act and collection. All the gaps that one act fills share one row (`gaps`), so two runs give the same keys. A marriage row names both spouses, except one who is held back.
 
-`--limit` counts rows. The held-back rules below apply.
+`--limit` counts rows before `--books`. The held-back rules below apply.
+
+#### Closing the book: `--books`
+
+`--books FILE` is a TSV sheet of register books: `place`, `cote`, `years` (`YYYY-YYYY`), `records` (`birth`, `marriage`, `death`, comma-separated), and optionally `archive`, `lacunae` (stretches with no pages, comma-separated) and `note`. An invented one:
+
+```
+place	cote	years	records	archive	lacunae	note
+Saint-Demo	DEMO-1	1700-1750	birth,death	DEMO-AD	1720-1725	
+Demo-Registre	DEMO-3	1600-1700	birth			Paroisse de Val-Demo (1602-1610); Paroisse de Mont-Demo (1650-1660)
+```
+
+The fichas gain `book_fit`, `cote`, `book_years`, `book_archive`, `book_note`, `next` and `reason`; stderr counts each fit.
+
+- A book is a candidate when its `place` is the ficha's parish, by the whole name (case and accents apart), never by call number or prefix, and its `records` hold the act. `place` may add the town (`Saint-Demo, Ville-Demo`) to tell homonyms apart.
+- A range the `note` gives for one parish of a bound register (`Paroisse de Val-Demo (1602-1610)`) replaces the volume's years for that parish.
+- `full`: one book holds the whole window, lacunae apart.
+- `slice`: no book holds it, so there is one row per stretch that does overlap (at most three, the widest), each with its window cut to it and its own key.
+- `none`, with `next` = `next-book`: nothing overlaps, the window is open on one side, or the parish is empty or says `necesita parroquia`. A book that does not touch the window is never offered.
+
+The window is the first `YYYY-YYYY` of its text. A missing sheet is a warning and every ficha is `none`; a malformed one stops with exit 2.
 
 ### Queue tasks
 

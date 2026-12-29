@@ -6,7 +6,7 @@ touches the tree. Exit 2 on a file that is not a dump, never a silent empty list
 100 minus a point per generation (never below 40), everyone else 10.
 
   gwt-leads [--root I0001] [--kinds branch-end,missing-vital,uncited] [--links FILE] [--archives FILE]
-            [--parent-hints] [--online-first] [--limit N] [--format tsv|json|queue|ficha] DUMP
+            [--parent-hints] [--online-first] [--limit N] [--books FILE] [--format tsv|json|queue|ficha] DUMP
 
 Gaps:
   branch-end     a person with no birth parents recorded: where a line stops
@@ -1731,6 +1731,9 @@ def build_parser():
                    help='TSV with match, archive, series, years, url (and optionally access): each gap whose place '
                         'matches a row gets where its record is kept and whether its year is online. '
                         'builtin:es,fr (country codes) or builtin:all reads the catalogue shipped with gwt-leads')
+    p.add_argument('--books', metavar='FILE',
+                   help='ficha format: TSV with place, cote, years, records (and optionally archive, lacunae, note); '
+                        'each ficha gets the book that holds its window, or book_fit=none')
     p.add_argument('--limit', type=int, default=0, help='keep the N highest-priority rows (tasks, in queue format)')
     p.add_argument('--fs-registro', metavar='FILE',
                    help='the shared FS register (gwt-fsrestrict CSV): birth tasks whose estimated year has no open '
@@ -1777,6 +1780,8 @@ def check_queue_flags(p, args):
 def resolve_kinds(p, args):
     """The kinds asked for, as a tuple; --links adds unsupported-link, and that kind without --links is an error."""
     check_queue_flags(p, args)
+    if getattr(args, 'books', None) and args.format != 'ficha':
+        p.error('--books only applies to --format ficha')
     kinds = tuple(k for k in args.kinds.split(',') if k)
     bad = [k for k in kinds if k not in KINDS]
     if bad:
@@ -2045,11 +2050,128 @@ def fichas(T, rows, archives=None, catalogue=None, hold_reason=lambda p: ''):
     return list(out.values())
 
 
-def print_fichas(rows):
-    print('\t'.join(FICHA_COLUMNS))
+# --books: the sheet of register books that closes a ficha on one call number.
+BOOK_COLUMNS = ('place', 'cote', 'years', 'records')
+BOOK_OPTIONAL = ('archive', 'lacunae', 'note')
+BOOK_RECORDS = ('birth', 'marriage', 'death')
+BOOK_FICHA_COLUMNS = ('book_fit', 'cote', 'book_years', 'book_archive', 'book_note', 'next', 'reason')
+MAX_SLICES = 3
+YEAR_RANGE = re.compile(r'(?<!\d)(\d{4})\s*-\s*(\d{4})(?!\d)')
+PARISH_RANGE = re.compile(r'([^;()]+?)\s*\(\s*(\d{4})\s*-\s*(\d{4})\s*\)')
+PARISH_PREFIX = re.compile(r"^.*?\b(?:paroisse|parroquia)\s+(?:de\s+|d['’]\s*)?", re.IGNORECASE)
+NEEDS_PARISH = 'necesita parroquia'
+
+
+def window_of_text(text):
+    """The first YYYY-YYYY of a window text, never the years of a remark after it; None when there is none."""
+    m = YEAR_RANGE.search(text or '')
+    if not m or int(m.group(2)) < int(m.group(1)):
+        return None
+    return int(m.group(1)), int(m.group(2))
+
+
+def load_books(path):
+    """The --books TSV as a list of rows. A missing file is a warning and no books; a bad one is BadInput."""
+    if not os.path.lexists(path):
+        print(f'gwt-leads: {path}: no such books sheet; every ficha is book_fit=none', file=sys.stderr)
+        return []
+    header, rows = read_archive_rows(path)
+    missing = [c for c in BOOK_COLUMNS if c not in header]
+    unknown = [c for c in header if c not in BOOK_COLUMNS + BOOK_OPTIONAL]
+    if missing or unknown or len(set(header)) != len(header):
+        raise BadInput(f"{path}: the columns are {', '.join(BOOK_COLUMNS)}, plus {', '.join(BOOK_OPTIONAL)}")
+    books = []
+    for n, row in enumerate(rows, 2):
+        where = f'{path} line {n}'
+        if row.get(None) is not None:
+            raise BadInput(f'{where}: the row has more cells than the header')
+        row = {name: (cell or '').strip() for name, cell in row.items()}
+        if not any(row.values()):
+            continue
+        records = {r.strip() for r in row['records'].split(',') if r.strip()}
+        years = archive_years(row['years'], where)
+        if not fold(row['place']) or not row['cote'] or len(years) != 1 or not records \
+                or records - set(BOOK_RECORDS):
+            raise BadInput(f"{where}: needs a place, a cote, one YYYY-YYYY range in years and records among "
+                           f"{', '.join(BOOK_RECORDS)}")
+        own = {}
+        for name, a, b in PARISH_RANGE.findall(row.get('note', '')):
+            own[fold(PARISH_PREFIX.sub('', name))] = (int(a), int(b))
+        books.append({'place': [fold(x) for x in row['place'].split(',')], 'cote': row['cote'], 'years': years[0],
+                      'records': records, 'lacunae': archive_years(row.get('lacunae', ''), where), 'own': own,
+                      'archive': row.get('archive', ''), 'note': row.get('note', '')})
+    return books
+
+
+def book_span(book, chain):
+    """The years the book covers for the parish of this place chain, or None when it is not its book. Names match
+    whole, never by call number or prefix. A range the note gives for the parish beats the volume's."""
+    if chain[0] in book['own']:
+        return book['own'][chain[0]]
+    return book['years'] if chain[:len(book['place'])] == book['place'] else None
+
+
+def covered(span, lacunae):
+    """The stretches of span that have pages: span less the lacunae."""
+    out = [span]
+    for lo, hi in lacunae:
+        out = [piece for a, b in out for piece in ((a, min(b, lo - 1)), (max(a, hi + 1), b)) if piece[0] <= piece[1]]
+    return out
+
+
+def fit_books(parish, act, window_text, books):
+    """The books a ficha can be read in, as dicts with book_fit full, slice (window cut to the book) or none.
+    A book that does not touch the window is never offered."""
+    def none(reason):
+        return [{'book_fit': 'none', 'next': 'next-book', 'reason': reason}]
+
+    if not parish or NEEDS_PARISH in fold(parish):
+        return none('necesita parroquia')
+    window = window_of_text(window_text)
+    if not window:
+        return none('la ventana no esta acotada')
+    chain = [fold(x) for x in parish.split(',')]
+    lo, hi = window
+    pieces = []
+    for book in books:
+        span = book_span(book, chain) if ACT_RECORD[act] in book['records'] else None
+        if not span:
+            continue
+        hit = {'cote': book['cote'], 'book_years': f'{span[0]}-{span[1]}', 'book_archive': book['archive'],
+               'book_note': book['note'], 'next': '', 'reason': ''}
+        for a, b in covered(span, book['lacunae']):
+            if a <= lo and hi <= b:
+                return [dict(hit, book_fit='full', window=window)]
+            if max(a, lo) <= min(b, hi):
+                pieces.append(dict(hit, book_fit='slice', window=(max(a, lo), min(b, hi))))
+    if not pieces:
+        return none('ningun libro solapa la ventana')
+    widest = sorted(pieces, key=lambda p: p['window'][0] - p['window'][1])[:MAX_SLICES]
+    return sorted(widest, key=lambda p: (p['window'], p['cote']))
+
+
+def close_books(rows, books):
+    """One row per ficha and book that can be opened; a slice carries its own window and its own key."""
+    out, counts = [], collections.Counter()
+    for r in rows:
+        text = f"{r['window_from'] or ''}-{r['window_to'] or ''}"
+        for hit in fit_books(r['parish'], r['act'], text, books):
+            row = dict(r, **{k: hit.get(k, '') for k in BOOK_FICHA_COLUMNS})
+            if hit['book_fit'] == 'slice':
+                row['window_from'], row['window_to'] = hit['window']
+                row['key'] = f"{r['key']}:{fold(hit['cote'])}:{hit['window'][0]}"
+            counts[hit['book_fit']] += 1
+            out.append(row)
+    print(f"gwt-leads: book_fit: {counts['full']} full, {counts['slice']} slice, {counts['none']} none",
+          file=sys.stderr)
+    return out
+
+
+def print_fichas(rows, columns=FICHA_COLUMNS):
+    print('\t'.join(columns))
     for r in rows:
         r = dict(r, gaps=','.join(r['gaps']))
-        print('\t'.join(tsv_cell('' if r[c] is None else r[c]) for c in FICHA_COLUMNS))
+        print('\t'.join(tsv_cell('' if r[c] is None else r[c]) for c in columns))
 
 
 # Local, additive place-hint contract. Adapters check their own source and custody.
@@ -2460,6 +2582,7 @@ def main(argv=None):
             old = not_living(T, args.living_after)
             why = (lambda s: '') if args.include_living else (lambda s: held_back(T, s, args.living_after, old))
             rows = fichas(T, rows, archives, catalogue, why)
+        books = load_books(args.books) if args.books else None
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2
@@ -2469,7 +2592,10 @@ def main(argv=None):
     if args.limit:
         rows = rows[:args.limit]
     if args.format == 'ficha':
-        print_fichas(rows)
+        if books is None:
+            print_fichas(rows)
+        else:
+            print_fichas(close_books(rows, books), FICHA_COLUMNS + BOOK_FICHA_COLUMNS)
     else:
         print_rows(rows, args)
     return 0
