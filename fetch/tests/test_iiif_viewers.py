@@ -727,3 +727,16 @@ def test_v3_locators_do_not_change_the_existing_first_annotation_page_policy(tmp
     assert iiif.run(ns(url=url, out=str(out)), client) == 1
     assert [call[0] for call in client.calls] == [url, url, url]
     assert not list(out.glob('*'))
+
+
+def test_ad37_manifest_gets_the_archive_viewer_as_referer():
+    """Indre-et-Loire serves its IIIF images without a browser; the viewer is the Referer, not the manifest."""
+    manifest = "https://archives.touraine.fr/iiif/ark:/37621/aaAaaA111111/manifest.json"
+    assert iiif.portal_referer(manifest) == iiif.AD37
+    assert iiif.resolve(manifest, None) == (manifest, iiif.AD37)
+    image = "https://archives.touraine.fr/iiif/ark:/37621/aaAaaA111111/f1/info.json"
+    assert iiif.resolve(image, None) == (image, iiif.AD37)
+    # the toolkit's own name goes on every request: the compatible form names the tool, it does
+    # not pass itself off as a browser
+    from gwt_fetch.net import USER_AGENT
+    assert USER_AGENT.startswith("Mozilla/5.0 (compatible; gwt-fetch/") and "gramps-web-toolkit" in USER_AGENT

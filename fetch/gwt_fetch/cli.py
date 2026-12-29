@@ -41,7 +41,9 @@ itself, so run it as it is. A browser also gets in, but it is not used and the U
 never faked. To read one view use gwt-ad41. A 403 with this format means stop."""
 
 SITE_NOTES = AD41_NOTE + """
-AD37 (archives.touraine.fr): a 403 is a deliberate block. Do not retry or change the User-Agent."""
+AD37 (archives.touraine.fr): its IIIF images come from the Image API at /iiif/ark:/37621/<doc>/manifest.json
+with this tool's own User-Agent, no browser needed; a 403 is a deliberate block. Do not retry or
+change the User-Agent."""
 
 
 def parser() -> argparse.ArgumentParser:
