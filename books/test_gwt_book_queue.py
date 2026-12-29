@@ -816,6 +816,52 @@ def test_a_repeated_id_in_the_list_is_counted_and_kept_once(tmp_path):
     assert '1 id(s) repeated in the list' in err.getvalue()
 
 
+class PortalViewOffset(unittest.TestCase):
+    """A portal may count views from zero: the round says 369 where the sheet says image 370. The offset the sheet
+    declares is applied, and a round naming a book the sheet does not have stops the run instead of marking nothing."""
+
+    def files(self, offset_column=False, unit='DEMO-1'):
+        tmp = Path(tempfile.mkdtemp())
+        miss = tmp / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+        sheet = tmp / 'books.tsv'
+        head = HEADER.rstrip('\n') + '\tkind' + ('\tview_offset\n' if offset_column else '\n')
+        sheet.write_text(head + 'DEMO-1\tZorvalo\t1700\t1800\t640\t\t' + ('1\n' if offset_column else '\n'),
+                         encoding='utf-8')
+        log = tmp / 'l.tsv'
+        log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
+        reviewed = tmp / 'r.json'
+        reviewed.write_text(json.dumps(dict(
+            readings=[dict(key='r1', manifestation=dict(unit=unit, view='369'))],
+            reviews=[dict(reading='r1', status='possible-duplicate')])), encoding='utf-8')
+        return str(miss), str(sheet), str(log), str(reviewed)
+
+    def run_it(self, offset_column=False, unit='DEMO-1'):
+        miss, sheet, log, reviewed = self.files(offset_column, unit)
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--revisado', reviewed])
+        return code, out.getvalue(), err.getvalue()
+
+    def rows(self, out):
+        lines = out.splitlines()
+        return [dict(zip(lines[0].split('\t'), line.split('\t'))) for line in lines[1:]]
+
+    def test_a_portal_that_counts_from_zero_is_converted_to_the_sheet_image(self):
+        code, out, _ = self.run_it(offset_column=True)
+        self.assertEqual(code, 0)
+        self.assertEqual([(r['vista'], r['revisado']) for r in self.rows(out)], [('370', 'posible-duplicado')],
+                         'the round view 369 is the sheet image 370 once the declared offset is applied')
+
+    def test_without_the_offset_the_same_round_marks_nothing(self):
+        code, out, _ = self.run_it(offset_column=False)
+        self.assertEqual(code, 0)
+        self.assertNotIn('posible-duplicado', out, 'without the offset declared, nothing is matched, as before')
+
+    def test_a_round_naming_a_book_the_sheet_does_not_have_stops_the_run(self):
+        code, out, err = self.run_it(offset_column=True, unit='OTRO-LIBRO')
+        self.assertEqual(code, 2, 'a round and a sheet that do not share their labels must not pass in silence')
+        self.assertIn('not a book of the books sheet', err)
 class FoliosAsQueueTasks(unittest.TestCase):
     """A folio handed to a lane is a task of its own, keyed by book and view, so a folio a lane is reading is not
     handed to a second one: the queue's claim and lease then protect it, and its state changes instead."""
@@ -854,6 +900,7 @@ class FoliosAsQueueTasks(unittest.TestCase):
         rows = [line.split('\t') for line in Path(cola).read_text(encoding='utf-8').splitlines()[1:]]
         self.assertEqual(len(rows), len(tasks), 'a folio is one task, however many times the list is seeded')
         self.assertEqual(sorted(row[18] for row in rows), sorted(task['dedupe_key'] for task in tasks))
+        self.assertEqual([row[18] for row in rows], ['DEMO-1:370'], 'the key is book and view, spelled as the folio')
 
     def test_the_task_says_which_book_and_view_in_words(self):
         task = self.tasks()[0]
@@ -878,3 +925,72 @@ class FoliosAsQueueTasks(unittest.TestCase):
         tasks = self.tasks()
         self.assertTrue(all(',' not in task['person'] for task in tasks),
                         'a queue task belongs to one person: the others are in the label')
+class PortalViewOffset(unittest.TestCase):
+    """A portal may count views from zero: the round says 369 where the sheet says image 370. The offset the sheet
+    declares is applied, and a round naming a book the sheet does not have stops the run instead of marking nothing."""
+
+    def files(self, offset_column=False, unit='DEMO-1'):
+        tmp = Path(tempfile.mkdtemp())
+        miss = tmp / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+        sheet = tmp / 'books.tsv'
+        head = HEADER.rstrip('\n') + '\tkind' + ('\tview_offset\n' if offset_column else '\n')
+        sheet.write_text(head + 'DEMO-1\tZorvalo\t1700\t1800\t640\t\t' + ('1\n' if offset_column else '\n'),
+                         encoding='utf-8')
+        log = tmp / 'l.tsv'
+        log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
+        reviewed = tmp / 'r.json'
+        reviewed.write_text(json.dumps(dict(
+            readings=[dict(key='r1', manifestation=dict(unit=unit, view='369'))],
+            reviews=[dict(reading='r1', status='possible-duplicate')])), encoding='utf-8')
+        return str(miss), str(sheet), str(log), str(reviewed)
+
+    def run_it(self, offset_column=False, unit='DEMO-1'):
+        miss, sheet, log, reviewed = self.files(offset_column, unit)
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--revisado', reviewed])
+        return code, out.getvalue(), err.getvalue()
+
+    def rows(self, out):
+        lines = out.splitlines()
+        return [dict(zip(lines[0].split('\t'), line.split('\t'))) for line in lines[1:]]
+
+    def test_a_portal_that_counts_from_zero_is_converted_to_the_sheet_image(self):
+        code, out, _ = self.run_it(offset_column=True)
+        self.assertEqual(code, 0)
+        self.assertEqual([(r['vista'], r['revisado']) for r in self.rows(out)], [('370', 'posible-duplicado')],
+                         'the round view 369 is the sheet image 370 once the declared offset is applied')
+
+    def test_without_the_offset_the_same_round_marks_nothing(self):
+        code, out, _ = self.run_it(offset_column=False)
+        self.assertEqual(code, 0)
+        self.assertNotIn('posible-duplicado', out, 'without the offset declared, nothing is matched, as before')
+
+    def test_a_round_naming_a_book_the_sheet_does_not_have_stops_the_run(self):
+        code, out, err = self.run_it(offset_column=True, unit='OTRO-LIBRO')
+        self.assertEqual(code, 2, 'a round and a sheet that do not share their labels must not pass in silence')
+        self.assertIn('not a book of the books sheet', err)
+
+    def test_a_reading_of_an_unknown_book_without_a_decision_does_not_stop_the_run(self):
+        miss, sheet, log, reviewed = self.files(offset_column=True)
+        data = json.loads(Path(reviewed).read_text(encoding='utf-8'))
+        data['readings'].append(dict(key='r2', manifestation=dict(unit='NO-ESTA', view='5')))
+        Path(reviewed).write_text(json.dumps(data), encoding='utf-8')
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--revisado', reviewed])
+        self.assertEqual(code, 0, 'a partial sheet is not a reason to stop when nothing was decided on that book')
+        self.assertIn('posible-duplicado', out.getvalue())
+
+    def test_a_sheet_offset_that_is_not_a_number_is_said_out_loud(self):
+        miss, sheet, log, reviewed = self.files(offset_column=True)
+        lines = Path(sheet).read_text(encoding='utf-8').splitlines()
+        cells = lines[1].split('\t')
+        cells[-1] = 'mucho'
+        Path(sheet).write_text('\n'.join([lines[0], '\t'.join(cells)]) + '\n', encoding='utf-8')
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--revisado', reviewed])
+        self.assertEqual(code, 0)
+        self.assertIn('is not a number', err.getvalue())
