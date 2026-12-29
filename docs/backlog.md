@@ -1464,3 +1464,51 @@ y para que nadie las busque en el codigo del toolkit.
 **Coste.** S
 
 **Abierta**.
+
+## 136. La cola de folios solo acepta un libro cuya parroquia y pais coinciden con la persona
+
+**Que pasa.** Una cola de folios listos para abrir que se llene con lo que devuelve un catalogo mete libros de otra comuna o de otro pais bajo una persona concreta. Caso visto: diez puntas de una parroquia aparecieron con libros de una comuna de otro pais asignados, porque el cotejo se hizo por apellido y no por parroquia. Leer ese libro no puede dar el acta de nadie de esa parroquia, y el lector gasta el navegador en una via muerta.
+
+**Que haria falta.** En la cola, cada folio lleva persona, acta, parroquia, tramo de anos y coleccion, y el alta rechaza el folio cuando (a) la parroquia de la persona no esta resuelta, o (b) la comuna o el pais del libro no coinciden con la parroquia. El rechazo no es silencioso: se cuenta y se devuelve el motivo, para que el planificador vea cuantas vias se han caido y por que. Un folio sin parroquia resuelta se queda en cuarentena, no se descarta. Sin datos de la familia en repositorios publicos: la prueba se hace con casos inventados.
+
+**Como comprobarlo.** Un folio inventado de una persona de la parroquia inventada A, con un libro de la comuna inventada B: el alta lo rechaza por comuna y pais. El mismo folio con la parroquia vacia: cuarentena, con su motivo. El mismo folio con la parroquia A y un libro de esa misma parroquia: entra, y es el primero en salir por prioridad.
+
+**Coste.** M
+
+**Abierta**.
+
+## 137. El mismo asiento en dos portales es un original, y la cola no lo abre dos veces
+
+**Que pasa.** El mismo bautismo aparece en FamilySearch y en Geneanet, o en el archivo departamental y en un indice que copia de el. Hoy cada portal entra como una busqueda distinta, y dos lectores pueden acabar abriendo el mismo folio por dos caminos: se cuenta como dos hallazgos lo que es uno, y se gasta un navegador de mas.
+
+**Que haria falta.** Una huella del asiento (parroquia, tipo de acto, ano, folio o vista, y los nombres normalizados) que la cola y el libro de resultados compartan, de modo que dos portales con la misma huella cuenten como un solo original y el segundo se marque como duplicado con enlace al primero. Un indice o un arbol ajeno nunca produce huella de original: solo el asiento leido.
+
+**Como comprobarlo.** Dos entradas inventadas del mismo acta por dos portales: la cola devuelve un original y un duplicado con su enlace, no dos busquedas. Las mismas dos con el folio distinto: dos originales.
+
+**Coste.** M
+
+**Abierta**.
+
+## 138. El relevo entre lectores dice la ultima vista leida y que falta, sin repetirla a ciegas
+
+**Que pasa.** Cuando un lector deja una via a medias, el siguiente empieza por donde le parece y vuelve a abrir vistas ya leidas, o peor, salta una vista que nadie ha mirado. El tramo de anos de un libro se recorre a ciegas.
+
+**Que haria falta.** Un relevo con tres datos obligatorios: ultima vista leida (libro, folio o vista, y ano si se conoce), que se estaba buscando, y que haria falta para retomar (siguiente vista, o el motivo por el que no se puede). La cola guarda ese relevo y lo devuelve al siguiente que reclame la via; un relevo sin ultima vista no vale, y una via sin relevo no se reabre desde el principio.
+
+**Como comprobarlo.** Una via con tres vistas leidas y relevo en la segunda: el siguiente lector recibe la tercera, no la primera. Un relevo sin ultima vista: se rechaza y la via queda bloqueada hasta que se rellene.
+
+**Coste.** S
+
+**Abierta**.
+
+## 139. Un bloqueo que se repite tres veces se convierte en mejora, no en reintento
+
+**Que pasa.** Los mismos bloqueos vuelven cada dia: un libro que el catalogo da por digitalizado y no lo esta, una serie que el archivo cerro, una imagen que solo carga a resolucion nativa, un portal que pide cuenta para el indice. Se reintentan uno a uno y cada lector descubre lo mismo.
+
+**Que haria falta.** Contar los bloqueos por causa en la cola y, a la tercera vez de la misma causa, abrir una entrada de mejora con la evidencia de las tres (archivo, libro, vista y motivo), y dejar la via marcada como cerrada por esa causa hasta que la mejora este hecha. La cuenta es por causa, no por persona.
+
+**Como comprobarlo.** Tres fallos inventados con la misma causa en la misma coleccion: a la tercera se abre la mejora una sola vez y la via queda cerrada por causa, sin cuarta llamada.
+
+**Coste.** S
+
+**Abierta**.
