@@ -164,6 +164,56 @@ def view(canvases, url, number):
             'manifiesto': url, 'permalink': permalink, 'dimensiones_imagen': list(dimensions)}, sid
 
 
+def view_list(canvases, url):
+    """Every view of the manifest with its full-size image address; a view that cannot be read says why."""
+    out = []
+    for number, row in enumerate(canvases, 1):
+        try:
+            meta, service = view(canvases, url, number)
+        except (Unavailable, Invalid) as exc:
+            out.append({'vista': number, 'no_disponible': str(exc)})
+            continue
+        label = row.get('label')
+        out.append({'vista': number, 'rotulo': label if isinstance(label, str) else '', 'cota': meta['cota'],
+                    'permalink': meta['permalink'], 'dimensiones_imagen': meta['dimensiones_imagen'],
+                    'imagen': f'{service}/full/full/0/default.jpg'})
+    return out
+
+
+def screen_region(box, shown, size):
+    """(x, y, w, h) in image pixels of `box`, a rectangle on screen, given `shown`, where the whole image lies on
+    screen (it may start off screen), and its native `size`. The box is clipped to the image. Also the two scales."""
+    fx, fy = size[0] / shown[2], size[1] / shown[3]
+    left = max(0, round((box[0] - shown[0]) * fx))
+    top = max(0, round((box[1] - shown[1]) * fy))
+    right = min(size[0], round((box[0] + box[2] - shown[0]) * fx))
+    bottom = min(size[1], round((box[1] + box[3] - shown[1]) * fy))
+    if right <= left or bottom <= top:
+        raise Invalid('la caja cae fuera de la imagen')
+    return (left, top, right - left, bottom - top), (fx, fy)
+
+
+def box_command(a):
+    try:
+        def numbers(text, count):
+            parts = [float(v) for v in re.split('[,x]', text)]
+            if len(parts) != count or not all(abs(v) < 1e6 for v in parts) or min(parts[-2:]) <= 0:
+                raise ValueError
+            return parts
+        box, shown, size = numbers(a.caja, 4), numbers(a.pantalla, 4), [int(v) for v in numbers(a.tamano, 2)]
+        region, (fx, fy) = screen_region(box, shown, size)
+    except (Invalid, ValueError) as exc:
+        print(f'gwt-ad41: {exc or "--caja y --pantalla son x,y,ancho,alto; --tamano es ANCHOxALTO"}', file=sys.stderr)
+        return 2
+    if abs(fx - fy) > 0.01 * fx:
+        print(f'gwt-ad41: aviso: la escala horizontal ({fx:.3f}) y la vertical ({fy:.3f}) no coinciden: '
+              'mida --pantalla sobre la imagen entera', file=sys.stderr)
+    if region[2] * region[3] > PIXEL_LIMIT:
+        print(f'gwt-ad41: aviso: la region pasa de {PIXEL_LIMIT} pixeles; --recorte la rechazara', file=sys.stderr)
+    print(','.join(map(str, region)))
+    return 0
+
+
 def image_request(service, dimensions, region):
     w, h = dimensions
     if region is not None:
@@ -495,12 +545,13 @@ def probe(a, opener, gate):
 def main(argv=None, *, opener=None, gate=None):
     p = argparse.ArgumentParser(prog='gwt-ad41', description=__doc__, allow_abbrev=False)
     s = p.add_subparsers(dest='cmd', required=True)
-    for name, desc in [('manifest', 'recuento de vistas del manifiesto'), ('view', 'cita de una sola vista pública'),
+    for name, desc in [('manifest', 'recuento de vistas del manifiesto'),
+                       ('views', 'todas las vistas con la direccion de su imagen a tamano completo'), ('view', 'cita de una sola vista pública'),
                        ('halves', 'las cajas --recorte de las dos páginas de una vista doble, a tamaño nativo'),
                        ('image', 'guardar localmente un JPEG de una sola vista pública')]:
         q = s.add_parser(name, help=desc, allow_abbrev=False)
         q.add_argument('manifest', help='URL HTTPS /manifest del visor oficial AD41')
-        if name != 'manifest':
+        if name not in ('manifest', 'views'):
             q.add_argument('--vista', type=int, required=True)
         if name == 'image':
             q.add_argument('--salida', type=Path, required=True, help='nuevo archivo .jpg, nunca se sobrescribe')
@@ -528,7 +579,14 @@ def main(argv=None, *, opener=None, gate=None):
     q.add_argument('--vue', type=int, required=True)
     q.add_argument('--iiif', action='store_true',
                    help='la peticion IIIF completa (/full/max/0/default.jpg), la que abre la vista')
+    q = s.add_parser('caja', help='convertir una caja de pantalla en el --recorte en pixeles de la imagen, sin red',
+                     allow_abbrev=False)
+    q.add_argument('--caja', required=True, help='x,y,ancho,alto de lo que se quiere, en pantalla')
+    q.add_argument('--pantalla', required=True, help='x,y,ancho,alto de la imagen ENTERA en pantalla')
+    q.add_argument('--tamano', required=True, help='ANCHOxALTO de la imagen, como lo da view')
     a = p.parse_args(argv)
+    if a.cmd == 'caja':
+        return box_command(a)
     if a.cmd == 'ark':
         return ark_command(a)
     if a.cmd == 'url':
@@ -556,6 +614,8 @@ def main(argv=None, *, opener=None, gate=None):
         pages = parse_manifest(_read(opener, gate, a.manifest, 'application/json', MANIFEST_LIMIT), a.manifest)
         if a.cmd == 'manifest':
             result = {'archivo': ARCHIVE, 'manifiesto': a.manifest, 'total_vistas': len(pages)}
+        elif a.cmd == 'views':
+            result = {'archivo': ARCHIVE, 'manifiesto': a.manifest, 'vistas': view_list(pages, a.manifest)}
         else:
             result, service = view(pages, a.manifest, a.vista)
         if a.cmd == 'halves':

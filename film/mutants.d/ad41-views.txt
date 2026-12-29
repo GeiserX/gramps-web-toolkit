@@ -1,0 +1,2 @@
+gwt_ad41.py | fx, fy = size[0] / shown[2], size[1] / shown[3] | fx = fy = size[0] / shown[2] | each axis has its own scale
+gwt_ad41.py | out.append({'vista': number, 'no_disponible': str(exc)}) | raise | one restricted view does not stop the list

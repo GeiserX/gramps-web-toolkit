@@ -1,0 +1,1 @@
+- `gwt-ad41 views` lists every view of a manifest with its full-size image address, and `gwt-ad41 caja` turns a box on screen into a `--recorte` region.

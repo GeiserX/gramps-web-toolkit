@@ -433,6 +433,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
+**Abierta**: falta saber como expone el visor de FamilySearch el ark de la vista en pantalla; hace falta una sesion en el visor.
+
 ## 43. `docs/familysearch-viewer.md` dice que las teselas piden `Bearer` y hoy cargan sin token
 
 **Que pasa.** La nota esta desfasada o es de otro host: hay que verificarla y corregirla, porque manda a montar cabeceras que no hacen falta.
@@ -526,6 +528,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Medir una caja en pantalla y pedirla al servidor.
 
 **Coste.** M
+
+**Cerrada** (#928): `gwt-ad41 caja` convierte la caja de pantalla en la region `x,y,w,h`, con una escala por eje y aviso si no coinciden.
 
 ## 53. El registro de libros no guarda la direccion de las vistas por cote
 
@@ -652,6 +656,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Como comprobarlo.** Un ark que no carga en la sesion normal.
 
 **Coste.** S
+
+**Abierta**: que arks cargan con la sesion normal solo se puede averiguar en el visor con sesion.
 
 ## 66. El trabajo en segundo plano devuelve las imagenes en base64 dentro de una cadena JSON
 
@@ -910,6 +916,9 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Qué haría falta.** Guardar una búsqueda por apellido objetivo y por serie (por ejemplo Zorvalo, Quirell, Almarzo, Villazul y Lumbre en E-dépôt 209 y 259), con la fecha del sondeo, y pasar cada resultado con cote, año y vista —cuando la haya— a la cola de folios listos. Repetirla dice qué cotes aparecieron desde la última vez.
 
 **Coste.** M
+
+**Abierta**: hace falta un ejemplo (inventado, con la forma real) de la respuesta de la busqueda del catalogo de AD41 para leerla.
+
 ## 90. Nadie pide la cara a 1:1 antes de declararla ilegible
 
 **Qué pasa.** Tres veces hoy se cerró una cara como ilegible con la ventana de realce y sin pedirla a 1:1 por IIIF, y el servicio sí sirve la región a tamaño nativo. Un negativo así no es del papel: es de la receta o de la resolución servida.
@@ -930,6 +939,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **What happens.** A register item exposes a IIIF manifest at `.../ark:/57457/<id>/manifest`, with a full-size image URL for every view, and it is readable over plain HTTP without going through the viewer. Nothing in the toolkit asks for it: the reader still opens the viewer and walks view by view, and a check that needs one face at native size has to guess the address.
 
 **What it would take.** Read the manifest for an item and use it as the source of the view list and of the full-size image addresses, with the same invented fixture data the rest of the tests use. Two cautions belong in the code and in the docs: a volume can bind loose yearly booklets out of chronological order, so a year is located by its booklet cover and never by proportion of the volume; and the manifest fetch must rate-limit and stop on 403 or 429 instead of retrying.
+
+**Cerrada** (#928): `gwt-ad41 views` lee el manifiesto una vez y da cada vista con su imagen a tamaño completo; el aviso de los cuadernillos fuera de orden esta en `docs/film.md`.
 
 ## 93. The IIIF server can return the same bytes for two different views at one requested size
 
