@@ -380,9 +380,9 @@ def _command_parent_note_conflicts(args):
             if row["status"] == "descarte_explicito":
                 sides = ", ".join(row["family_ruling_sides"]) or "sin lado determinado por la nota familiar"
                 mark = " + marca [wrong link] en el vínculo" if row["child_link_wrong_mark"] else ""
-                confirmed = " + marca [confirmed] en el vínculo" if row["child_link_confirmed_mark"] else ""
+                confirmed = " + marca [confirmed] on the link" if row["child_link_confirmed_mark"] else ""
                 print(f"{row['family']} {row['child']}: {sides}{mark}{confirmed}")
-        print("Revisar la discordancia: este control no prueba ni cambia parentescos.")
+        print("Review the mismatch: this check neither proves nor changes any kinship.")
     return 0
 
 
@@ -901,8 +901,8 @@ def main(argv: list[str] | None = None) -> int:
     live_opts(p)
 
     p = sub.add_parser("parent-note-conflicts", help="explicit Birth labels and scoped discard notes; offline")
-    p.add_argument("tree", help="volcado JSON con notas; no hay modo en vivo")
-    p.add_argument("--json", action="store_true", help="imprime el resultado en JSON")
+    p.add_argument("tree", help="JSON dump with notes; there is no live mode")
+    p.add_argument("--json", action="store_true", help="prints the result as JSON")
 
     p = sub.add_parser("component-evidence", help="citations, notes and media that two unconnected family groups share; a report that changes nothing")
     p.add_argument("tree", help="dump file (gwt-check dump, or check --save-dump)")

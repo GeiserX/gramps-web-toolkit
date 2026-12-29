@@ -1219,7 +1219,7 @@ def main(argv=None):
         written.append(args.out)
     if args.png:
         if len(written) != 1:
-            raise SystemExit('gwt-fan: --png necesita un solo SVG de salida, no el reparto por abuelos de --mobile')
+            raise SystemExit('gwt-fan: --png needs a single output SVG, not the per-grandparent split of --mobile')
         share, colours = rasterise(written[0], args.png)
         print(f'gwt-fan: PNG {args.png}: {share * 100:.1f}% of the sampled pixels with colour, {colours} distinct colours')
     if args.table:

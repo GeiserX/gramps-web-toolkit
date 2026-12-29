@@ -2467,12 +2467,12 @@ def chile_marriage_reference(rows):
     candidates = [row for row in rows if row['archive'] == _CL_CIVIL_ARCHIVE
                   and 'marriage' in row['record_types']]
     if len(candidates) != 1:
-        raise BadInput('se requiere una única referencia civil de matrimonio')
+        raise BadInput('exactly one civil marriage reference is required')
     row = candidates[0]
     if (row['match_level'] != 'country' or 'chile' not in row['names']
             or row['record_types'] != {'marriage'} or row['access'] != 'browser'
             or row['url'] != _CL_MARRIAGE_REFERENCE):
-        raise BadInput('la fila no coincide con la ficha oficial de matrimonio de Chile')
+        raise BadInput('the row does not match the official Chilean marriage record')
     return {'country': 'CL', 'record_type': 'marriage', 'archive': row['archive'],
             'kind': 'official_reference', 'access': row['access'], 'url': row['url'],
             'manual_only': True, 'online': False, 'historical_availability': 'unverified'}

@@ -111,7 +111,7 @@ def run(ark, out, *, opener=None, gate=None, fetch=None, cookie_file=None):
     try:
         from gwt_gate import Gate, Paused
     except ModuleNotFoundError:
-        print('gwt-fetch ad37-units: instala el Toolkit para disponer del control de acceso', file=sys.stderr)
+        print('gwt-fetch ad37-units: install the Toolkit to have the access gate', file=sys.stderr)
         return 3
     try:
         headers = session_headers(cookie_file)

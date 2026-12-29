@@ -66,7 +66,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def _object(x):
     if not isinstance(x, dict):
-        raise Invalid('estructura IIIF no reconocida')
+        raise Invalid('IIIF structure not recognised')
     return x
 
 
@@ -86,7 +86,7 @@ def _fields(pairs):
     out = {}
     for key, value in pairs:
         if key in out:
-            raise Invalid('el manifiesto contiene una clave duplicada')
+            raise Invalid('the manifest holds a duplicate key')
         out[key] = value
     return out
 
@@ -101,7 +101,7 @@ def parse_manifest(raw, url):
         raise Invalid('public AD41 manifest or Presentation 2 format not confirmed')
     major, canvases = ordered_canvases(m, require_one_sequence=True)
     if major != 2 or not isinstance(canvases, list):
-        raise Invalid('la secuencia no contiene vistas')
+        raise Invalid('the sequence holds no vues')
     _count(len(canvases), CANVAS_LIMIT)
     return canvases
 
@@ -145,7 +145,7 @@ def view(canvases, url, number):
             or permalink != f'{base}/img:{filename}' or box.get('ark') != base.removeprefix(HOST)
             or not isinstance(mark, str) or not 1 <= len(mark.strip()) <= 120
             or not mark.isprintable()):
-        raise Invalid('cota, ordinal o permalien del archivo no verificables')
+        raise Invalid('the archive cote, ordinal or permalink cannot be verified')
     painting = _only(row.get('images'))
     src = _object(painting.get('resource'))
     service = _object(src.get('service'))
@@ -157,7 +157,7 @@ def view(canvases, url, number):
             or Path(sid).stem != filename):
         raise Invalid('public JPEG service of the same file not verifiable')
     if not _download_announced(row, sid):
-        raise Unavailable('el archivo no anuncia la descarga original de esta vista')
+        raise Unavailable('the archive does not announce the original download of this vue')
     # Image-service coordinates refer to the resource pixels, not the canvas layout.
     dimensions = (_count(src.get('width'), 30000), _count(src.get('height'), 30000))
     return {'archivo': ARCHIVE, 'cota': mark.strip(), 'vista': number, 'total_vistas': len(canvases),
@@ -244,7 +244,7 @@ FIVE_MI_SIZE = '1600,'
 def image_address(fonds, commune, cote, vue):
     """La direccion del servicio de imagen de una vista: unidad a tres cifras, vista a cuatro. No pide nada."""
     if not 1 <= vue <= 9999:
-        raise Invalid('se requiere --cote SERIE/UNIDAD, --comuna como en la ruta del archivo y --vue 1-9999')
+        raise Invalid('--cote SERIE/UNIDAD, --comuna as in the file path and --vue 1-9999 are required')
     if fonds == '5mi':
         m = FIVE_MI.fullmatch(cote or '')
         if not m:
@@ -254,7 +254,7 @@ def image_address(fonds, commune, cote, vue):
         return f'{HOST}/iiif/2/{quote(path, safe="")}'
     m = COTE.fullmatch(cote or '')
     if not m or not FOLDER.fullmatch(commune or ''):
-        raise Invalid('se requiere --cote SERIE/UNIDAD, --comuna como en la ruta del archivo y --vue 1-9999')
+        raise Invalid('--cote SERIE/UNIDAD, --comuna as in the file path and --vue 1-9999 are required')
     folder, prefix, ext = FONDS[fonds]
     unit = f'{prefix}_{int(m[1]):03d}_{int(m[2]):03d}'
     return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}{ext}'
@@ -289,7 +289,7 @@ def read_arks(path):
             continue
         cells = line.split('\t')
         if len(cells) != 3 or not COTE.fullmatch(cells[0]) or not ARK_ID.fullmatch(cells[1]):
-            raise Invalid(f'{path}: la linea {number} no es cota, ark y fecha')
+            raise Invalid(f'{path}: line {number} is not cote, ark and date')
         rows[cells[0]] = (cells[1], cells[2])
     return rows
 
@@ -312,7 +312,7 @@ def record_ark(path, cote, ark, today):
 def manifest_for(rows, cote):
     """The manifest address of a cote already in the map: the step that used to mean opening the viewer."""
     if cote not in rows:
-        raise Unavailable('esa cota no tiene ark anotado; anotalo una vez con --ark')
+        raise Unavailable('that cote has no ark recorded; record it once with --ark')
     return f'{HOST}/ark:/57457/{rows[cote][0]}/manifest'
 
 
@@ -320,17 +320,17 @@ def ark_command(a):
     """`ark`: record a cote once, or give back the manifest address of one already recorded."""
     try:
         if not COTE.fullmatch(a.cote):
-            raise Invalid('se requiere --cote SERIE/UNIDAD, por ejemplo DEMO-900/6')
+            raise Invalid('--cote SERIE/UNIDAD is required, for example DEMO-900/6')
         path = arks_path(a.file)
         if a.ark is not None:
             if not ARK_ID.fullmatch(a.ark):
-                raise Invalid('se requiere --ark vta... tal como lo muestra el visor')
+                raise Invalid('--ark vta... is required, as the viewer shows it')
             today = a.fecha or datetime.date.today().isoformat()
             if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today):
-                raise Invalid('--fecha va como 2026-12-28')
+                raise Invalid('--fecha goes as 2026-12-28')
             result = record_ark(path, a.cote, a.ark, today)
             if result == 'conflict':
-                print(f'gwt-ad41: la cota {a.cote} ya tiene otro ark anotado; no se escribe nada', file=sys.stderr)
+                print(f'gwt-ad41: the cote {a.cote} already carries another ark; nothing is written', file=sys.stderr)
                 return 1
             if a.json:
                 print(json.dumps({'cota': a.cote, 'ark': a.ark, 'fecha': today, 'resultado': result,
@@ -412,7 +412,7 @@ def _read(opener, gate, url, accept, limit):
                 gate.hit(LANE, f'AD41 HTTP {exc.code}', retry_after=exc.headers.get('Retry-After'),
                          server_date=exc.headers.get('Date'))
             raise (Missing if exc.code == 404 else Unavailable)(
-                f'AD41 devolvió HTTP {exc.code}; sin reintento ni alternativa') from None
+                f'AD41 answered HTTP {exc.code}; no retry and no fallback') from None
     except (URLError, TimeoutError):
         raise Unavailable('AD41 did not answer; nothing was retried') from None
 
@@ -427,7 +427,7 @@ def _decoder():
 
     def dimensions(data):
         if not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'):
-            raise Unavailable('JPEG incompleto o ilegible')
+            raise Unavailable('incomplete or unreadable JPEG')
         try:
             with Image.open(BytesIO(data), formats=('JPEG',)) as image:
                 w, h = image.size
@@ -436,7 +436,7 @@ def _decoder():
                 image.load()  # A header and end-of-image marker alone do not verify a JPEG.
                 return w, h
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-            raise Unavailable('JPEG no decodificable') from None
+            raise Unavailable('a JPEG that cannot be decoded') from None
 
     return dimensions
 
@@ -511,7 +511,7 @@ def probe(a, opener, gate):
         if a.cmd == 'info':
             size = size_of(a.info)
             if size is None:
-                raise Unavailable('es la imagen de error de 256x256, no una vista')
+                raise Unavailable('is the 256x256 error image, not a vue')
             result = {'archivo': ARCHIVE, 'info': a.info, 'dimensiones_imagen': list(size)}
             if a.ancho_cm:
                 result['pixeles_por_cm'] = round(size[0] / a.ancho_cm, 1)
@@ -524,16 +524,16 @@ def probe(a, opener, gate):
 
             last, _ = count_views(exists, a.desde, a.hasta)
             if not last:
-                raise Unavailable('no existe ni la vista 1')
+                raise Unavailable('not even vue 1 exists')
             result = {'archivo': ARCHIVE, 'total_vistas': last}
     except (Invalid, ValueError, UnicodeError, RecursionError):
-        print('gwt-ad41: entrada o info.json no admitidos', file=sys.stderr)
+        print('gwt-ad41: input or info.json not accepted', file=sys.stderr)
         return 2
     except (Unavailable, Paused) as exc:
-        print(f'gwt-ad41: {exc}' if isinstance(exc, Unavailable) else 'gwt-ad41: sitio en pausa', file=sys.stderr)
+        print(f'gwt-ad41: {exc}' if isinstance(exc, Unavailable) else 'gwt-ad41: site paused', file=sys.stderr)
         if a.cmd == 'count' and hasattr(exc, 'bounds'):
             low, high = exc.bounds
-            print(f'gwt-ad41: para seguir: --desde {low}' + (f' --hasta {high}' if high else ''), file=sys.stderr)
+            print(f'gwt-ad41: to continue: --desde {low}' + (f' --hasta {high}' if high else ''), file=sys.stderr)
         return 3
     except OSError:
         print('gwt-ad41: the local state could not be read', file=sys.stderr)
@@ -545,19 +545,19 @@ def probe(a, opener, gate):
 def main(argv=None, *, opener=None, gate=None):
     p = argparse.ArgumentParser(prog='gwt-ad41', description=__doc__, allow_abbrev=False)
     s = p.add_subparsers(dest='cmd', required=True)
-    for name, desc in [('manifest', 'recuento de vistas del manifiesto'),
-                       ('views', 'todas las vistas con la direccion de su imagen a tamano completo'), ('view', 'cita de una sola vista pública'),
-                       ('halves', 'las cajas --recorte de las dos páginas de una vista doble, a tamaño nativo'),
-                       ('image', 'guardar localmente un JPEG de una sola vista pública')]:
+    for name, desc in [('manifest', 'count of the vues in the manifest'),
+                       ('views', 'every vue with the address of its full-size image'), ('view', 'citation of a single public vue'),
+                       ('halves', 'the --recorte boxes of both pages of a double vue, at native size'),
+                       ('image', 'save one public vue as a JPEG, locally')]:
         q = s.add_parser(name, help=desc, allow_abbrev=False)
-        q.add_argument('manifest', help='URL HTTPS /manifest del visor oficial AD41')
+        q.add_argument('manifest', help='HTTPS /manifest URL of the official AD41 viewer')
         if name not in ('manifest', 'views'):
             q.add_argument('--vista', type=int, required=True)
         if name == 'image':
-            q.add_argument('--salida', type=Path, required=True, help='nuevo archivo .jpg, nunca se sobrescribe')
+            q.add_argument('--salida', type=Path, required=True, help='a new .jpg file, never overwritten')
             q.add_argument('--recorte', help='x,y,width,height in the pixels of the resource, not of the canvas')
-    for name, desc in [('info', 'medidas de una vista desde su info.json'),
-                       ('count', 'contar las vistas de una unidad sin manifiesto, por sondeo')]:
+    for name, desc in [('info', 'measurements of a vue from its info.json'),
+                       ('count', 'count the vues of a unit with no manifest, by probing')]:
         q = s.add_parser(name, help=desc, allow_abbrev=False)
         q.add_argument('info', help='URL HTTPS .../<unidad>_NNNN.jpg/info.json')
         if name == 'info':
@@ -565,25 +565,25 @@ def main(argv=None, *, opener=None, gate=None):
         else:
             q.add_argument('--desde', type=int, default=0, help='last vue known to exist')
             q.add_argument('--hasta', type=int, help='first vue known to be missing')
-    q = s.add_parser('ark', help='anotar una vez la cota con su ark, o dar el manifiesto de una cota ya anotada',
+    q = s.add_parser('ark', help='record a cote with its ark once, or give the manifest of a cote already recorded',
                      allow_abbrev=False)
-    q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
-    q.add_argument('--ark', help='vta... tal como lo muestra el visor: lo anota en el mapa')
-    q.add_argument('--file', type=Path, help='el mapa (por defecto $GWT_STATE_DIR/arks.tsv, si no el estado del usuario)')
-    q.add_argument('--fecha', help='el dia en que se anota (por defecto hoy)')
+    q.add_argument('--cote', required=True, help='SERIE/UNIDAD, e.g. DEMO-900/6')
+    q.add_argument('--ark', help='vta... as the viewer shows it: it records it in the map')
+    q.add_argument('--file', type=Path, help='the map (by default $GWT_STATE_DIR/arks.tsv, otherwise the user state)')
+    q.add_argument('--fecha', help='the day it is recorded (today by default)')
     q.add_argument('--json', action='store_true')
-    q = s.add_parser('url', help='construir la dirección de imagen desde cota y vista, sin red', allow_abbrev=False)
+    q = s.add_parser('url', help='build the image address from cote and vue, with no network', allow_abbrev=False)
     q.add_argument('--fondo', choices=sorted(FONDS), default='e-depot')
     q.add_argument('--comuna', help='the commune folder as it goes in the file path (not used by the 5 MI series)')
-    q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
+    q.add_argument('--cote', required=True, help='SERIE/UNIDAD, e.g. DEMO-900/6')
     q.add_argument('--vue', type=int, required=True)
     q.add_argument('--iiif', action='store_true',
-                   help='la peticion IIIF completa (/full/max/0/default.jpg), la que abre la vista')
-    q = s.add_parser('caja', help='convertir una caja de pantalla en el --recorte en pixeles de la imagen, sin red',
+                   help='the full IIIF request (/full/max/0/default.jpg), the one that opens the vue')
+    q = s.add_parser('caja', help='turn a screen box into the image pixel --recorte, with no network',
                      allow_abbrev=False)
     q.add_argument('--caja', required=True, help='x,y,width,height of what is wanted, on screen')
     q.add_argument('--pantalla', required=True, help='x,y,width,height of the WHOLE image on screen')
-    q.add_argument('--tamano', required=True, help='ANCHOxALTO de la imagen, como lo da view')
+    q.add_argument('--tamano', required=True, help='WIDTHxHEIGHT of the image, as view gives it')
     a = p.parse_args(argv)
     if a.cmd == 'caja':
         return box_command(a)
@@ -602,9 +602,9 @@ def main(argv=None, *, opener=None, gate=None):
         return probe(a, opener, gate)
     try:
         if not MANIFEST.fullmatch(a.manifest):
-            raise Invalid('se requiere la URL HTTPS /manifest del visor oficial AD41')
+            raise Invalid('the HTTPS /manifest URL of the official AD41 viewer is required')
         if a.cmd == 'image' and (a.salida.suffix.lower() not in ('.jpg', '.jpeg') or a.salida.exists()):
-            raise Invalid('la salida debe ser un archivo JPEG nuevo')
+            raise Invalid('the output must be a new JPEG file')
         if a.cmd == 'image':
             decode = _decoder()   # fail before an archive request if the extra is missing
         if opener is None:
@@ -628,14 +628,14 @@ def main(argv=None, *, opener=None, gate=None):
                 raise Unavailable('the server answered with its 256x256 error image, not the page asked for')
             height_error = 0 if a.recorte else 1
             if w * h > PIXEL_LIMIT or w != expected[0] or abs(h - expected[1]) > height_error:
-                raise Unavailable('dimensiones JPEG distintas de las solicitadas')
+                raise Unavailable('JPEG dimensions differ from the ones asked for')
             _save_new(a.salida, data)
             result.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), salida=str(a.salida))
     except (Invalid, ValueError, UnicodeError, RecursionError):
-        print('gwt-ad41: entrada o manifiesto no admitidos', file=sys.stderr)
+        print('gwt-ad41: input or manifest not accepted', file=sys.stderr)
         return 2
     except (Unavailable, Paused) as exc:
-        print(f'gwt-ad41: {exc}' if isinstance(exc, Unavailable) else 'gwt-ad41: sitio en pausa', file=sys.stderr)
+        print(f'gwt-ad41: {exc}' if isinstance(exc, Unavailable) else 'gwt-ad41: site paused', file=sys.stderr)
         return 3
     except OSError:
         print('gwt-ad41: the local result could not be read or saved', file=sys.stderr)

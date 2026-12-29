@@ -511,7 +511,7 @@ class ColourTest(Base):
     def test_the_mobile_split_cannot_ask_for_one_png(self):
         with self.assertRaises(SystemExit) as error:
             self.run_fan('--mobile', '--generations', '9', '--png', self.path('fan.png'))
-        self.assertIn('un solo SVG', str(error.exception))
+        self.assertIn('a single output SVG', str(error.exception))
 
     def test_a_new_cell_carries_the_amber_border_as_well_as_the_fill(self):
         news = self.path('nuevos.txt')

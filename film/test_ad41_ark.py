@@ -46,7 +46,7 @@ class Arks(TestCase):
         before = (tmp / 'arks.tsv').read_text(encoding='utf-8')
         code, out, err = run(['ark', '--cote', COTE, '--ark', 'vtaOTRO9999'], tmp)
         self.assertEqual(code, 1)
-        self.assertIn('ya tiene otro ark', err)
+        self.assertIn('already carries another ark', err)
         self.assertEqual((tmp / 'arks.tsv').read_text(encoding='utf-8'), before)
 
     def test_a_cote_with_no_ark_is_named_and_is_not_a_manifest(self):
@@ -54,7 +54,7 @@ class Arks(TestCase):
         code, out, err = run(['ark', '--cote', COTE], tmp)
         self.assertEqual(code, 1)
         self.assertEqual(out, '')
-        self.assertIn('no tiene ark anotado', err)
+        self.assertIn('has no ark recorded', err)
 
     def test_an_ark_that_is_not_an_ark_is_refused_before_writing(self):
         tmp = Path(tempfile.mkdtemp())
@@ -68,7 +68,7 @@ class Arks(TestCase):
         (tmp / 'arks.tsv').write_text('cote\tark\trecorded\nDEMO-900/6\tvtaDEMO1234\n', encoding='utf-8')
         code, _, err = run(['ark', '--cote', COTE], tmp)
         self.assertEqual(code, 2)
-        self.assertIn('no es cota, ark y fecha', err)
+        self.assertIn('is not cote, ark and date', err)
 
     def test_a_row_with_three_cells_but_a_bad_ark_or_cote_stops_the_read(self):
         for bad in ('DEMO-900/6\tno-es-un-ark\t2026-12-28', '900\tvtaDEMO1234\t2026-12-28'):
@@ -76,7 +76,7 @@ class Arks(TestCase):
             (tmp / 'arks.tsv').write_text('cote\tark\trecorded\n' + bad + '\n', encoding='utf-8')
             code, out, err = run(['ark', '--cote', COTE], tmp)
             self.assertEqual(code, 2, bad)
-            self.assertIn('no es cota, ark y fecha', err)
+            self.assertIn('is not cote, ark and date', err)
 
     def test_the_json_carries_the_manifest_and_the_file(self):
         tmp = Path(tempfile.mkdtemp())

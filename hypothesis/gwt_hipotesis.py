@@ -169,8 +169,8 @@ def cmd_promover(args):
             'attach': [{'person': args.persona}]}]
     for op in ops:
         print(json.dumps(op, ensure_ascii=False))
-    print('gwt-hipotesis: el enlace como hijo y la confianza de las citas los hace el agente del servidor '
-          'con gwt-apply (link_child / update_child_ref confirm_probable / update_citation).', file=sys.stderr)
+    print('gwt-hipotesis: linking as a child and the confidence of the citations are done by the server agent '
+          'with gwt-apply (link_child / update_child_ref confirm_probable / update_citation).', file=sys.stderr)
     return 0
 
 def main(argv=None):

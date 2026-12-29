@@ -564,7 +564,7 @@ def main(argv=None):
                    help='one row per book and image, with the people it serves, instead of one per person')
     p.add_argument('--desde-ultima', action='store_true',
                    help='with --ready, also include the folios the log already counts as read; by default the '
-                        'lista es solo lo que queda por abrir')
+                        'list is only what is still to be opened')
     p.add_argument('--limite', type=int, help='with --ready, only the first N folios still to be opened')
     p.add_argument('--exigir-parroquia', action='store_true', dest='exigir_parroquia',
                    help='leaves out the rows whose person brings no parish, and counts them on stderr')

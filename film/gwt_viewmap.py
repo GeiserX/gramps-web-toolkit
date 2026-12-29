@@ -336,7 +336,7 @@ def read_table(path, columns):
 
 def add_row(path, columns, values):
     if any(c in str(v) for v in values for c in '\t\r\n'):
-        print('ni tabuladores ni saltos de linea', file=sys.stderr)
+        print('neither tabs nor line breaks', file=sys.stderr)
         return 2
     new = not os.path.exists(path)
     with open(path, 'a', encoding='utf-8') as fh:  # skipcq: PTC-W6004

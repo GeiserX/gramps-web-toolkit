@@ -149,7 +149,7 @@ class Hipotesis(unittest.TestCase):
         self.assertEqual(ops[0], {'op': 'remove_tag', 'key': 'promocion-I9001-tag', 'ruling': 'r100',
                                   'target': {'person': 'I9001'}, 'name': 'Hipotesis', 'expect': 'present'})
         self.assertIn('Confirmada por bautismo Villaverde 1704: padres y fecha cuadran', ops[1]['text'])
-        self.assertIn('agente del servidor', err)
+        self.assertIn('server agent', err)
 
     def _promover_rejects_missing_evidence(self, flag, other_flag, other_value):
         argv = ['promover', '--persona', 'I9001', '--ruling', 'r100', other_flag, other_value]

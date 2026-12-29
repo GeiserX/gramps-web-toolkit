@@ -87,7 +87,7 @@ def run(url, number, *, opener=None, gate=None):
     try:
         from gwt_gate import Gate, Paused
     except ModuleNotFoundError:
-        print('gwt-fetch ad37-iiif: instala el Toolkit para disponer del control de acceso', file=sys.stderr)
+        print('gwt-fetch ad37-iiif: install the Toolkit to have the access gate', file=sys.stderr)
         return 3
     try:
         if opener is None:
