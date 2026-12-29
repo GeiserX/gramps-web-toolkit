@@ -333,3 +333,24 @@ class MontageCloseTests(unittest.TestCase):
                 montage.montage(imgs, os.path.join(d, "m"), cols=2, rows=1)
             self.assertEqual(closed, [])
             self.assertEqual(imgs[0].getextrema(), (100, 100))  # still usable by its owner
+
+
+class HeaderStripTests(unittest.TestCase):
+    def test_header_region_keeps_the_measured_strip_on_a_matching_vue(self):
+        self.assertEqual(ad41.header_region(1757, 2600), (0, 30, 1757, 240))
+
+    def test_header_region_scales_with_the_vue(self):
+        x, y, w, h = ad41.header_region(878, 1300)
+        self.assertEqual((x, w), (0, 878))
+        self.assertEqual((y, h), (15, 120))
+
+    def test_header_region_is_clipped_to_a_short_vue(self):
+        x, y, w, h = ad41.header_region(1757, 200)
+        self.assertLessEqual(y + h, 200)
+
+    def test_region_url_asks_the_server_for_the_cut(self):
+        url = ad41.region_url("https://example.invalid/iiif/unit/unit_0001.jpg", (0, 30, 1757, 240))
+        self.assertEqual(url, "https://example.invalid/iiif/unit/unit_0001.jpg/0,30,1757,240/1400,/0/default.jpg")
+
+    def test_eight_strips_in_one_column_is_one_sheet(self):
+        self.assertEqual(montage.grid_cells(8, 1, 8), [list(range(8))])

@@ -94,3 +94,32 @@ def margin_boxes(width: int, height: int, band_pct: int = 8, gutter_pct: int = 4
         "R": (max(centre, width - band), 0, width, height),
         "gutter": (max(0, centre - gut), 0, min(width, centre + gut), height),
     }
+
+
+# The top strip of a vue carries the year and the kind of act, which is what tells one register from another
+# when the tomes arrive out of order. Measured on a 1757-pixel-wide vue: 30 px of paper edge, then 240 px of
+# heading, asked at 1400 px wide. A column of eight of these strips reads eight vues in one image; unlike the
+# page-margin strips, these are short and wide, so a column is the shape that works.
+HEADER_STRIP = (0, 30, 1757, 240)
+HEADER_WIDTH = 1400
+
+
+def header_region(width: int, height: int, strip: Box = HEADER_STRIP) -> Box:
+    """The heading strip of a vue `width` pixels wide, scaled from the measured one; clipped to the vue."""
+    if width < 1 or height < 1:
+        raise ValueError("width and height must be positive")
+    x, y, w, h = strip
+    if x < 0 or y < 0 or w < 1 or h < 1:
+        raise ValueError("the strip must start inside the vue and have a size")
+    scale = width / w
+    top = min(height - 1, round(y * scale))
+    tall = min(height - top, round(h * scale))
+    return (0, top, width, tall)
+
+
+def region_url(image_url: str, region: Box, width: int = HEADER_WIDTH) -> str:
+    """The IIIF Image API request for `region` at `width`: the server cuts and scales, nothing is downloaded whole."""
+    x, y, w, h = region
+    if min(w, h) < 1 or width < 1:
+        raise ValueError("region and width must be positive")
+    return "%s/%d,%d,%d,%d/%d,/0/default.jpg" % (image_url, x, y, w, h, width)
