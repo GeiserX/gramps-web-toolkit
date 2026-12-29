@@ -72,6 +72,7 @@ nav = [
       { gwt-mh = "myheritage.md" },
       { gwt-read = "read.md" },
       { "gwt-read sources" = "sources/index.md" },
+      { "Parish coverage without the catalogue" = "parish-coverage.md" },
       { "gwt-read openarch" = "sources/openarch.md" },
       { "gwt-read wikitree" = "sources/wikitree.md" },
       { "gwt-read archiveorg" = "sources/archiveorg.md" },

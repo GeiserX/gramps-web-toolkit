@@ -12,6 +12,7 @@ description: "See every archive, census, parish index and newspaper site that gw
 | `familysearch` | FamilySearch historical records | [gwt-read](../read.md#familysearch) |
 | `pares` | PARES, the Spanish state archives' catalogue | [gwt-read](../read.md#pares) |
 | `genae` | Genae, a volunteer index of parish records | [gwt-read](../read.md#genae) |
+| werelate, FamilySearch community | parish coverage and access status without the catalogue | [parish coverage](../parish-coverage.md) |
 | `boe` | BOE and Gaceta de Madrid text search | [gwt-read](../read.md#boe-and-gaceta-de-madrid) |
 | `insee` | INSEE's French deaths files, offline | [gwt-read](../read.md#insee-french-deaths-files) |
 | `openarch` | Open Archives: Dutch, Belgian and other archives' person records | [openarch](openarch.md) |
