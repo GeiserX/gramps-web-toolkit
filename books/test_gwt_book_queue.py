@@ -121,6 +121,36 @@ class ReadMarksWiring(unittest.TestCase):
         self.assertEqual([(r['vista'], r['revisado']) for r in dudosas], [(8, 'posible-duplicado')])
 
 
+class ReadMarksThroughRun(unittest.TestCase):
+    """The doubtful folio has to reach the reader flagged, coming out of run() and not only out of apply_marks: a
+    ready list built without it leaves the reader without the folio the review left open."""
+
+    def test_the_doubtful_folio_comes_out_of_the_ready_list_flagged(self):
+        tmp = Path(tempfile.mkdtemp())
+        miss = tmp / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1770)])), encoding='utf-8')
+        sheet = tmp / 'books.tsv'
+        sheet.write_text(HEADER.rstrip('\n') + '\tkind\nDEMO-1\tZorvalo\t1700\t1800\t640\t\n', encoding='utf-8')
+        log = tmp / 'l.tsv'
+        log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
+        reviewed = tmp / 'reviewed.json'
+        reviewed.write_text(json.dumps(dict(
+            readings=[dict(key='r1', manifestation=dict(unit='DEMO-1', view='370'))],
+            reviews=[dict(reading='r1', status='possible-duplicate')])), encoding='utf-8')
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log),
+                           '--ready', '--revisado', str(reviewed)])
+        self.assertEqual(code, 0)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0].split('\t')[-1], 'revisado', 'the ready view gains the column of the mark')
+        rows = [dict(zip(lines[0].split('\t'), line.split('\t'))) for line in lines[1:]]
+        self.assertEqual([(r['persona'], r['vista'], r['revisado']) for r in rows],
+                         [('P1', '370', 'posible-duplicado')],
+                         'the folio the review left open is handed out, marked, not dropped')
+        self.assertIn('1 folio(s) go out flagged as a possible duplicate', err.getvalue())
+
+
 class Queue(unittest.TestCase):
     def test_a_book_covering_the_year_with_a_margin_of_five_is_a_candidate(self):
         b = books(('B1', '', 1850, 1900, 100))
