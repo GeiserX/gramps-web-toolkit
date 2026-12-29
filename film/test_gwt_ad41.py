@@ -153,6 +153,16 @@ class ArchiveTest(unittest.TestCase):
                 self.assertEqual((out['cota'], out['vista'], out['permalink']), ('Exemple 7/3',1,BASE+'/img:SYNTHETIC_0001'))
                 self.assertEqual(out['dimensiones_imagen'], [2700,1900])
 
+    def test_every_request_carries_the_viewer_as_referer_and_our_own_name(self):
+        """The archive answers 200 with our own User-Agent and its viewer as Referer: never a faked browser."""
+        for mode, flags in [('manifest', []), ('view', ['--vista', '1'])]:
+            code, _, err, calls, _ = cli([mode, MANIFEST, *flags], [payload()])
+            self.assertEqual(code, 0, err)
+            sent = {key.lower(): value for key, value in calls[0].header_items()}
+            self.assertEqual(sent.get('referer'), 'https://www.archives41.fr/')
+            self.assertEqual(sent.get('user-agent'), 'gramps-web-toolkit AD41 IIIF')
+            self.assertNotIn('mozilla', sent.get('user-agent') or '')
+
     def test_cover_and_unnumbered_view_count_but_folio_label_is_not_a_citation(self):
         book = synthetic_bound_book()
         for number in (1, 3):

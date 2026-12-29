@@ -25,6 +25,9 @@ from gwt_fetch.iiif_manifest import ordered_canvases
 from gwt_gate import Gate, Paused, challenge
 
 HOST = 'https://www.archives41.fr'
+USER_AGENT = 'gramps-web-toolkit AD41 IIIF'
+REFERER = HOST + '/'
+
 ARK = r'/ark:/57457/vta[A-Za-z0-9]{4,80}'
 MANIFEST = re.compile(re.escape(HOST) + ARK + r'/manifest\Z')
 SERVICE = re.compile(re.escape(HOST) + r'/iiif/(?:[A-Za-z0-9_-]+/){1,12}[A-Za-z0-9_-]+\.[Jj][Pp][Ee]?[Gg]\Z')
@@ -312,7 +315,7 @@ def _read(opener, gate, url, accept, limit):
     gate.wait(LANE)
     try:
         req = Request(url, headers={'Accept': accept, 'Accept-Encoding': 'identity',
-                                    'User-Agent': 'gramps-web-toolkit AD41 IIIF'}, method='GET')
+                                    'User-Agent': USER_AGENT, 'Referer': REFERER}, method='GET')
         with opener.open(req, timeout=20) as resp:
             if resp.status != 200 or resp.geturl() != url:
                 raise Unavailable('partial answer or redirect; no other route is tried')
