@@ -12,7 +12,7 @@ gwt_gedcom/mapping.py | if _is_familysearch(system) and not re.fullmatch( | if F
 gwt_gedcom/mapping.py | if len(found) == 1 and found[0].get("gramps_id"): | if False: | a place already in the tree under the same parent is reused, not made again
 gwt_gedcom/mapping.py | return None, plac.value | pass | a place the tree has twice is kept as text, never guessed
 gwt_gedcom/mapping.py | return PEDI.get(c.val("PEDI").lower(), "Birth") | return "Birth" | an adopted child is linked as adopted, not as a birth child
-gwt_gedcom/parse.py | if _latin_line_is_utf8(chunk, codec): | if False: | a UTF-8 line in a Latin-1 file is read as UTF-8 and reported, not turned into mojibake
+gwt_gedcom/parse.py | elif _latin_line_is_utf8(chunk, codec): | elif False: | a UTF-8 line in a Latin-1 file is read as UTF-8 and reported, not turned into mojibake
 gwt_gedcom/parse.py | if any(ord(c) > 0x7F for c in text): | if False: | a UTF-8 line in an ANSEL file is read as UTF-8
 gwt_gedcom/parse.py | out.append(chr(b) + "".join(marks)) | out.append("".join(marks) + chr(b)) | ANSEL accents go after the letter they mark
 gwt_gedcom/parse.py | parent.value += ("\n" if tag == "CONT" else "") + value | parent.value += "\n" + value | CONC joins without a line break, CONT with one
@@ -89,7 +89,7 @@ gwt_gedcom/counts.py | out["born_after"] += bool(by and by > born_after) | out["
 gwt_gedcom/counts.py | out["families_with_both_spouses"] += len(parents) >= 2 | out["families_with_both_spouses"] += len(parents) >= 1 | a family with one spouse is not counted as having both
 gwt_gedcom/counts.py | return any(d for k, _, _, d in rows if k in ("people", "families")) | return any(d for k, _, _, d in rows) | only a difference in people or families fails the comparison
 gwt_gedcom/counts.py | out["placeholders"] += _name(rec) in PLACEHOLDERS | out["placeholders"] += True | a person written as Living or Private is a placeholder, a surname alone is not
-gwt_gedcom/cli.py | result = audit_mod.audit(_read(a.file)) | result = audit_mod.audit(read(a.file)) | a GEDCOM the reader cannot place names its file in the error
+gwt_gedcom/cli.py |  result = audit_mod.audit(_read(a.file, a.charset)) | result = audit_mod.audit(read(a.file)) | a GEDCOM the reader cannot place names its file in the error
 gwt_gedcom/cli.py | raise ImportError_(f"{path}: {exc}") from exc | pass | a GEDCOM the reader cannot place names its file
 gwt_gedcom/cli.py | print(f"gwt-import-gedcom: cannot write {e.filename or a.out}: {e.strerror or e}", file=sys.stderr) | pass | a report that cannot be written is exit 2 with its reason
 gwt_gedcom/export.py | if where is not None and len(whole) > limit and where not in _TRUNCATED: | if False: | a value cut to fit is named in the report, never lost silently

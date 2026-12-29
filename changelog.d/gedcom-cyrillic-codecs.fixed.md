@@ -1,0 +1,1 @@
+- `gwt-import-gedcom`: a GEDCOM declared ANSI or IBMPC that is really cp1251, koi8-r, cp866 or ISO-8859-5 is read as Cyrillic instead of as Windows-1252 mojibake, every such line is listed in `ged.repairs` with the codec, and `--charset` reads a file in the codec you name.

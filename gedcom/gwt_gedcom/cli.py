@@ -39,10 +39,10 @@ def _xref(x: str) -> str:
     return x if x.startswith("@") else f"@{x}@"
 
 
-def _read(path: str):
+def _read(path: str, charset: str | None = None):
     """A GEDCOM file, or a GedcomError that names the file it came from (an OSError already does)."""
     try:
-        return read(path)
+        return read(path, charset)
     except GedcomError as exc:
         raise ImportError_(f"{path}: {exc}") from exc
 
@@ -118,7 +118,7 @@ def _prepare(a):
     both = set(same) & set(different)
     if both:
         raise ImportError_(f"{', '.join(sorted(both))}: --same or --different, not both")
-    ged = _read(a.file)
+    ged = _read(a.file, a.charset)
     snap = snapshots.load(a.tree)
     only = None
     if a.root:
@@ -133,6 +133,9 @@ def run_import(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gwt-import-gedcom", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
+    ap.add_argument("--charset", metavar="CODEC",
+                    help="read the file in this encoding, for a header that lies (cp1251, koi8-r, cp866, iso8859-5, "
+                         "cp1252...); every line read so is listed as a repair")
     ap.add_argument("--tree", required=True, help="snapshot or gwt-check dump of the tree you import into")
     ap.add_argument("--batch", required=True,
                     help="a name for this import (a-z, 0-9, -), part of every key; keep it the same on reruns")
@@ -197,10 +200,13 @@ def run_audit(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gwt-import-gedcom audit", description=audit_mod.__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
+    ap.add_argument("--charset", metavar="CODEC",
+                    help="read the file in this encoding, for a header that lies (cp1251, koi8-r, cp866, iso8859-5, "
+                         "cp1252...); every line read so is listed as a repair")
     ap.add_argument("--json", action="store_true", help="the whole report as JSON")
     a = ap.parse_args(argv)
     try:
-        result = audit_mod.audit(_read(a.file))
+        result = audit_mod.audit(_read(a.file, a.charset))
     except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
@@ -212,14 +218,17 @@ def run_count(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gwt-import-gedcom count", description=counts_mod.__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
+    ap.add_argument("--charset", metavar="CODEC",
+                    help="read the file in this encoding, for a header that lies (cp1251, koi8-r, cp866, iso8859-5, "
+                         "cp1252...); every line read so is listed as a repair")
     ap.add_argument("--compare", help="a second GEDCOM file, counted the same way and shown beside the first")
     ap.add_argument("--born-after", type=int, default=1922, help="count people born after this year (default 1922)")
     ap.add_argument("--this-year", type=int, help="the year the privacy rule counts from (default: this year)")
     ap.add_argument("--json", action="store_true", help="the counts as JSON")
     a = ap.parse_args(argv)
     try:
-        first = counts_mod.count(_read(a.file), a.born_after, a.this_year)
-        second = counts_mod.count(_read(a.compare), a.born_after, a.this_year) if a.compare else None
+        first = counts_mod.count(_read(a.file, a.charset), a.born_after, a.this_year)
+        second = counts_mod.count(_read(a.compare, a.charset), a.born_after, a.this_year) if a.compare else None
     except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
@@ -235,12 +244,15 @@ def run_split(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gwt-import-gedcom split", description=split_mod.__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
+    ap.add_argument("--charset", metavar="CODEC",
+                    help="read the file in this encoding, for a header that lies (cp1251, koi8-r, cp866, iso8859-5, "
+                         "cp1252...); every line read so is listed as a repair")
     ap.add_argument("--root", action="append", required=True, help="a person whose tree to write, e.g. @I1@")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--force", action="store_true", help="overwrite files already there")
     a = ap.parse_args(argv)
     try:
-        ged = _read(a.file)
+        ged = _read(a.file, a.charset)
         roots = [_xref(r) for r in a.root]
         rows = split_mod.split(ged, roots, a.out_dir, force=a.force)
     except (OSError, ValueError) as e:  # GedcomError is a ValueError

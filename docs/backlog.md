@@ -1283,7 +1283,7 @@ y para que nadie las busque en el codigo del toolkit.
 
 **Coste.** M
 
-**Abierta**.
+**Cerrada (#955).**
 
 ## 121. `gwt-check` cuenta las fechas julianas y no las usa: un arbol del Imperio ruso se queda sin comprobaciones
 

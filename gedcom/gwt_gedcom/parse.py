@@ -5,12 +5,15 @@
     ged.repairs      lines decoded in another encoding than the file declares, one row each
     ged.problems     lines the reader could not place, with their line numbers
 
-Encodings: a byte-order mark wins; else the header's CHAR (UTF-8, UNICODE, ANSEL, ANSI, ASCII, IBMPC, LATIN1);
+Encodings: a byte-order mark wins (a `charset` argument wins over the header); else the header's CHAR (UTF-8, UNICODE, ANSEL, ANSI, ASCII, IBMPC, LATIN1);
 GEDCOM 7 is always UTF-8. Files exported by some sites mix encodings, so each line is decoded on its own: a line
 that is not valid in the declared encoding is read as UTF-8 when it is valid UTF-8, else as Windows-1252, and a line
 of an ANSEL file whose accents cannot be ANSEL (a mark before a space, a `/` or the end of the line) is read as
 Windows-1252. Each such line is reported, never silently changed. A file that says UNICODE but has no NUL bytes is
 read as UTF-8, and UTF-16 with no byte-order mark is found by its NUL bytes; both are reported.
+
+A file declared ANSI, IBMPC or LATIN1 whose high bytes read as Russian, Ukrainian or Bulgarian words in cp1251,
+koi8-r, cp866 or ISO-8859-5 is read in that codec, and every such line is a repair that names it.
 
 A character that an exporter cut in two across a CONC line (the first bytes of `ó` at the end of one line, the rest
 at the start of the CONC) is put back together before the lines are decoded.
@@ -57,7 +60,11 @@ ANSEL_COMBINING = {
 }
 CHARSETS = {"UTF-8": "utf-8", "UTF8": "utf-8", "UNICODE": "utf-16", "ASCII": "ascii", "ANSEL": "ansel",
             "ANSI": "cp1252", "IBMPC": "cp437", "IBM WINDOWS": "cp1252", "WINDOWS-1252": "cp1252", "CP1252": "cp1252",
-            "LATIN1": "latin-1", "ISO-8859-1": "latin-1", "ISO8859-1": "latin-1", "MACINTOSH": "mac_roman"}
+            "LATIN1": "latin-1", "ISO-8859-1": "latin-1", "ISO8859-1": "latin-1", "MACINTOSH": "mac_roman",
+            "CP1251": "cp1251", "WINDOWS-1251": "cp1251", "KOI8-R": "koi8-r", "CP866": "cp866",
+            "ISO-8859-5": "iso8859-5", "ISO8859-5": "iso8859-5"}
+# Cyrillic codecs a file declared as ANSI or IBMPC may really be in, in the order a tie is settled
+CYRILLIC = ("cp1251", "koi8-r", "cp866", "iso8859-5")
 
 
 # values that are free text, where an exporter may leave a raw line break
@@ -209,6 +216,51 @@ def _decode_line(raw: bytes, codec: str) -> tuple[str, str | None]:
     return raw.decode("latin-1"), "latin-1"
 
 
+def _cyrillic_score(text: str) -> tuple[int, int]:
+    """(letters in well-formed Cyrillic words, words that are not). A word is well formed when every letter is
+    Cyrillic and its case reads as writing: Иван, иван, ИВАН. A Cyrillic letter beside a Latin or accented one
+    (the «Josй» that Windows-1252 «José» becomes in cp1251) or a case that jumps about (хБЮМ) is not."""
+    good = bad = 0
+    for word in re.findall(r"[^\W\d_]+", text):
+        if not any("\u0400" <= c <= "\u04ff" for c in word):
+            bad += 1 if any(ord(c) > 0x7F for c in word) else 0
+        elif not all("\u0400" <= c <= "\u04ff" for c in word):
+            bad += 1
+        elif word.islower() or word.isupper() or word[0].isupper() and word[1:].islower():
+            good += len(word) * (2 if word[1:].islower() and word[0].isupper() else 1)
+        else:
+            bad += 1
+    return good, bad
+
+
+def _cyrillic_codec(chunks: list[bytes], codec: str) -> str | None:
+    """The Cyrillic codec a file declared as a Western one is really in, or None. Every line that has high bytes
+    and is not UTF-8 is read in each candidate; the one whose words read as Cyrillic wins, and only when it has
+    some letters and few badly formed words, so a Windows-1252 «José» is left alone."""
+    if codec not in ("cp1252", "cp437", "latin-1"):
+        return None
+    best, best_score = None, 0
+    for cand in CYRILLIC:
+        good = bad = 0
+        for chunk in chunks:
+            if all(b < 0x80 for b in chunk):
+                continue
+            try:
+                chunk.decode("utf-8")
+                continue
+            except UnicodeDecodeError:
+                pass
+            try:
+                g, b = _cyrillic_score(chunk.decode(cand))
+            except UnicodeDecodeError:
+                bad += 1
+                continue
+            good, bad = good + g, bad + b
+        if good >= 3 and good >= 4 * bad and good - 4 * bad > best_score:
+            best, best_score = cand, good - 4 * bad
+    return best
+
+
 def _latin_line_is_utf8(raw: bytes, codec: str) -> bool:
     """A line of a Latin-1 or Windows-1252 file that is in fact UTF-8: valid UTF-8 with at least one letter
     beyond ASCII. Mojibake such as «JosÃ©» read as Windows-1252 is what this catches."""
@@ -254,8 +306,9 @@ def _mend_conc(chunks: list[bytes], codec: str) -> None:
             chunks[i], chunks[i + 1] = chunks[i] + value[:need], head + value[need:]
 
 
-def decode(raw: bytes) -> tuple[list[tuple[int, str]], str, str, list[dict]]:
-    """(numbered lines, codec, declared CHAR, repairs)."""
+def decode(raw: bytes, charset: str | None = None) -> tuple[list[tuple[int, str]], str, str, list[dict]]:
+    """(numbered lines, codec, declared CHAR, repairs). `charset` names the codec of a file whose header lies (a
+    key of CHARSETS or any Python codec); every line read in it that the header does not declare is a repair."""
     declared = ""
     for bom, codec in ((codecs.BOM_UTF32_LE, "utf-32-le"), (codecs.BOM_UTF32_BE, "utf-32-be"),
                        (codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"),
@@ -285,27 +338,43 @@ def decode(raw: bytes) -> tuple[list[tuple[int, str]], str, str, list[dict]]:
                         "text": "the file says UNICODE (UTF-16) but has no NUL bytes; read as UTF-8"})
     lines = []
     chunks = re.split(rb"\r\n|\r|\n", raw)
+    if charset:
+        try:
+            codec = CHARSETS.get(charset.strip().upper()) or codecs.lookup(charset).name
+        except LookupError:
+            raise GedcomError(f"unknown charset {charset!r}") from None
+        if codec == "utf-16":
+            raise GedcomError("charset utf-16 needs a byte-order mark or NUL bytes; name utf-16-le or utf-16-be")
+        forced = None if codec == "ansel" else codec  # ANSEL is read by _decode_line
+    else:
+        forced = _cyrillic_codec(chunks, codec)
     _mend_conc(chunks, codec)
     for n, chunk in enumerate(chunks, 1):
-        if _latin_line_is_utf8(chunk, codec):
+        if forced and any(b >= 0x80 for b in chunk):
+            try:
+                text, used = chunk.decode(forced), forced
+            except UnicodeDecodeError:
+                text, used = _decode_line(chunk, "cp1252")
+                used = used or "cp1252"
+        elif _latin_line_is_utf8(chunk, codec):
             text, used = chunk.decode("utf-8"), "utf-8"
         else:
             text, used = _decode_line(chunk, codec)
-        if used:
+        if used and used != CHARSETS.get(declared, declared):
             repairs.append({"line": n, "declared": declared or "(none)", "read_as": used, "text": text[:120]})
         lines.append((n, text))
     return lines, codec, declared or "(none)", repairs
 
 
-def read(source: str | bytes) -> Gedcom:
-    """Parse a GEDCOM file (a path, or its bytes)."""
+def read(source: str | bytes, charset: str | None = None) -> Gedcom:
+    """Parse a GEDCOM file (a path, or its bytes). `charset` overrides a header that lies."""
     if isinstance(source, (bytes, bytearray)):
         raw = bytes(source)
     else:
         with open(source, "rb") as fh:
             raw = fh.read()
     sha = hashlib.sha256(raw).hexdigest()
-    lines, codec, declared, repairs = decode(raw)
+    lines, codec, declared, repairs = decode(raw, charset)
     problems: list[str] = []
     joined: list[dict] = []
     records: list[Line] = []
