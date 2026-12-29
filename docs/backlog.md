@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento veintinueve fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento treinta y tres fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -1390,5 +1390,53 @@ y para que nadie las busque en el codigo del toolkit.
 **Como comprobarlo.** Una imagen inventada de 3448x3176: pedir `full/1150`, comprobar que llega a 1150 y que una linea de texto no se lee; pedir esa misma linea por region nativa y comprobar que si.
 
 **Coste.** S
+
+**Abierta**.
+
+## 130. Un PNG de 1 KB es un limite de peticiones, no una vue que falta
+
+**Que pasa.** Cuando el servidor frena las peticiones contesta con una imagen diminuta, del orden de un kilobyte y de pocos pixeles, con la misma pinta que una imagen buena. Hoy eso entra en el registro como vue descargada o como vue inexistente, y un barrido entero puede quedar marcado como negativo por un limite temporal. Pariente de la 110 y de la 128.
+
+**Que haria falta.** Que toda descarga mire el tamano y las dimensiones antes de dar la imagen por buena: por debajo de un umbral declarado es un senuelo, se descarta, se reintenta con una pausa de 10 a 15 segundos y, si sigue saliendo, la parada se nombra como limite, no como hueco. Nada de reintentar en bucle.
+
+**Como comprobarlo.** Un servidor local inventado que conteste tres veces con un PNG de 1 KB y luego con la imagen buena: la descarga tiene que reintentar espaciada y acabar con la imagen buena; y otro que solo conteste el senuelo, que tiene que salir con el limite nombrado y no como vue inexistente.
+
+**Coste.** S
+
+**Abierta**.
+
+## 131. A pagina reducida solo se lee la palabra del tipo de acto: regla de resolucion para lectores
+
+**Que pasa.** A una pagina servida reducida se puede certificar la palabra que abre el acta ("Mariage", "Sepulture") y poco mas: los apellidos del margen, que es donde suele estar el dato, no se certifican. Hoy cada lector decide por su cuenta cuando una lectura a pagina entera vale, y de ahi salen conclusiones apoyadas en una resolucion que no las sostiene. Pariente de la 77, la 115 y la 129.
+
+**Que haria falta.** Una pagina de lectura con la regla y una lista de comprobacion corta: a pagina entera se certifica el tipo de acto y nada mas; un apellido del margen, una edad o una fecha se leen a region nativa 1:1; si la hoja esta lavada, la palabra no se certifica y va a la lista de nativo. Que la regla viva en la guia de lectura, no en la cabeza de cada uno.
+
+**Como comprobarlo.** Una imagen inventada de un acta con el apellido solo en el margen: a pagina reducida la comprobacion tiene que dar el tipo de acto y no el apellido, y a region nativa los dos.
+
+**Coste.** S
+
+**Abierta**.
+
+## 132. Barrido de dos bandas: 5-52% y 48-95%, sin cortar el pie de pagina
+
+**Que pasa.** Una banda unica de la vue corta los pies de pagina, y en los pies hay actas enteras y firmas. Con dos bandas solapadas se cubre la hoja sin cortar nada, pero cuesta el doble de lecturas, asi que hace falta una regla escrita de cuando vale la pena y una lista de hojas lavadas que se mandan a lectura nativa. Pariente de la 70 y de la 113.
+
+**Que haria falta.** El metodo escrito: dos bandas (5-52% y 48-95%) por vue, la regla de que una hoja que no se descarta con claridad a esa resolucion no cuenta como leida y va a la lista de nativo, y la aritmetica de lecturas por tramo para poder decidir antes de empezar.
+
+**Como comprobarlo.** Una imagen inventada con un acta en el pie: con una banda el acta no aparece, con dos aparece una sola vez y sin partirse.
+
+**Coste.** M
+
+**Abierta**.
+
+## 133. Los cierres son por cuadernillo, no por ano: los rangos del catalogo son pista, no prueba
+
+**Que pasa.** Un tomo catalogado 1667-1746 puede llevar dentro un cuadernillo de 1708, y otro catalogado 1747-1774 tener actas de 1744. Los cuadernillos van desordenados y los cierres son por cuadernillo. Consecuencia practica: un ano que falta en el catalogo no cierra una punta, y uno que esta tampoco la abre. Pariente de la 62, la 63 y la 118.
+
+**Que haria falta.** La regla escrita y aplicada: cerrar una punta solo por motivo de acceso (libro no digitalizado, restringido, o laguna declarada por el propio archivo), nunca por un ano ausente del catalogo; y usar los rangos del catalogo solo como pista de donde mirar. Cuando se pueda, el mapa de anos se lee en la linea del acta a resolucion nativa, no por proporcion.
+
+**Como comprobarlo.** Un catalogo inventado que declare 1700-1750 para un tomo y una imagen de ese tomo fechada en 1698: la comprobacion no puede cerrar el ano 1698 por el catalogo, y el mapa tiene que salir del acta.
+
+**Coste.** M
 
 **Abierta**.
