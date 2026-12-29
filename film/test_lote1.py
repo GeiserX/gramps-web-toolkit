@@ -39,3 +39,18 @@ def test_viewer_view_n_is_api_index_n_minus_one(tmp_path, capsys):
                               '--base', str(base), '--rest', str(rest)]) == 0
         assert f'api_index\t{vue - 1}\nuuid\t{ids[vue - 1]}' in capsys.readouterr().out
     assert gwt_ad37.main(['vue', '--ark', 'abc123xyz456', '--vue', '18', '--base', str(base)]) == 1
+
+
+def test_ad41_url_builds_the_5mi_series_from_the_cote_alone(capsys):
+    # la serie 5 MI va por la Image API v2, con la ruta del fichero codificada y la anchura pedida
+    assert gwt_ad41.main(['url', '--fondo', '5mi', '--cote', 'DEMO-298_R096', '--vue', '1']) == 0
+    assert capsys.readouterr().out.strip() == (
+        'https://www.archives41.fr/iiif/2/%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_5_MI%2F'
+        'FRAD041_5_MI_298_R096%2FFRAD041_5_MI_298_R096_0001.jpg')
+    assert gwt_ad41.main(['url', '--fondo', '5mi', '--iiif', '--cote', 'DEMO-298_R096', '--vue', '12']) == 0
+    assert capsys.readouterr().out.strip().endswith('FRAD041_5_MI_298_R096_0012.jpg/full/1600,/0/default.jpg')
+
+
+def test_ad41_5mi_needs_a_cote_of_its_own_shape(capsys):
+    assert gwt_ad41.main(['url', '--fondo', '5mi', '--cote', 'DEMO-900/6', '--vue', '1']) == 2
+    assert 'NNN_RNNN' in capsys.readouterr().err

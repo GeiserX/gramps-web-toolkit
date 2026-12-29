@@ -1,4 +1,6 @@
-gwt_ad41.py | return f'{address}/full/max/0/default.jpg' | return address | the iiif request asks for the whole view
+gwt_ad41.py | return f'{address}/full/{size}/0/default.jpg' | return address | the iiif request asks for the whole view
 gwt_ad41.py | 'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT', '.JPG'), | 'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT', '.jpg'), | the e-depot serves .JPG
-gwt_ad41.py | '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg')} | '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.JPG')} | the greffe serves .jpg
-gwt_ad41.py | print(iiif_request(address) if a.iiif else address) | print(address) | --iiif gives the request
+gwt_ad41.py | '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg'), | '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.JPG'), | the greffe serves .jpg
+gwt_ad41.py | print(iiif_request(address, size) if a.iiif else address) | print(address) | --iiif gives the request
+gwt_ad41.py | size = FIVE_MI_SIZE if a.fondo == '5mi' else 'max' | size = 'max' | the 5 MI series asks a width, not max
+gwt_ad41.py | return f'{HOST}/iiif/2/{quote(path, safe="")}' | return f'{HOST}/iiif/2/{path}' | the 5 MI path goes encoded in the identifier

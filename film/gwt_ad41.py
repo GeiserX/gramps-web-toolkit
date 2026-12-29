@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 # The tool reads its siblings from a checkout: without them on the path, running it from anywhere but
@@ -182,23 +182,38 @@ FOLDER = re.compile(r'[A-Za-z0-9_-]{1,80}')
 # The extension is not the same in both fonds: the greffe serves .jpg and the e-depot .JPG, and asking with the
 # other one is a 404 that looks like a missing image.
 FONDS = {'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT', '.JPG'),
-         '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg')}
+         '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg'),
+         '5mi': ('FRAD041_5_MI', 'FRAD041_5_MI', '.jpg')}
+# The 5 MI series is served by the Image API v2 under the encoded path of the file, with no commune folder and
+# the size asked as a width (1600) instead of `max`; the cote is `NNN_RNNN` and does not follow the year.
+FIVE_MI = re.compile(r'(?:DEMO-)?(\d{1,3})_R(\d{1,3})', re.ASCII)
+FIVE_MI_DIR = '/data/files/ad41.diffusion/images/FRAD041_5_MI'
+FIVE_MI_SIZE = '1600,'
 
 
 def image_address(fonds, commune, cote, vue):
     """La direccion del servicio de imagen de una vista: unidad a tres cifras, vista a cuatro. No pide nada."""
-    m = COTE.fullmatch(cote)
-    if not m or not FOLDER.fullmatch(commune) or not 1 <= vue <= 9999:
+    if not 1 <= vue <= 9999:
+        raise Invalid('se requiere --cote SERIE/UNIDAD, --comuna como en la ruta del archivo y --vue 1-9999')
+    if fonds == '5mi':
+        m = FIVE_MI.fullmatch(cote or '')
+        if not m:
+            raise Invalid('the 5 MI series takes --cote NNN_RNNN, for example DEMO-298_R096, and --vue 1-9999')
+        unit = f'FRAD041_5_MI_{int(m[1]):03d}_R{int(m[2]):03d}'
+        path = f'{FIVE_MI_DIR}/{unit}/{unit}_{vue:04d}.jpg'
+        return f'{HOST}/iiif/2/{quote(path, safe="")}'
+    m = COTE.fullmatch(cote or '')
+    if not m or not FOLDER.fullmatch(commune or ''):
         raise Invalid('se requiere --cote SERIE/UNIDAD, --comuna como en la ruta del archivo y --vue 1-9999')
     folder, prefix, ext = FONDS[fonds]
     unit = f'{prefix}_{int(m[1]):03d}_{int(m[2]):03d}'
     return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}{ext}'
 
 
-def iiif_request(address):
+def iiif_request(address, size='max'):
     """The IIIF image request that opens the view at the size the server holds: what a reader opens from a cote
-    alone, with no ark, no catalogue and no browser."""
-    return f'{address}/full/max/0/default.jpg'
+    alone, with no ark, no catalogue and no browser. The 5 MI series asks for a width instead of `max`."""
+    return f'{address}/full/{size}/0/default.jpg'
 
 
 ARKS_FILE = 'arks.tsv'
@@ -508,7 +523,7 @@ def main(argv=None, *, opener=None, gate=None):
     q.add_argument('--json', action='store_true')
     q = s.add_parser('url', help='construir la dirección de imagen desde cota y vista, sin red', allow_abbrev=False)
     q.add_argument('--fondo', choices=sorted(FONDS), default='e-depot')
-    q.add_argument('--comuna', required=True, help='carpeta de la comuna tal como va en la ruta del archivo')
+    q.add_argument('--comuna', help='the commune folder as it goes in the file path (not used by the 5 MI series)')
     q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
     q.add_argument('--vue', type=int, required=True)
     q.add_argument('--iiif', action='store_true',
@@ -519,7 +534,8 @@ def main(argv=None, *, opener=None, gate=None):
     if a.cmd == 'url':
         try:
             address = image_address(a.fondo, a.comuna, a.cote, a.vue)
-            print(iiif_request(address) if a.iiif else address)
+            size = FIVE_MI_SIZE if a.fondo == '5mi' else 'max'
+            print(iiif_request(address, size) if a.iiif else address)
         except Invalid as exc:
             print(f'gwt-ad41: {exc}', file=sys.stderr)
             return 2
