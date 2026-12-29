@@ -9,9 +9,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_acts as A
 
-HEADER = ('card\ttype\tgiven\tsurname\tdate\tdate_iso\tfather\tmother\tstate\tcote\tark\turl\tfiliation\tzoom\tplace\tnotes\n')
+HEADER = ('card\ttype\tgiven\tsurname\tdate\tdate_iso\tfather\tmother\tstate\tcote\tark\turl\tfiliation\tzoom\tportales\tplace\tnotes\n')
 ROW = ('DEMO-1\t{kind}\tMarie\tMoron\t08/02/1724\t1724-02-08\t-\t-\tverificado-zoom\tDEMO-4E\tDEMO-ARK\tDEMO-URL\t-\t'
-       'img 71\tBoisseau\t{notes}\n')
+       'img 71\tfamilysearch\tBoisseau\t{notes}\n')
 
 
 def run(*argv):

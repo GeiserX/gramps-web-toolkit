@@ -1,0 +1,3 @@
+gwt_acts.py | if get('state') == 'verificado-zoom' and not portales: | if False: | a certified card with no portales would pass
+gwt_acts.py | if len(portales) > 1 and original not in ('si', 'no'): | if False: | two portals with the same entry would not have to say they are one original
+gwt_acts.py | if original and original not in ('si', 'no', 'unico'): | if False: | a verdict that is none of si, no or unico would pass

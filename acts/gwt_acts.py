@@ -18,6 +18,11 @@ url, filiation, zoom, place, notes, cote_ink. Only the columns below are require
               citation always keeps the catalogue cote; a drift is reported on stderr with the card id and both
               values, and it never rejects the card.
   zoom        required when state is verificado-zoom (the image or crop the identity lines were read on)
+  portales    required when state is verificado-zoom: the portals where the entry was looked for, separated by
+              ; or , . Two portals with the same entry are one original, so an act is not certified before
+              someone has looked in the others.
+  original    si (the portals hold one original), no (different acts) or unico (only one portal holds it);
+              required when portales names more than one portal
   republican  when set, date_iso must be what `gwt-dates` computes for it
 
 A card is rejected when a required column is empty, the state is unknown, "verificado-zoom" has no zoom or a
@@ -142,6 +147,35 @@ def zoom_problems(get):
 
 
 
+def cotejo_portales(value):
+    """The portals named on a card, folded to lowercase and without repeats: "FamilySearch" and " familysearch "
+    are one portal, not two."""
+    seen, out = set(), []
+    for name in re.split(r'[;,]', value or ''):
+        name = name.strip().lower()
+        if name and name not in seen:
+            seen.add(name)
+            out.append(name)
+    return out
+
+
+def cotejo_problems(get):
+    """A certified act says where it was looked for. Two portals holding the same entry are one original, so a card
+    that names two of them has to say whether they are one original, and no card is certified before someone has
+    looked in the other portals."""
+    out = []
+    portales = cotejo_portales(get('portales'))
+    original = get('original').strip().lower()
+    if get('state') == 'verificado-zoom' and not portales:
+        out.append('verificado-zoom needs portales: the portals where the entry was looked for')
+    if len(portales) > 1 and original not in ('si', 'no'):
+        out.append(f'portales names {len(portales)} portals: say original=si (one original) or original=no '
+                   f'(different acts), because two portals with the same entry are one original')
+    if original and original not in ('si', 'no', 'unico'):
+        out.append('original must be si, no or unico')
+    return out
+
+
 def source_problems(get, *, require_act_body=False):
     """Optional provenance fields cannot promote an index entry to a verified act."""
     out = []
@@ -187,6 +221,7 @@ def card_problems(card, *, require_act_body=False, min_line_px=0):
     out += zoom_problems(get)
     out += line_problems(get, min_line_px)
     out += republican_problems(get)
+    out += cotejo_problems(get)
     out += source_problems(get, require_act_body=require_act_body)
     return out
 

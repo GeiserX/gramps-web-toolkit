@@ -52,6 +52,8 @@ Every release has a **Change lists** heading. It names each change that makes a 
 - `gwt-act` refuses a transcript that does not name the native crop the identity lines were read on (`zoom`, for example `4x`). A transcription on its own never certifies an act: an automatic reading called a page "viudo" that the margin denies, and only the native crop settles it.
 
 - `gwt-act` requires a `cotejo` object: the portals where the entry was looked for and, when it names more than one, whether they hold one original (`si`) or different acts (`no`). Two portals with the same entry are one original, so an act is not certified before someone has looked for it in the other portals.
+
+- `gwt-acts check` rejects a `verificado-zoom` card with no `portales`: a certified act names the portals where the entry was looked for, and a card that names more than one has to say `original=si` (one original) or `original=no` (different acts), because two portals with the same entry are one original. A card that is not certified needs neither. Same rule as `gwt-act`, so a change list written by hand cannot skip the cotejo without its card failing first.
 - `gwt-book-queue --portadas STATE` gives each book the parish and the years its title page says in the `gwt-sweep` state instead of the sheet's, and names a sheet span the page contradicts (the page wins); `--exigir-portada` leaves out the books with no title page recorded and prints the command that records one, and a title page recorded but incomplete is counted on its own, naming the field it lacks. A `--portadas` file that cannot be read or is not JSON exits 2 naming it. Before, the queue took the catalogue label's years for the book. Offline.
 
 ### Change lists

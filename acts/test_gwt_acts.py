@@ -15,7 +15,7 @@ DUMP = {"objects": {
 
 BASE = dict(card="c1", type="nacimiento", given="Rosa Maria", surname="Marlot", date="9 mars 1771", date_iso="1771-03-09",
             republican="", father="", mother="", state="verificado-zoom", cote="6NUM0/000/001", ark="abc123def456",
-            url="https://example.org/ark:/1/abc123def456/uuid", filiation="fille de A et de B", zoom="crop p12 full/max",
+            url="https://example.org/ark:/1/abc123def456/uuid", filiation="fille de A et de B", zoom="crop p12 full/max", portales="familysearch", original="",
             place="Saint-Test", notes="")
 
 
@@ -25,6 +25,34 @@ def card(**kw):
 
 def verdict(c, dump='tree'):
     return A.check([c], DUMP if dump == 'tree' else dump)[0]
+
+
+def test_a_certified_card_names_the_portals_it_was_looked_for_in():
+    assert A.check([card(portales='')])[0][1] == 'rejected'
+    assert 'portales' in A.check([card(portales='')])[0][2]
+
+
+def test_two_portals_have_to_say_whether_they_hold_one_original():
+    dos = card(portales='familysearch;genae')
+    assert A.check([dos])[0][1] == 'rejected'
+    assert 'one original' in A.check([dos])[0][2]
+    assert A.check([card(portales='familysearch;genae', original='si')])[0][1] == 'ok'
+    assert A.check([card(portales='familysearch, genae', original='no')])[0][1] == 'ok'
+
+
+def test_portals_are_folded_and_deduplicated_before_counting():
+    assert A.check([card(portales='FamilySearch; familysearch ')])[0][1] == 'ok', 'one portal, written twice'
+    assert A.check([card(portales='FamilySearch;GENAE', original='unico')])[0][1] == 'rejected', \
+        'unico is a verdict about one portal only'
+
+
+def test_an_original_verdict_that_is_none_of_the_three_is_rejected():
+    out = A.check([card(original='quizas')])[0]
+    assert out[1] == 'rejected' and 'si, no or unico' in out[2]
+
+
+def test_a_card_that_is_not_certified_needs_no_portales():
+    assert A.check([card(state='dudoso', portales='')])[0][1] == 'ok'
 
 
 def test_a_complete_card_is_ok_without_a_tree():

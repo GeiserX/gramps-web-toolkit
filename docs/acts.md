@@ -43,7 +43,7 @@ A card whose `type` is a marriage (`boda`, `mariage`, `marriage`, `matrimonio`, 
 
 ## The card
 
-One row per act, with a header. Columns, in any order: `card`, `type`, `given`, `surname`, `date`, `date_iso`, `republican`, `father`, `mother`, `state`, `cote`, `ark`, `url`, `filiation`, `zoom`, `place`, `notes`.
+One row per act, with a header. Columns, in any order: `card`, `type`, `given`, `surname`, `date`, `date_iso`, `republican`, `father`, `mother`, `state`, `cote`, `ark`, `url`, `filiation`, `zoom`, `portales`, `original`, `place`, `notes`.
 
 The `type` names the act: `bautismo`, `nacimiento`, `entierro`, `defuncion`, `matricule`, and a marriage under `boda`, `mariage`, `marriage`, `matrimonio` or `casamiento` (a Marriage event). Any other type is rejected.
 
@@ -52,6 +52,11 @@ A card is **rejected** when:
 - `cote`, `ark`, `url`, `filiation` or `date_iso` is empty;
 - `state` is not `verificado-zoom`, `dudoso` or `por-confirmar-acta`;
 - `state` is `verificado-zoom` and `zoom` is empty (the crop the identity lines were read on), or a name carries a `(?)`;
+- `state` is `verificado-zoom` and `portales` is empty: a certified act says where the entry was looked for. The
+  portals are separated by `;` or `,` and read without case or repeats, so `FamilySearch` and ` familysearch ` are
+  one portal. When `portales` names more than one, `original` must say `si` (they hold one original) or `no`
+  (different acts), because two portals with the same entry are one original; `unico` is a verdict about one
+  portal only, and a card that is not certified needs neither column;
 - `republican` is set and `gwt-dates` does not give `date_iso` for it;
 - the date or the notes say "acte délivré" and `date_iso` does not start with `bef `: an issue date is not the date of the event.
 
