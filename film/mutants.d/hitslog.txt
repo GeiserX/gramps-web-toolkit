@@ -6,7 +6,7 @@ gwt_fulltext.py | if fresh_file: | if True: | the header is written once
 gwt_fulltext.py | fresh_file = not rows and not os.path.exists(path) | fresh_file = False | a new file gets a header
 gwt_fulltext.py | if tuple(reader.fieldnames or ()) != LOG_COLUMNS: | if False: | a file that is not a hits file is refused
 gwt_fulltext.py | return 0 if fresh else 1 | return 0 | nothing new exits 1
-gwt_fulltext.py | if len(cells) < 2 or not cells[0].strip().isdigit() or not cells[1].strip(): | if len(cells) < 2: | a batch line needs a numeric image and a name
-gwt_fulltext.py | if not args.image.isdigit(): | if False: | the image is a number
+gwt_fulltext.py | if len(cells) < 2 or not ascii_digits(cells[0].strip()) or not cells[1].strip(): | if len(cells) < 2: | a batch line needs a numeric image and a name
+gwt_fulltext.py | if not ascii_digits(args.image): | if False: | the image is a number
 gwt_fulltext.py | if not args.image or not args.name: | if False: | one hit needs an image and a name
 gwt_fulltext.py | if not line.strip(): | if False: | blank batch lines are skipped

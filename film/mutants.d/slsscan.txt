@@ -1,4 +1,4 @@
-gwt_fulltext.py | if len(parts) < 2 or not parts[0].isdigit(): | if len(parts) < 2: | the arkmap header line is skipped
+gwt_fulltext.py | if len(parts) < 2 or not ascii_digits(parts[0]): | if len(parts) < 2: | the arkmap header line is skipped
 gwt_fulltext.py | if args.desde <= n <= hasta: | if True: | the image range is applied
 gwt_fulltext.py | raise ValueError('no arkmap row falls in the --desde/--hasta range') | pass | an empty range exits 2
 gwt_fulltext.py | if args.pause < 1: | if args.pause < 0: | the image pause has a floor

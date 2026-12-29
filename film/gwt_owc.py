@@ -17,6 +17,8 @@ permission to open an image, and a locked film stays locked. Standard library on
 import argparse, json, re, sys
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from gwt_digits import ascii_digits
+
 WAYPOINT = re.compile(r'^[0-9A-Z]{4}-[0-9A-Z]{3,4}$')
 ARK = re.compile(r'(?:^|/)(3:1:[0-9A-Z]{4}-[0-9A-Z]{3,4}-[0-9A-Z]{2,4})(?=$|[?#/&])')
 IDS = re.compile(r'^\d{3,}(,\d{3,})*$')
@@ -49,7 +51,7 @@ def parse_owc(text):
         raise ValueError('bad waypoint code: four and three or four letters or digits, like 9ABC-123')
     if not IDS.match(ids):
         raise ValueError('bad path ids: comma-separated numbers')
-    if cc is not None and not cc.isdigit():
+    if cc is not None and not ascii_digits(cc):
         raise ValueError('bad collection: digits')
     path = ids.split(',')
     canon = f'{code}:{ids}' + (f'?cc={cc}' if cc else '')

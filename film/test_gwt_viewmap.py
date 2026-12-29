@@ -327,3 +327,29 @@ def test_portadillas_bad_input_fails_without_partial_results(tmp_path, capsys):
     assert not capsys.readouterr().out
     assert vm.main(args + ['--transcripts', str(tmp_path / 'missing')]) == 2
     assert not capsys.readouterr().out
+
+
+class AsciiOnly(unittest.TestCase):
+    """A number in the sheet is ASCII digits: a superscript or another script's digit is not one."""
+
+    def _sheet(self, vue, ano):
+        tmp = tempfile.NamedTemporaryFile(suffix='.tsv', delete=False, mode='w')
+        tmp.write('libro\tseccion\tvue\tano\nLIBRO-INVENTADO\tbautismos\t' + vue + '\t' + ano + '\n')
+        tmp.close()
+        self.addCleanup(os.unlink, tmp.name)
+        return tmp.name
+
+    def test_a_superscript_view_number_is_not_a_number(self):
+        code, _, err = run_err(['mapa', '--lecturas', self._sheet('2\u00b2', '1646')])
+        self.assertEqual(code, 2)
+        self.assertIn('vue o ano ilegibles', err)
+
+    def test_another_scripts_digits_are_not_a_number(self):
+        code, _, err = run_err(['mapa', '--lecturas', self._sheet('\u0662\u0661', '1646')])
+        self.assertEqual(code, 2)
+        self.assertIn('vue o ano ilegibles', err)
+
+    def test_a_year_of_another_script_is_not_a_year(self):
+        code, _, err = run_err(['mapa', '--lecturas', self._sheet('21', '\u0661\u0666\u0664\u0666')])
+        self.assertEqual(code, 2)
+        self.assertIn('vue o ano ilegibles', err)

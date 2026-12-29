@@ -20,6 +20,8 @@ or entierros. Offline, standard library only. Exit 0 on success, 1 when `siguien
 """
 import argparse, csv, json, os, re, sys, unicodedata
 
+from gwt_digits import ascii_digits
+
 MIN_YEAR, MAX_YEAR = 1400, 1950
 
 SECCIONES = ('bautismos', 'matrimonios', 'entierros')
@@ -39,8 +41,8 @@ def read_rows(path):
         ano = (row['ano'] or '').strip()
         dudosa = ano.endswith('?')
         ano = ano.rstrip('?').strip()
-        year = ano[:4] if ano[:4].isdigit() else ''
-        if row['seccion'] not in SECCIONES or not row['vue'].isdigit() or not year:
+        year = ano[:4] if ascii_digits(ano[:4]) else ''
+        if row['seccion'] not in SECCIONES or not ascii_digits(row['vue']) or not year:
             print(f'fila {n}: seccion desconocida, vue o ano ilegibles', file=sys.stderr)
             return None
         out.append({'libro': row['libro'], 'seccion': row['seccion'], 'vue': int(row['vue']),
@@ -228,7 +230,7 @@ def cmd_lee(args):
     added = unread = 0
     for name in names:
         stem = name[:-4]
-        if not stem.isdigit() or int(stem) < 1:
+        if not ascii_digits(stem) or int(stem) < 1:
             print(f'{name}: el nombre debe ser el numero de la vista', file=sys.stderr)
             unread += 1
             continue

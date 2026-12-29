@@ -33,6 +33,8 @@ import re
 import sys
 import unicodedata
 import urllib.parse
+
+from gwt_digits import ascii_digits
 from functools import lru_cache
 
 try:
@@ -253,14 +255,14 @@ def cmd_log(args):
                 if not line.strip():
                     continue
                 cells = line.rstrip('\n').split('\t')
-                if len(cells) < 2 or not cells[0].strip().isdigit() or not cells[1].strip():
+                if len(cells) < 2 or not ascii_digits(cells[0].strip()) or not cells[1].strip():
                     raise ValueError(f'line {number}: want image, name, phrase, note separated by tabs')
                 cells += [''] * (4 - len(cells))
                 new.append(dict(zip(LOG_COLUMNS, [args.group] + cells[:4])))
     else:
         if not args.image or not args.name:
             raise ValueError('give --image and --name, or --from FILE')
-        if not args.image.isdigit():
+        if not ascii_digits(args.image):
             raise ValueError('the image is a number: ' + args.image)
         new.append(dict(zip(LOG_COLUMNS, [args.group, args.image, args.name, args.phrase, args.note])))
     fresh, skipped = log_add(args.csv, new)
@@ -460,7 +462,7 @@ def cmd_sls_scan_js(args):
     with open(args.arkmap, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         for line in fh:
             parts = line.rstrip('\n').split('\t')
-            if len(parts) < 2 or not parts[0].isdigit():
+            if len(parts) < 2 or not ascii_digits(parts[0]):
                 continue
             n = int(parts[0])
             if args.desde <= n <= hasta:

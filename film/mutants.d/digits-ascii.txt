@@ -1,0 +1,4 @@
+# gwt-film: a number is ASCII digits, the only thing int() should be given. file | exact text | replacement | why
+gwt_digits.py |     return all('0' <= char <= '9' for char in text) |     return text.isdigit() | a superscript or another script's digits is not an image number
+gwt_viewmap.py | year = ano[:4] if ascii_digits(ano[:4]) else '' | year = ano[:4] if ano[:4].isdigit() else '' | the year of a view is ASCII digits
+gwt_viewmap.py | if row['seccion'] not in SECCIONES or not ascii_digits(row['vue']) or not year: | if row['seccion'] not in SECCIONES or not row['vue'].isdigit() or not year: | the view number of a row is ASCII digits
