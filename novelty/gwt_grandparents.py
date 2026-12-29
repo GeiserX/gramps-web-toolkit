@@ -16,7 +16,7 @@ different declared origins are flagged, and a missing one stays unknown, never f
 parish of the baptism. The search window is a heuristic to start looking, never a documentary bound. Standard
 library only. Exit 1 when it lists a couple, 0 when none, 2 on bad input.
 """
-import argparse, json, sys
+import argparse, csv, json, sys
 
 import gwt_sponsors as S
 from gwt_clues import fold
@@ -125,7 +125,7 @@ def main(argv=None):
         return 2
     try:
         rows = S.read_rows(a.rows)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, csv.Error) as e:
         print(f'gwt-grandparents: {e}', file=sys.stderr)
         return 2
     got = listing(rows, a.span, a.min_parent_age)

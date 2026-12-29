@@ -28,8 +28,8 @@ SECCIONES = ('bautismos', 'matrimonios', 'entierros')
 
 def read_rows(path):
     try:
-        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            rows = list(csv.DictReader(fh, delimiter='\t'))
+        with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+            rows = list(csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE))
     except OSError:
         print('no puedo leer ' + path, file=sys.stderr)
         return None
@@ -323,8 +323,8 @@ def cmd_portadillas(args):
 def read_table(path, columns):
     """Rows of a TSV with these columns, or None (with a message) when it cannot be used."""
     try:
-        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            rows = list(csv.DictReader(fh, delimiter='\t'))
+        with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+            rows = list(csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE))
     except OSError:
         print('no puedo leer ' + path, file=sys.stderr)
         return None

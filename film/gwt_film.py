@@ -904,8 +904,8 @@ def cmd_ark(args):
 def volumes(path, film, image):
     """(tomo, waypoint) of every row of the volumes table that holds this image of this film."""
     import csv
-    with open(path, encoding='utf-8', newline='') as fh:
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+    with open(path, encoding='utf-8-sig', newline='') as fh:
+        rows = list(csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE))
     try:
         return [(r['tomo'], r['waypoint']) for r in rows
                 if r['film'] == film and int(r['first']) <= image <= int(r['last'])]

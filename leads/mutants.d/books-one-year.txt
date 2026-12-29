@@ -1,0 +1,2 @@
+gwt_leads.py | if one: | if False: | a single year is not an unbounded window
+gwt_leads.py | if hit['book_fit'] != 'none' and bool( | if False and bool( | a book opened on one end of a window says it

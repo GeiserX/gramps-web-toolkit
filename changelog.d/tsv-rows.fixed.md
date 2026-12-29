@@ -1,0 +1,1 @@
+- A quote or a byte order mark in a cell no longer hides rows in the shared logs and input sheets; `gwt-coverage seen --book` matches whole words; `gwt-sponsors` says when it ignores a column.

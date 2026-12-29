@@ -35,8 +35,8 @@ def clean(v):
 def read(path):
     if not os.path.exists(path):
         return []
-    with open(path, encoding='utf-8', newline='') as f:
-        rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')]
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        rows = [r for r in csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE) if r and not r[0].startswith('#')]
     if rows and rows[0][0] == COLS[0]:
         rows = rows[1:]
     return [dict(zip(COLS, (r + [''] * len(COLS))[:len(COLS)])) for r in rows]
@@ -65,7 +65,7 @@ def add(path, row):
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
             f.seek(0)
-            rows = [dict(zip(COLS, r)) for r in csv.reader(f, delimiter='\t') if r and r[0] != COLS[0]]
+            rows = [dict(zip(COLS, r + [''] * len(COLS))) for r in csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE) if r and r[0] != COLS[0]]
             if any(_key(r) == _key(row) for r in rows):
                 return False
             f.seek(0, 2)

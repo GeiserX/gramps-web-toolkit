@@ -49,8 +49,8 @@ def overlap(x, y):
 def read(path):
     if not os.path.exists(path):
         return []
-    with open(path, encoding='utf-8', newline='') as f:
-        rd = csv.reader(f, delimiter='\t')
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        rd = csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
         rows = [r for r in rd if r and not r[0].startswith('#')]
     if rows and rows[0][:2] == HEAD[:2]:
         rows = rows[1:]
@@ -64,14 +64,14 @@ def add(path, row, check=True):
     if check and res == 'ilegible-tinta' and not re.fullmatch(r'[1-9][0-9]*', str(row.get('served_px', ''))):
         raise ValueError('ilegible-tinta needs --served-px, the width in pixels of the image read: ask for the face at 1:1 '
                          '(gwt-fetch iiif --image-base ... --native, or gwt-ad41 image --recorte) before calling it unreadable')
-    row = {c: str(row.get(c, '')).replace('\t', ' ').replace('\n', ' ') for c in COLS}
+    row = {c: ' '.join(str(row.get(c, '')).replace('\t', ' ').splitlines()) for c in COLS}
     row['result'] = res
     row['date'] = row['date'] or datetime.date.today().isoformat()
     with open(path, 'a+', encoding='utf-8', newline='') as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
             f.seek(0)
-            rows = [dict(zip(COLS, r)) for r in csv.reader(f, delimiter='\t') if r and r[0] != HEAD[0]]
+            rows = [dict(zip(COLS, r + [''] * len(COLS))) for r in csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE) if r and r[0] != HEAD[0]]
             key = lambda r: (r['book'].lower(), r['ark'], r['images'], r['result'])
             if any(key(r) == key(row) for r in rows):
                 return False
@@ -91,7 +91,8 @@ def seen(path, book='', ark='', images='', *, readings_only=False):
         raise ValueError('--readings-only requires --ark and an ordered positive image range in --images')
     out = []
     for r in read(path):
-        if book and book.lower() not in r['book'].lower():
+        # whole words: DEMO-1 is not DEMO-10
+        if book and not re.search(rf'(?<!\w){re.escape(book.lower())}(?!\w)', r['book'].lower()):
             continue
         if ark and r['ark'] != ark:
             continue
@@ -127,8 +128,8 @@ def main(argv=None):
         old = ['date', 'agent', 'branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'note']
         n = 0
         try:
-            with open(a2.from_file, encoding='utf-8', newline='') as f:
-                for r in csv.DictReader(f, delimiter='\t'):
+            with open(a2.from_file, encoding='utf-8-sig', newline='') as f:
+                for r in csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE):
                     if all(k in r for k in old[:9]):
                         n += add(a2.to_file, {k: r.get(k, '') for k in COLS}, check=False)
         except OSError as e:

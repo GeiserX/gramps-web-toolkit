@@ -1141,7 +1141,7 @@ def silent_blocks(calls, burst=6, window=180, cooldown=300):
 def read_calls(path):
     calls = []
     with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+        rows = list(csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE))
     for row in rows:
         try:
             when = datetime.datetime.fromisoformat(row['time'].strip())

@@ -84,8 +84,8 @@ def year_of(text):
 
 def read_rows(path):
     """The rows file as canonical dicts. A header with no known column is refused."""
-    with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-        rd = csv.DictReader(f, delimiter='\t')
+    with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        rd = csv.DictReader(f, delimiter='\t', strict=True)
         if not rd.fieldnames:
             raise ValueError(f'{path}: empty file')
         mapping = {}
@@ -95,6 +95,9 @@ def read_rows(path):
                 if fc in aliases:
                     mapping[col] = canon
                     break
+        for col in rd.fieldnames:
+            if col not in mapping:
+                print(f'gwt-sponsors: {path}: column {col!r} is not recognised and is ignored', file=sys.stderr)
         if not mapping:
             raise ValueError(f'{path}: no known column (child/hijo, father/padre, mother/madre, '
                              'godfather/padrino, godmother/madrina, date/fecha, book/libro, image/imagen)')
@@ -228,7 +231,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         rows = read_rows(a.rows)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, csv.Error) as e:
         print(f'gwt-sponsors: {e}', file=sys.stderr)
         return 2
     return _cmd_siblings(a, rows) if a.cmd == 'siblings' else _cmd_sponsors(a, rows)

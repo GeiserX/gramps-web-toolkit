@@ -88,8 +88,8 @@ def snippet(text, width=80):
 
 
 def read_rows(path):
-    with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-        rd = csv.DictReader(f, delimiter='\t')
+    with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        rd = csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
         if not rd.fieldnames:
             raise ValueError(f'{path}: empty file')
         rows = list(rd)

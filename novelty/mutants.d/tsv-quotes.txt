@@ -1,0 +1,2 @@
+gwt_coverage.py | (?<!\w){re.escape(book.lower())}(?!\w) | {re.escape(book.lower())} | DEMO-10 does not answer for DEMO-1
+gwt_sponsors.py | if col not in mapping: | if False: | a misspelled column is not dropped in silence

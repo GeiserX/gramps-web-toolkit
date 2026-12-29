@@ -72,8 +72,8 @@ def cell(text):
 def read_cards(path):
     """Cards from a TSV. A header name reads the same in any case and with space around it: a sheet that titles
     a column `Type` is a card sheet."""
-    with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        rows = list(csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE))
     for i, r in enumerate(rows, 1):
         for k, v in list(r.items()):
             low = k.strip().lower() if k else k

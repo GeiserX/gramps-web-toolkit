@@ -2057,13 +2057,19 @@ BOOK_RECORDS = ('birth', 'marriage', 'death')
 BOOK_FICHA_COLUMNS = ('book_fit', 'cote', 'book_years', 'book_archive', 'book_note', 'next', 'reason')
 MAX_SLICES = 3
 YEAR_RANGE = re.compile(r'(?<!\d)(\d{4})\s*-\s*(\d{4})(?!\d)')
+ONE_YEAR = re.compile(r'\s*-?\s*(\d{4})\s*-?\s*')
+ONE_END = 'ventana con un solo extremo: el acta puede estar fuera de este libro'
 PARISH_RANGE = re.compile(r'([^;()]+?)\s*\(\s*(\d{4})\s*-\s*(\d{4})\s*\)')
 PARISH_PREFIX = re.compile(r"^.*?\b(?:paroisse|parroquia)\s+(?:de\s+|d['’]\s*)?", re.IGNORECASE)
 NEEDS_PARISH = 'necesita parroquia'
 
 
 def window_of_text(text):
-    """The first YYYY-YYYY of a window text, never the years of a remark after it; None when there is none."""
+    """The first YYYY-YYYY of a window text, never the years of a remark after it. A year alone, with or without its
+    hyphen, is a window of that year. None when there is neither."""
+    one = ONE_YEAR.fullmatch(text or '')
+    if one:
+        return int(one.group(1)), int(one.group(1))
     m = YEAR_RANGE.search(text or '')
     if not m or int(m.group(2)) < int(m.group(1)):
         return None
@@ -2080,7 +2086,7 @@ def load_books(path):
     unknown = [c for c in header if c not in BOOK_COLUMNS + BOOK_OPTIONAL]
     if missing or unknown or len(set(header)) != len(header):
         raise BadInput(f"{path}: the columns are {', '.join(BOOK_COLUMNS)}, plus {', '.join(BOOK_OPTIONAL)}")
-    books = []
+    books, skipped = [], 0
     for n, row in enumerate(rows, 2):
         where = f'{path} line {n}'
         if row.get(None) is not None:
@@ -2089,7 +2095,12 @@ def load_books(path):
         if not any(row.values()):
             continue
         records = {r.strip() for r in row['records'].split(',') if r.strip()}
-        years = archive_years(row['years'], where)
+        try:
+            years, lacunae = (archive_years(row.get(c, ''), where) for c in ('years', 'lacunae'))
+        except BadInput as exc:
+            print(f'gwt-leads: {exc}; row skipped', file=sys.stderr)
+            skipped += 1
+            continue
         if not fold(row['place']) or not row['cote'] or len(years) != 1 or not records \
                 or records - set(BOOK_RECORDS):
             raise BadInput(f"{where}: needs a place, a cote, one YYYY-YYYY range in years and records among "
@@ -2098,17 +2109,29 @@ def load_books(path):
         for name, a, b in PARISH_RANGE.findall(row.get('note', '')):
             own[fold(PARISH_PREFIX.sub('', name))] = (int(a), int(b))
         books.append({'place': [fold(x) for x in row['place'].split(',')], 'cote': row['cote'], 'years': years[0],
-                      'records': records, 'lacunae': archive_years(row.get('lacunae', ''), where), 'own': own,
+                      'records': records, 'lacunae': lacunae, 'own': own,
                       'archive': row.get('archive', ''), 'note': row.get('note', '')})
+    if skipped and not books:
+        raise BadInput(f'{path}: no usable row, {skipped} skipped')
     return books
 
 
 def book_span(book, chain):
-    """The years the book covers for the parish of this place chain, or None when it is not its book. Names match
+    """The years the book covers for the parish heading this place chain, or None when it is not its book. Names match
     whole, never by call number or prefix. A range the note gives for the parish beats the volume's."""
     if chain[0] in book['own']:
         return book['own'][chain[0]]
     return book['years'] if chain[:len(book['place'])] == book['place'] else None
+
+
+def books_of(chain, act, books):
+    """(book, span) pairs of the first level of the chain that any book of this record names, the parish first."""
+    mine = [b for b in books if ACT_RECORD[act] in b['records']]
+    for level in range(len(chain)):
+        found = [(b, span) for b, span in ((b, book_span(b, chain[level:])) for b in mine) if span]
+        if found:
+            return found
+    return []
 
 
 def covered(span, lacunae):
@@ -2133,10 +2156,7 @@ def fit_books(parish, act, window_text, books):
     chain = [fold(x) for x in parish.split(',')]
     lo, hi = window
     pieces = []
-    for book in books:
-        span = book_span(book, chain) if ACT_RECORD[act] in book['records'] else None
-        if not span:
-            continue
+    for book, span in books_of(chain, act, books):
         hit = {'cote': book['cote'], 'book_years': f'{span[0]}-{span[1]}', 'book_archive': book['archive'],
                'book_note': book['note'], 'next': '', 'reason': ''}
         for a, b in covered(span, book['lacunae']):
@@ -2157,6 +2177,8 @@ def close_books(rows, books):
         text = f"{r['window_from'] or ''}-{r['window_to'] or ''}"
         for hit in fit_books(r['parish'], r['act'], text, books):
             row = dict(r, **{k: hit.get(k, '') for k in BOOK_FICHA_COLUMNS})
+            if hit['book_fit'] != 'none' and bool(r['window_from']) != bool(r['window_to']):
+                row['next'], row['reason'] = 'next-book', ONE_END
             if hit['book_fit'] == 'slice':
                 row['window_from'], row['window_to'] = hit['window']
                 row['key'] = f"{r['key']}:{fold(hit['cote'])}:{hit['window'][0]}"

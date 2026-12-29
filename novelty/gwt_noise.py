@@ -140,8 +140,8 @@ def _cmd_mixed(a, rules):
 def _hits(a):
     if a.surname:
         return [{'surname': a.surname, 'context': a.context}]
-    with open(a.infile, encoding='utf-8', newline='') as f:
-        rows = list(csv.DictReader(f, delimiter='\t'))
+    with open(a.infile, encoding='utf-8-sig', newline='') as f:
+        rows = list(csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE))
     if not rows or 'surname' not in rows[0]:
         raise ValueError('the file needs a header with a `surname` column (and `context`)')
     return rows

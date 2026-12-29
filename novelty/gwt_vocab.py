@@ -71,7 +71,7 @@ def read_rows(path):
     """(book, text) pairs of the rows file. Raises ValueError on a bad file."""
     try:
         with open(path, encoding='utf-8-sig') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            rows = list(csv.reader(f, delimiter='\t'))
+            rows = list(csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE))
     except OSError as e:
         raise ValueError(str(e))
     if not rows:
@@ -117,7 +117,7 @@ def read_acts(path):
     """(book, image, text) triples of the rows file, image column required. Raises ValueError on a bad file."""
     try:
         with open(path, encoding='utf-8-sig') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            rows = list(csv.reader(f, delimiter='\t'))
+            rows = list(csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE))
     except OSError as e:
         raise ValueError(str(e))
     if not rows:

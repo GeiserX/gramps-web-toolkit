@@ -87,7 +87,7 @@ def read_rows(path, cols):
     """The sheet grouped by image: {image: {'book': str, 'acts': [(date, text)]}}."""
     images = {}
     with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-        for row in csv.DictReader(f, delimiter='\t'):
+        for row in csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE):
             image = (row.get(cols['image']) or '').strip()
             text = (row.get(cols['text']) or '').strip()
             if not image or not text:
@@ -133,7 +133,7 @@ def read_fixes(path):
     """The corrections file: [(image, word, correction)]. A file without its three columns is refused."""
     try:
         with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            rd = csv.DictReader(f, delimiter='\t')
+            rd = csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
             cols = {}
             for col in rd.fieldnames or []:
                 fc = fold(col)
@@ -223,7 +223,7 @@ def cmd_resolve(args):
         return 2
     try:
         with open(args.rows, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            rd = csv.DictReader(f, delimiter='\t')
+            rd = csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
             fieldnames, rows = rd.fieldnames, list(rd)
     except OSError as e:
         print(f'gwt-doubts: {e}', file=sys.stderr)
@@ -239,7 +239,8 @@ def cmd_resolve(args):
             print(f'  {u}', file=sys.stderr)
         return 2
     with open(args.out, 'w', encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool writes the file its user names
-        w = csv.DictWriter(f, fieldnames=fieldnames, delimiter='\t', lineterminator='\n')
+        w = csv.DictWriter(f, fieldnames=fieldnames, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE,
+                           quotechar=None)
         w.writeheader()
         w.writerows(rows)
     print('image\tword\tcorrection\toccurrences')
@@ -265,7 +266,7 @@ def main(argv=None):
         ap.error('--rows and --outdir are required (or: gwt-doubts resolve --rows ROWS --fixes FIXES --out OUT)')
     try:
         with open(args.rows, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            fieldnames = csv.DictReader(f, delimiter='\t').fieldnames
+            fieldnames = csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE).fieldnames
     except OSError as e:
         print(f'gwt-doubts: {e}', file=sys.stderr)
         return 2

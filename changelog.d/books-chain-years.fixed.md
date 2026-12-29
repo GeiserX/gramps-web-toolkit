@@ -1,0 +1,1 @@
+- `gwt-leads --books` tries every level of the place chain, the parish first, and skips a row with non-numeric years instead of stopping.

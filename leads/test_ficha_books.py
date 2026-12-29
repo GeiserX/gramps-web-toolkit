@@ -83,3 +83,27 @@ def test_a_bad_sheet_stops(tmp_path):
 def test_a_ficha_that_needs_a_parish_says_so(tmp_path):
     [r] = fit(tmp_path, '1701-1710', 'necesita parroquia (Saint-Demo)')
     assert (r['book_fit'], r['reason']) == ('none', 'necesita parroquia')
+
+
+@pytest.mark.parametrize('parish', ['Eglise Demo, Saint-Demo, Departement Demo',
+                                    'Pays Demo, Departement Demo, Saint-Demo'])
+def test_a_later_level_of_the_chain_names_the_parish(tmp_path, parish):
+    assert fit(tmp_path, '1701-1710', parish)[0]['cote'] == 'DEMO-1'
+
+
+def test_the_first_level_that_names_a_book_wins(tmp_path):
+    sheet = HEAD + 'Val-Demo\tDEMO-7\t1600-1650\tbirth\t\t\t\nSaint-Demo\tDEMO-1\t1700-1750\tbirth\t\t\t\n'
+    [r] = L.fit_books('Val-Demo, Saint-Demo', 'baptism', '1701-1710', books(tmp_path, sheet))
+    assert (r['book_fit'], r['reason']) == ('none', 'ningun libro solapa la ventana')
+
+
+@pytest.mark.parametrize('cells', ['1793-An 10\tbirth\t\t', '1700-1750\tbirth\t\tAn 3'])
+def test_a_row_with_unreadable_years_is_skipped_with_a_warning(tmp_path, capsys, cells):
+    got = books(tmp_path, SHEET + f'Val-Demo\tDEMO-9\t{cells}\t\n')
+    assert [b['cote'] for b in got] == ['DEMO-1', 'DEMO-2', 'DEMO-3']
+    assert 'line 5' in capsys.readouterr().err
+
+
+def test_a_sheet_with_no_usable_row_stops(tmp_path):
+    with pytest.raises(L.BadInput, match='no usable row'):
+        books(tmp_path, HEAD + 'Val-Demo\tDEMO-9\t1793-An 10\tbirth\t\t\t\n')

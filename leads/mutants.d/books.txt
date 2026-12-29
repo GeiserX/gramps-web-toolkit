@@ -3,3 +3,5 @@ gwt_leads.py | return book['years'] if chain[:len(book['place'])] == book['place
 gwt_leads.py | if not parish or NEEDS_PARISH in fold(parish): | if not parish: | a ficha that needs a parish is never openable
 gwt_leads.py | for a, b in covered(span, book['lacunae']): | for a, b in [span]: | a lacuna takes its years out
 gwt_leads.py | if chain[0] in book['own']: | if False: | the range of the parish beats the volume
+gwt_leads.py | for level in range(len(chain)): | for level in range(1): | a parish written after another level still opens its book
+gwt_leads.py | if skipped and not books: | if False: | a sheet where every row was skipped is not an empty sheet
