@@ -114,3 +114,19 @@ def test_an_update_with_a_rendered_date_is_verified(tmp_path, year, lands):
     else:
         with pytest.raises(ApiError, match="readback differs"):
             client.update(event)
+
+
+def test_revert_covers_ignores_server_rendered_date_text():
+    from gwt_apply.revert import _same
+    written = {
+        "_class": "Event", "handle": "h1", "gramps_id": "E0001", "type": "Birth",
+        "date": {"_class": "Date", "calendar": 0, "modifier": 1, "quality": 1, "dateval": [0, 0, 1717, False], "text": ""},
+    }
+    live = {
+        "_class": "Event", "handle": "h1", "gramps_id": "E0001", "type": "Birth",
+        "date": {"_class": "Date", "calendar": 0, "modifier": 1, "quality": 1, "dateval": [0, 0, 1717, False],
+                 "text": "est before 1717", "sortval": 2348200, "newyear": 0},
+    }
+    assert _same(live, written)
+    edited = {**live, "date": {**live["date"], "dateval": [0, 0, 1718, False]}}
+    assert not _same(edited, written)

@@ -344,10 +344,10 @@ def changed_rows(pkgs, base):
 
 
 def _annotate(text):
-    """Show `text` as an error on the GitHub checks page, which reads workflow commands from both output streams. It goes
-    to stderr, so the report on stdout stays the same everywhere. Folding the text leaves no CR or LF to escape."""
+    """Show `text` as an error on the GitHub checks page via stdout workflow commands. Folding the text leaves no CR or
+    LF to escape, so only `%` needs escaping."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        print("::error::" + " ".join(text.split()).replace("%", "%25"), file=sys.stderr, flush=True)
+        print("::error::" + " ".join(text.split()).replace("%", "%25"), flush=True)
 
 
 def run_mutants(pkgs, part=(1, 1), base=None):

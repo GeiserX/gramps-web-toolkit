@@ -20,6 +20,7 @@ def setup_repo(tmp_path, monkeypatch, test):
     (pkg / "value.py").write_text("VALUE = 1\n")
     (pkg / "test_value.py").write_text(test)
     (pkg / "mutants.txt").write_text("value.py | VALUE = 1 | VALUE = 1 | no-op control\n")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(runner, "ROOT", tmp_path)
     monkeypatch.setattr(runner, "PYTEST", [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"])
     return pkg

@@ -7,7 +7,7 @@ KILLS = "from value import VALUE\ndef test_value():\n    assert VALUE == 1\n"
 
 
 def errors(capsys):
-    return [line for line in capsys.readouterr().err.splitlines() if "::" in line]
+    return [line for line in capsys.readouterr().out.splitlines() if line.startswith("::")]
 
 
 @pytest.mark.parametrize("value", [None, "", "false"])
@@ -28,7 +28,7 @@ def test_nothing_is_annotated_outside_github(value, monkeypatch, capsys):
 def test_an_annotation_is_one_escaped_line(text, line, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     runner._annotate(text)
-    assert capsys.readouterr() == ("", line + "\n")
+    assert capsys.readouterr() == (line + "\n", "")
 
 
 def test_a_survivor_is_annotated(tmp_path, monkeypatch, capsys):

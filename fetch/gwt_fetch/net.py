@@ -7,7 +7,9 @@ from urllib.parse import urlsplit
 
 import requests
 
-USER_AGENT = "gwt-fetch/0.1 (+https://github.com/GeiserX/gramps-web-toolkit)"
+# Some portals (Antenati) refuse a user agent that does not start with "Mozilla/5.0";
+# the "compatible" form still names the tool honestly.
+USER_AGENT = "Mozilla/5.0 (compatible; gwt-fetch/0.1; +https://github.com/GeiserX/gramps-web-toolkit)"
 RETRY_STATUS = {500, 502, 503, 504}
 
 

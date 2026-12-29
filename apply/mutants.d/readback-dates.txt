@@ -12,3 +12,4 @@ gwt_apply/client.py | if not any(values): | if True: | a date with values does n
 gwt_apply/client.py | row["text"] = text | pass | the text of a text-only date must match
 gwt_apply/client.py | if date.get("newyear"): | if False: | another new-year day is another date
 gwt_apply/client.py | if date.get("format") is not None: | if False: | a display format someone set is a mismatch
+gwt_apply/revert.py | if "dateval" in written and "modifier" in written: | if False: | revert treats server-rendered date text as another edit

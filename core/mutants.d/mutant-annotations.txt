@@ -1,0 +1,4 @@
+../.github/scripts/run_tests.py | if os.environ.get("GITHUB_ACTIONS") == "true": | if False: | surviving mutants never emit GitHub annotations
+../.github/scripts/run_tests.py | if os.environ.get("GITHUB_ACTIONS") == "true": | if True: | annotations print outside GitHub Actions
+../.github/scripts/run_tests.py | " ".join(text.split()).replace("%", "%25") | " ".join(text.split()) | percent signs in annotations are not escaped
+../.github/scripts/run_tests.py | _annotate(f"SURVIVED {where}: {why}") | pass | a surviving mutant is not annotated

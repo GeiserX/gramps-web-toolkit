@@ -83,7 +83,7 @@ def test_archive_manifest_and_image_headers(portal, prefix, www, tmp_path, monke
         sent.append(request.url)
         assert request.headers["Referer"] == portal
         agent = request.headers["User-Agent"]
-        assert agent.startswith("gwt-fetch/") and "Mozilla" not in agent
+        assert agent == net.USER_AGENT and "gwt-fetch/" in agent and "gramps-web-toolkit" in agent
         if request.url == manifest:
             canvas = {"images": [{"resource": {"@id": image}}]}
             return Resp(json.dumps({"sequences": [{"canvases": [canvas]}]}), "application/json")
