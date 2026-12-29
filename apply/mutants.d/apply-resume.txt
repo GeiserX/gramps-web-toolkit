@@ -1,4 +1,4 @@
-gwt_apply/client.py | row.pop("sortval", None) | pass | a computed sort value does not invalidate the written date
+gwt_apply/client.py | if k not in ("sortval", "year", "text", "newyear", "format")} | if k not in ("year", "text", "newyear", "format")} | a computed sort value does not invalidate the written date
 gwt_apply/client.py | if row.get(role) == "": | if False: | an empty spouse slot reads as null or an empty string
 gwt_apply/cli.py | removals[key] != prior.get(key) | False | an edited removal cannot claim an earlier write by key alone
 gwt_apply/cli.py | spouse_cuts[key] = (before["handle"], before[role]) | pass | an interrupted unlink still owes its reason note

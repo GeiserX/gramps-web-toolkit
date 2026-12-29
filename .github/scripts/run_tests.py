@@ -343,12 +343,20 @@ def changed_rows(pkgs, base):
     return new.union(near)
 
 
+def _annotate(text):
+    """Show `text` as an error on the GitHub checks page, which reads workflow commands from both output streams. It goes
+    to stderr, so the report on stdout stays the same everywhere. Folding the text leaves no CR or LF to escape."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print("::error::" + " ".join(text.split()).replace("%", "%25"), file=sys.stderr, flush=True)
+
+
 def run_mutants(pkgs, part=(1, 1), base=None):
     total = killed = seen = 0
     problems = row_problems(pkgs)
     if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
         for p in problems:
             print(f"FAIL {p}", flush=True)
+            _annotate(f"FAIL {p}")
         print(f"{len(problems)} mutants rows cannot apply; no mutant was run")
         return len(problems)
     wanted = changed_rows(pkgs, base) if base is not None else None
@@ -391,6 +399,7 @@ def run_mutants(pkgs, part=(1, 1), base=None):
             total += 1
             if r.returncode == 0:
                 print(f"SURVIVED {where}: {why}", flush=True)
+                _annotate(f"SURVIVED {where}: {why}")
             elif r.returncode == 1:
                 killed += 1
                 print(f"killed   {where}", flush=True)
@@ -398,6 +407,7 @@ def run_mutants(pkgs, part=(1, 1), base=None):
                 problems.append(f"{where}: pytest exit {r.returncode}, not a test failure:\n{summary(r.stdout + r.stderr)}")
     for p in problems:
         print(f"FAIL {p}", flush=True)
+        _annotate(f"FAIL {p}")
     print(f"{total} mutants, {killed} killed")
     return (total - killed) + len(problems)
 
