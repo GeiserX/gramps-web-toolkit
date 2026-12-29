@@ -9,9 +9,19 @@ def test_ad41_url_pads_unit_to_three_and_view_to_four(capsys):
     assert gwt_ad41.main(['url', '--comuna', 'EXAMPLEVILLE', '--cote', 'DEMO-900/6', '--vue', '10']) == 0
     assert capsys.readouterr().out.strip() == (
         'https://www.archives41.fr/iiif/FRAD041_E_DEPOT/EXAMPLEVILLE/FRAD041_E_DEPOT_900_006/'
-        'FRAD041_E_DEPOT_900_006_0010.jpg')
+        'FRAD041_E_DEPOT_900_006_0010.JPG')  # the e-depot serves .JPG, the greffe .jpg
     assert gwt_ad41.main(['url', '--fondo', '4e', '--comuna', 'X', '--cote', 'DEMO-12/34', '--vue', '1']) == 0
     assert '/FRAD041_REGPAROI/X/FRAD041_4_E_012_034/FRAD041_4_E_012_034_0001.jpg' in capsys.readouterr().out
+
+
+def test_ad41_url_can_give_the_whole_iiif_request_from_the_cote_alone(capsys):
+    # la vista se abre desde la cota, sin ark ni catalogo ni navegador
+    assert gwt_ad41.main(['url', '--iiif', '--comuna', 'EXAMPLEVILLE', '--cote', 'DEMO-900/6', '--vue', '10']) == 0
+    assert capsys.readouterr().out.strip() == (
+        'https://www.archives41.fr/iiif/FRAD041_E_DEPOT/EXAMPLEVILLE/FRAD041_E_DEPOT_900_006/'
+        'FRAD041_E_DEPOT_900_006_0010.JPG/full/max/0/default.jpg')
+    assert gwt_ad41.main(['url', '--iiif', '--fondo', '4e', '--comuna', 'X', '--cote', 'DEMO-12/34', '--vue', '1']) == 0
+    assert capsys.readouterr().out.strip().endswith('FRAD041_4_E_012_034_0001.jpg/full/max/0/default.jpg')
 
 
 def test_ad41_url_refuses_what_is_not_a_cote(capsys):

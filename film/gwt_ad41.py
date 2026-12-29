@@ -176,7 +176,10 @@ def image_request(service, dimensions, region):
 
 COTE = re.compile(r'(?:DEMO-)?(\d{1,3})/(\d{1,3})', re.ASCII)  # DEMO-: cotes inventadas de los ejemplos
 FOLDER = re.compile(r'[A-Za-z0-9_-]{1,80}')
-FONDS = {'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT'), '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E')}
+# The extension is not the same in both fonds: the greffe serves .jpg and the e-depot .JPG, and asking with the
+# other one is a 404 that looks like a missing image.
+FONDS = {'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT', '.JPG'),
+         '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg')}
 
 
 def image_address(fonds, commune, cote, vue):
@@ -184,9 +187,15 @@ def image_address(fonds, commune, cote, vue):
     m = COTE.fullmatch(cote)
     if not m or not FOLDER.fullmatch(commune) or not 1 <= vue <= 9999:
         raise Invalid('se requiere --cote SERIE/UNIDAD, --comuna como en la ruta del archivo y --vue 1-9999')
-    folder, prefix = FONDS[fonds]
+    folder, prefix, ext = FONDS[fonds]
     unit = f'{prefix}_{int(m[1]):03d}_{int(m[2]):03d}'
-    return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}.jpg'
+    return f'{HOST}/iiif/{folder}/{commune}/{unit}/{unit}_{vue:04d}{ext}'
+
+
+def iiif_request(address):
+    """The IIIF image request that opens the view at the size the server holds: what a reader opens from a cote
+    alone, with no ark, no catalogue and no browser."""
+    return f'{address}/full/max/0/default.jpg'
 
 
 ARKS_FILE = 'arks.tsv'
@@ -499,12 +508,15 @@ def main(argv=None, *, opener=None, gate=None):
     q.add_argument('--comuna', required=True, help='carpeta de la comuna tal como va en la ruta del archivo')
     q.add_argument('--cote', required=True, help='SERIE/UNIDAD, p. ej. DEMO-900/6')
     q.add_argument('--vue', type=int, required=True)
+    q.add_argument('--iiif', action='store_true',
+                   help='la peticion IIIF completa (/full/max/0/default.jpg), la que abre la vista')
     a = p.parse_args(argv)
     if a.cmd == 'ark':
         return ark_command(a)
     if a.cmd == 'url':
         try:
-            print(image_address(a.fondo, a.comuna, a.cote, a.vue))
+            address = image_address(a.fondo, a.comuna, a.cote, a.vue)
+            print(iiif_request(address) if a.iiif else address)
         except Invalid as exc:
             print(f'gwt-ad41: {exc}', file=sys.stderr)
             return 2
