@@ -34,6 +34,8 @@ REFUSAL_SQUARE = 0.9
 def _looks_like_text(p: Path) -> bool:
     with p.open("rb") as fh:
         sample = fh.read(256)
+    if sample.startswith(b"%PDF-"):
+        return False
     if sample.lstrip().startswith(b"<"):
         return True
     try:

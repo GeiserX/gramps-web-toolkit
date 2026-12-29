@@ -202,3 +202,16 @@ def test_run_counts_refused_and_blank_views_separately(tmp_path, capsys):
         "gwt-fetch viewmap: 7 views, 1 below 0.55x median",
         "gwt-fetch viewmap: 2 refused views",
     ]
+
+
+def test_valid_ascii_header_pdf_is_not_refused_while_html_as_pdf_is(tmp_path):
+    pdf_bytes = b"%PDF-1.4\n% created by test PDF writer\n" + (b"1 0 obj << /Type /Catalog >> endobj\n" * 12) + b"\x00\xff" * 4000
+    (tmp_path / "001.pdf").write_bytes(pdf_bytes)
+    (tmp_path / "002.pdf").write_bytes(pdf_bytes)
+    (tmp_path / "003.pdf").write_bytes(b"<html><body>403 Forbidden</body></html>")
+    (tmp_path / "004.pdf").write_bytes(b"Request forbidden by administrative rules")
+    by_file = {row["file"]: row for row in viewmap.rows(tmp_path, 0.55)}
+    assert by_file["001.pdf"]["flag"] == ""
+    assert by_file["002.pdf"]["flag"] == ""
+    assert by_file["003.pdf"]["flag"] == "refused"
+    assert by_file["004.pdf"]["flag"] == "refused"

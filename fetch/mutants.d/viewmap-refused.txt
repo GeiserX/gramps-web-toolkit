@@ -11,3 +11,4 @@ gwt_fetch/viewmap.py | except ImportError: | except ValueError: | Without Pillow
 gwt_fetch/viewmap.py | if row["flag"] == "suspect_blank": | if True: | A zero median clears the refusal flag.
 gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"] == "suspect_blank") | flagged = sum(1 for row in data if row["flag"]) | The blank count includes refused views.
 gwt_fetch/viewmap.py | if refused: | if False: | The report omits the refusal count.
+gwt_fetch/viewmap.py | if sample.startswith(b"%PDF-"): | if False: | A valid PDF with an ASCII header is flagged as refused.
