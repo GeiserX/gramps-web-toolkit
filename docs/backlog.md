@@ -1475,7 +1475,7 @@ y para que nadie las busque en el codigo del toolkit.
 
 **Coste.** M
 
-**Abierta**.
+**Abierta**: el guardian de lugar entra en `gwt-book-queue --exigir-lugar` (un libro sin lugar queda en cuarentena y no se usa, y el de otra comuna se rechaza, los dos contados en stderr); queda el pais en la hoja de libros y la cuarentena visible en la propia cola.
 
 ## 137. El mismo asiento en dos portales ya es un original en el libro; falta que la cola lo sepa
 

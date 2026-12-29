@@ -23,6 +23,34 @@ def books(*rows):
             for r in rows]
 
 
+class PlaceGuard(unittest.TestCase):
+    def test_a_book_of_the_persons_own_parish_is_accepted(self):
+        self.assertEqual(Q.place_verdict('Villa Inventada A', 'villa inventada a'), ('accept', 'ok'))
+
+    def test_a_book_that_names_no_place_is_quarantined_not_dropped(self):
+        self.assertEqual(Q.place_verdict('', 'Villa Inventada A'), ('quarantine', 'book-place-unresolved'))
+
+    def test_a_book_of_another_commune_is_rejected(self):
+        self.assertEqual(Q.place_verdict('Villa Inventada B', 'Villa Inventada A'), ('reject', 'place-mismatch'))
+
+    def test_a_book_of_another_country_is_rejected_when_both_sides_name_one(self):
+        self.assertEqual(Q.place_verdict('Villa Inventada A', 'Villa Inventada A', 'FR', 'ES'),
+                         ('reject', 'country-mismatch'))
+
+    def test_with_no_parish_on_the_person_side_there_is_nothing_to_compare(self):
+        self.assertEqual(Q.place_verdict('Villa Inventada A', ''), ('accept', 'parish-unknown'))
+
+    def test_guarded_candidates_leave_out_the_book_with_no_place(self):
+        b = books(('B1', '', 1850, 1900, 100), ('B2', 'Villa Inventada A', 1850, 1900, 100))
+        got = Q.guarded_candidates(b, person('P1', 1860, place='Villa Inventada A'))
+        self.assertEqual([x['book'] for x in got], ['B2'])
+
+    def test_guarded_candidates_keep_the_unknown_book_when_the_person_brings_no_parish(self):
+        b = books(('B1', '', 1850, 1900, 100))
+        got = Q.guarded_candidates(b, person('P1', 1860))
+        self.assertEqual([x['book'] for x in got], ['B1'])
+
+
 class Queue(unittest.TestCase):
     def test_a_book_covering_the_year_with_a_margin_of_five_is_a_candidate(self):
         b = books(('B1', '', 1850, 1900, 100))

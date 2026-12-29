@@ -215,6 +215,25 @@ def same_place(book, place):
     return not book['place'] or not place or fold(book['place']) == fold(place)
 
 
+def place_verdict(book_place, person_place, book_country='', person_country=''):
+    """Whether a book may be queued for a person by place alone: `accept`, `reject` or `quarantine`, and the reason.
+
+    A folio is worth opening only when the book is of the person's own parish, so an unknown place on the book's side
+    is not a match: it goes to quarantine, held with its reason instead of dropped. A book of another commune, or of
+    another country when both sides name one, is rejected. With no parish on the person's side there is nothing to
+    compare, so the book is accepted here and `--exigir-parroquia` is what decides; `same_place` stays the older,
+    permissive test for the listings that predate this guard."""
+    if not fold(person_place):
+        return 'accept', 'parish-unknown'
+    if not fold(book_place):
+        return 'quarantine', 'book-place-unresolved'
+    if fold(book_place) != fold(person_place):
+        return 'reject', 'place-mismatch'
+    if fold(book_country) and fold(person_country) and fold(book_country) != fold(person_country):
+        return 'reject', 'country-mismatch'
+    return 'accept', 'ok'
+
+
 # A year taken from an act of the person itself is a date; any other comes from a relative's act, so it is a guess
 # and the window it opens is a conjecture.
 ACT_RULES = ('baptism', 'age-in-act', 'burial')
@@ -240,6 +259,14 @@ def applicable_missing(book, row):
 def candidates(books, row):
     year, place = row['hint']['year'], row['hint']['place']
     return [b for b in books if covers(b, year) and same_place(b, place) and applicable_missing(b, row)]
+
+
+def guarded_candidates(books, row):
+    """The candidates a reader may open: the same filter, with a book of unknown place left out when the person
+    brings a parish (see `place_verdict`). The book of another commune was already left out by `same_place`."""
+    year, place = row['hint']['year'], row['hint']['place']
+    return [b for b in books if covers(b, year) and applicable_missing(b, row)
+            and place_verdict(b['place'], place)[0] == 'accept']
 
 
 def next_image(log, book, year):
@@ -482,6 +509,26 @@ def run(args):
     if repeated:
         print(f'gwt-book-queue: {len(repeated)} id(s) repeated in the list: the first row of each is kept '
               f'({", ".join(repeated[:5])})', file=sys.stderr)
+    if getattr(args, 'exigir_lugar', False):
+        by_book = {b['book']: b for b in books}
+        kept, quarantine, rejected = [], [], []
+        for row in rows:
+            book = by_book.get(row['book']) or {}
+            verdict, reason = place_verdict(book.get('place') or '', row.get('lugar') or '',
+                                            book.get('country') or '', row.get('country') or '')
+            if verdict == 'accept':
+                kept.append(row)
+            elif verdict == 'quarantine':
+                quarantine.append((row, reason))
+            else:
+                rejected.append((row, reason))
+        rows = kept
+        if quarantine:
+            print(f'gwt-book-queue: {len(quarantine)} row(s) in quarantine, book with no place: '
+                  f'{quarantine[0][1]}', file=sys.stderr)
+        if rejected:
+            print(f'gwt-book-queue: {len(rejected)} row(s) rejected, book of another place: '
+                  f'{rejected[0][1]}', file=sys.stderr)
     if getattr(args, 'exigir_parroquia', False):
         con = [r for r in rows if r.get('lugar')]
         sin = {r['person'] for r in rows if not r.get('lugar')}
@@ -570,6 +617,9 @@ def main(argv=None):
     p.add_argument('--limite', type=int, help='with --ready, only the first N folios still to be opened')
     p.add_argument('--exigir-parroquia', action='store_true', dest='exigir_parroquia',
                    help='leaves out the rows whose person brings no parish, and counts them on stderr')
+    p.add_argument('--exigir-lugar', action='store_true', dest='exigir_lugar',
+                   help='leaves out the rows whose book names no place, and the books of another place, counting '
+                        'each side on stderr: a book of unknown place is quarantined, not used (see place_verdict)')
     p.add_argument('--ready', action='store_true',
                    help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
                         'the next view first')
