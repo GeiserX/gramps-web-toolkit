@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento diecinueve fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento veintisiete fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -14,6 +14,9 @@ Origen de cada bloque: las tandas del coordinador y del escritor de Gramps (17),
 codigo y de lo que salio mal esa tarde, y las de los lectores de Marvera (10), FamilySearch (11), Almarzo (10)
 y Lumbre/Quirell (7) y Villazul (5, sin la que ya estaba en la lista). Las de Claude son las de la revision
 propia, marcadas aqui como tales.
+
+El bloque eslavo (entradas 120 a 127) sale de la pregunta de si el toolkit vale para genealogia eslava. Lo que ya
+funciona hoy va dicho en cada entrada, para no volver a comprobarlo.
 
 La ultima tanda es la ronda de friccion de la noche de los cinco lectores (entradas 107 a 119), ya deduplicada
 contra lo anterior: lo que repetia una entrada vieja se dice en la entrada nueva como pariente y no suma otra.
@@ -1269,3 +1272,99 @@ y para que nadie las busque en el codigo del toolkit.
 - **`/tmp` no sobrevive entre tandas.** Se perdieron las claves de deduplicacion, los feeds y lo pendiente. Lo que haya que conservar va a un directorio de proyecto.
 - **El vigilante de Telegram machaca la linea base.** Su `scan.py` escribe "unverified" sobre el ultimo valor bueno. Es del vigilante, no del toolkit.
 - **El RSS de YouTube (cuatro canales) contesta 503 con un UA honesto**, y la pagina del canal no da URL ni fecha exacta. Queda como fuente no fiable, no como fallo a arreglar.
+
+## 120. Un GEDCOM con codificacion cirilica antigua se lee como cp1252 y los nombres salen en mojibake
+
+**Que pasa.** El lector de GEDCOM mapea `ANSI` a cp1252 e `IBMPC` a cp437, y no conoce cp1251, koi8-r, cp866 ni ISO-8859-5. Un GEDCOM ruso exportado con `CHAR ANSI` en cp1251 se lee sin un solo aviso: el nombre inventado `Иван /Иванов/` sale como `Èâàí /Èâàíîâ/`, `ged.repairs` queda vacio y el arbol importa con datos plausibles y falsos. El mismo fichero en UTF-8 mal declarado si se rescata y se reporta, asi que el hueco es solo el de las codificaciones cirilicas.
+
+**Que haria falta.** Anadir cp1251, koi8-r, cp866 e ISO-8859-5 a la tabla; cuando la declarada sea cp1252 o cp437 y la linea traiga bytes altos, probar las candidatas y puntuar por letras cirilicas; y reportar siempre la eleccion como reparacion con el codec, nunca cambiarla en silencio. Una opcion `--charset` para cuando el fichero miente.
+
+**Como comprobarlo.** El mismo GEDCOM inventado en cp1251, koi8-r y UTF-8: los tres tienen que dar `Иван /Иванов/`, y un fichero cp1252 con una `é` tiene que seguir leyendose como cp1252.
+
+**Coste.** M
+
+**Abierta**.
+
+## 121. `gwt-check` cuenta las fechas julianas y no las usa: un arbol del Imperio ruso se queda sin comprobaciones
+
+**Que pasa.** `check/gwt_check/dates.py` dice que un calendario que no sea gregoriano o republicano frances da None: se cuenta, no se adivina. Con un arbol fechado a la vieja usanza (hasta 1918 en Rusia) eso significa que esas fechas no entran en ninguna comprobacion de contradiccion, y el recuento no dice que el arbol se ha quedado medio sin comprobar.
+
+**Que haria falta.** Convertir juliano a gregoriano con el desfase del siglo y decir en el informe cuantas fechas se han leido asi y en que calendario estaban.
+
+**Como comprobarlo.** Un volcado inventado con `@#DJULIAN@ 11 FEB 1700` y su equivalente gregoriano: la comprobacion tiene que usar las dos y no contar ninguna como ilegible.
+
+**Coste.** M
+
+**Abierta**.
+
+## 122. Falta convertir entre juliano y gregoriano, y falta la regla de la fecha doble
+
+**Que pasa.** `gwt-calendario --juliana` calcula la Pascua juliana y `gwt-dates` convierte lo republicano, pero no hay una orden que pase un dia juliano a gregoriano ni al reves. El desfase no es constante (10 dias en 1700, 11 en 1800, 12 en 1900, 13 desde 1918) y una fecha doble ("11/22 febrero 1700") se puede guardar mal sin que nada lo note.
+
+**Que haria falta.** `gwt-dates j2g` y `g2j` con el desfase calculado, y una regla escrita de que se guarda: el dia tal como lo escribio el escriba, con el calendario declarado, y la conversion en una nota. Nunca dos fechas para el mismo acto sin decirlo.
+
+**Como comprobarlo.** Cuatro fechas inventadas, una por siglo (1700, 1800, 1900 y 1918), ida y vuelta; y una fecha doble que tiene que salir marcada.
+
+**Coste.** M
+
+**Abierta**.
+
+## 123. Los tipos de acta en ruso no se reconocen
+
+**Que pasa.** Las listas de tipos de acta son `birth` / `nacimiento` / `naissance` y compañia. Un arbol ruso con `рождение`, `брак` o `смерть` no cae en ningun grupo conocido, asi que los informes que buscan bautismos o matrimonios lo ven vacio y no avisan.
+
+**Que haria falta.** Las listas por idioma en un solo sitio, con las palabras rusas, ucranianas y polacas; y que un tipo desconocido se cuente y se diga, en vez de desaparecer.
+
+**Como comprobarlo.** Un volcado inventado con tres tipos en ruso: los tres tienen que caer en su grupo, y un cuarto tipo inventado tiene que salir como desconocido.
+
+**Coste.** S
+
+**Abierta**.
+
+## 124. Los meses y las fechas escritas en ruso no se leen
+
+**Que pasa.** `gwt-dates` lee meses franceses y las abreviaturas `7bre`-`10bre`; un acta que dice `11 февраля 1700` no se parsea. En un archivo eslavo eso deja la fecha en texto libre y fuera de toda comparacion.
+
+**Que haria falta.** Los meses en ruso, polaco y ucraniano en el mismo parser, con el calendario declarado cuando el acta lo diga.
+
+**Como comprobarlo.** `gwt-dates parse "11 февраля 1700"` y la misma fecha en polaco; y una fecha en ruso imposible (32 de febrero) que tiene que fallar con exit 2.
+
+**Coste.** S
+
+**Abierta**.
+
+## 125. Иванов, Иванова y Ивановы son la misma familia y el toolkit las trata como tres
+
+**Que pasa.** Los informes que comparan apellidos lo hacen como cadenas: la hija `Иванова`, el padre `Иванов` y la casa `Ивановы` no se reconocen como la misma familia, asi que `gwt-siblings`, `gwt-novelty` y `gwt-leads` pierden el parecido justo donde el arbol eslavo lo tiene.
+
+**Que haria falta.** Una comparacion que quite la terminacion de genero y numero (`-ов/-ова/-овы`, `-ский/-ская`, `-ин/-ина`) y avise del parecido diciendo la terminacion. Nunca fusionar sola: proponer y que decida quien lee.
+
+**Como comprobarlo.** Tres apellidos inventados con las tres terminaciones, que tienen que salir como parecido, y dos apellidos distintos que no.
+
+**Coste.** M
+
+**Abierta**.
+
+## 126. Falta transliteracion para citar un acta a un lector en latin
+
+**Que pasa.** Una cita de un acta rusa se queda en cirilico, y quien la busca en un catalogo en latin no la encuentra. Hoy se translitera a mano, con el sistema que se acuerde cada uno, y dos lectores escriben el mismo apellido de dos formas.
+
+**Que haria falta.** Transliteracion declarada (ISO 9 y BGN/PCGN) en una orden, con el sistema escrito en la propia cita para que se sepa cual se uso.
+
+**Como comprobarlo.** Un apellido inventado con `ё`, `й`, `ж` y `щ`: dos salidas distintas y las dos estables.
+
+**Coste.** S
+
+**Abierta**.
+
+## 127. Falta una ruta de archivo eslavo en `fetch/`
+
+**Que pasa.** `gwt-fetch` tiene rutas para archivos españoles y franceses; para un libro metrico ruso, ucraniano o polaco se baja a mano, sin el trato que ya esta resuelto aqui: UA honesto, una peticion por vue con pausa, y parada nombrada ante un muro anti-robot.
+
+**Que haria falta.** Una ruta por archivo, elegida con quien lo use, con el mismo contrato de siempre: nada de resolver muros, y un exit que nombre el muro cuando lo haya.
+
+**Como comprobarlo.** Una unidad inventada servida en local con las tres respuestas (200, 404 y muro) y el exit esperado en cada una.
+
+**Coste.** L
+
+**Abierta**.
