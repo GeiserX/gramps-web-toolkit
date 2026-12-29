@@ -174,7 +174,10 @@ def read_books(path):
 
 def read_candidates(path):
     with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+        reader = csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE)
+        if 'person' not in (reader.fieldnames or []):
+            raise ValueError(f'{path}: needs a header with a `person` column')
+        rows = list(reader)
     ids = [(r.get('person') or '').strip() for r in rows]
     return [i for i in ids if i]
 

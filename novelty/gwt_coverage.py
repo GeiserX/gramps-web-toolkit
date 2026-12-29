@@ -64,6 +64,8 @@ def add(path, row, check=True):
     if check and res == 'ilegible-tinta' and not re.fullmatch(r'[1-9][0-9]*', str(row.get('served_px', ''))):
         raise ValueError('ilegible-tinta needs --served-px, the width in pixels of the image read: ask for the face at 1:1 '
                          '(gwt-fetch iiif --image-base ... --native, or gwt-ad41 image --recorte) before calling it unreadable')
+    if check and not (str(row.get('book', '')).strip() or str(row.get('ark', '')).strip()):
+        raise ValueError('say what was read: --book or --ark')
     row = {c: ' '.join(str(row.get(c, '')).replace('\t', ' ').splitlines()) for c in COLS}
     row['result'] = res
     row['date'] = row['date'] or datetime.date.today().isoformat()

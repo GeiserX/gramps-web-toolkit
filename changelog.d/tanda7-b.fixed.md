@@ -1,0 +1,1 @@
+- `gwt-siblings --candidates` stops on a file without a `person` column; `gwt-coverage add` needs `--book` or `--ark`.

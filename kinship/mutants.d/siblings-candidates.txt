@@ -1,0 +1,1 @@
+gwt_siblings.py | if 'person' not in (reader.fieldnames or []): | if False: | a misspelled header is not an empty list

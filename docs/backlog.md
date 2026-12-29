@@ -1057,7 +1057,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
-**Abierta**.
+**Cerrada** (#946).
 
 ## 103. `gwt-coverage add` acepta una fila sin libro ni imagen
 
@@ -1067,7 +1067,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** S
 
-**Abierta**.
+**Cerrada** (#946).
 
 ## 104. El resto de lectores de TSV sigue interpretando comillas
 
