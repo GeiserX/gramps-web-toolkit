@@ -51,3 +51,18 @@ Every reading and reader given is preserved in the output (`readings`, a copy of
 TSV columns: `link_id`, `candidate_id`, `stage`, `index_url`, `name_in_index`, `date_in_index`, `locality`, `parish`, `book`, `page`, `cote`, `ark`, `image_url`, `date_iso`, `filiation`, `state`, `zoom`, `readers`, `readings`, `missing`, `blockers`, `problems`, `next_steps`. Cells have no tab or newline and a leading `=`, `+`, `-` or `@` is neutralised. The JSON holds the same records with lists kept as lists.
 
 `date_iso` and `filiation` are copied only from the candidate or the evidence (`date_iso`, `filiation` keys), exactly as provided, or left empty. They are never taken from the index date or from readings, and never guessed. When empty (or `date_iso` is not a valid date), `blockers` says so; `blockers` always also states that human writer review is pending. `gwt-acts` will reject a card until a person adds them from the act.
+
+## The «Fuente» link of a Genae card is a template, not an identifier
+
+Checked on a live card set: different entries of the same parish and year cite the same «Fuente» URL, and entries of
+the same house cite different collections. So the link says where the search was made, not which entry it is. The book, the page and the image must come from the card's own fields (`book`, `page`, `ark`,
+`image_url` in the input), never from that link, and a card whose only address is the template link is not an
+address: leave `ark` and `image_url` empty and let `blockers` say so.
+
+## Genae is read by hand
+
+`genae.org/robots.txt` disallows automated access (`Disallow: /`, with a short allow-list that includes the help
+pages; `/registro/` is allowed only to Facebook's link previewer). So the toolkit makes no request
+to Genae at all: `gwt read genae` refuses, and the pattern that respects the file is the one this page follows, the
+one `geneanet/` follows too: save the page by hand, then process it offline. What was already read stays as an index;
+an entry that is needed is opened by a person, one at a time, in a normal browser.
