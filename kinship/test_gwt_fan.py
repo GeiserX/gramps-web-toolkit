@@ -445,7 +445,7 @@ class ColourTest(Base):
     def test_a_colourless_png_is_refused_and_a_colourful_one_passes(self):
         with self.assertRaises(SystemExit) as refused:
             F.check_png(self.png('gris.png', False))
-        self.assertIn('no se entrega', str(refused.exception))
+        self.assertIn('not delivering', str(refused.exception))
         share, colours = F.check_png(self.png('color.png', True))
         self.assertGreaterEqual(share, F.MIN_SATURATED)
         self.assertGreaterEqual(colours, F.MIN_COLOURS)
@@ -461,7 +461,7 @@ class ColourTest(Base):
         im.save(path)
         with self.assertRaises(SystemExit) as refused:
             F.check_png(path)
-        self.assertIn('colores distintos', str(refused.exception))
+        self.assertIn('distinct colours', str(refused.exception))
 
     def test_a_png_with_a_wide_palette_but_almost_no_colour_is_refused(self):
         """Casi todo gris con una paleta ancha: solo lo caza la proporción de color, no el conteo."""
@@ -480,7 +480,7 @@ class ColourTest(Base):
         self.assertLess(share, F.MIN_SATURATED)
         with self.assertRaises(SystemExit) as refused:
             F.check_png(path)
-        self.assertIn('llevan color', str(refused.exception))
+        self.assertIn('carry colour', str(refused.exception))
 
     def test_a_rasteriser_that_drops_the_fills_leaves_no_file_behind(self):
         png = self.path('fan.png')

@@ -1,0 +1,1 @@
+- The two refusals `gwt-fan` raises before it delivers a rasterised fan are in English: the one for a PNG that has lost the colour (with the share of coloured pixels, the palette and both thresholds) and the one for a PNG that is cropped or shrunk against the SVG. The test assertions that name them follow. No flag, column name, JSON key or exit code changes.

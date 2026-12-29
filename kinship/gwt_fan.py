@@ -994,9 +994,9 @@ def check_png(path, min_saturated=MIN_SATURATED, min_colours=MIN_COLOURS):
     share, colours = png_colour_stats(path)
     if share < min_saturated or colours < min_colours:
         raise SystemExit(
-            f'gwt-fan: no se entrega {path}: {share * 100:.2f}% de los píxeles muestreados llevan color '
-            f'(hace falta {min_saturated * 100:.2f}%) y hay {colours} colores distintos (hacen falta {min_colours}). '
-            'El rasterizador ha tirado los rellenos: el SVG está bien y el PNG no. Prueba otro rasterizador.')
+            f'gwt-fan: not delivering {path}: {share * 100:.2f}% of the sampled pixels carry colour '
+            f'({min_saturated * 100:.2f}% needed) and there are {colours} distinct colours ({min_colours} needed). '
+            'The rasteriser dropped the fills: the SVG is fine and the PNG is not. Try another rasteriser.')
     return share, colours
 
 
@@ -1012,8 +1012,9 @@ def check_size(svg_path, png_path):
         w, h = im.size
     sx, sy = w / want_w, h / want_h
     if min(sx, sy) < 0.99 or abs(sx - sy) > 0.01 * max(sx, sy):
-        raise SystemExit(f'gwt-fan: no se entrega {png_path}: mide {w}x{h} y el SVG mide {want_w:.0f}x{want_h:.0f}: '
-                         'está recortado o reducido. Rasteriza el SVG entero, sin una ventana de tamaño fijo.')
+        raise SystemExit(f'gwt-fan: not delivering {png_path}: it measures {w}x{h} and the SVG measures '
+                         f'{want_w:.0f}x{want_h:.0f}: it is cropped or shrunk. Rasterise the whole SVG, with no '
+                         'fixed-size window.')
 
 
 def rasterise(svg_path, png_path):
