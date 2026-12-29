@@ -13,6 +13,7 @@ reopens on its own, and counts as a failed attempt.
   gwt-queue done --id ID --token T --result hit [--evidence F]
   gwt-queue fail --id ID --token T [--note why]          back off, or park the task after --max-tries attempts
   gwt-queue release --id ID --token T [--retry-after M]  nothing ran (a gate pause, a shutdown): give the try back
+  gwt-queue next [--kind K] [--source S]          when the next task becomes claimable: now, wait <iso> <s>, or empty
   gwt-queue list [--status S] [--person KEY] [--lane L] [--result R]
   gwt-queue report [--limit N]                           the open-leads report: what is due, by priority
   gwt-queue stats
@@ -302,6 +303,15 @@ def claimable(r, now, kind=None, source=None):
     due = parse_iso(r['next_at'])
     if due and due > now:
         return False
+    if kind and r['kind'] != kind:
+        return False
+    if source and key(source) != key(r['source']):
+        return False
+    return True
+
+
+def matches(r, kind=None, source=None):
+    """Whether r is of the kind and source a lane asked for, whatever its status or due time."""
     if kind and r['kind'] != kind:
         return False
     if source and key(source) != key(r['source']):
@@ -1064,6 +1074,9 @@ def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is th
                      help='maximum due rows printed (non-negative, default 20)')
 
     sub.add_parser('stats', help='counts by status, kind, source and lane')
+    nx = sub.add_parser('next', help='when the next task becomes claimable, so a lane waits exactly that long')
+    nx.add_argument('--kind', choices=KINDS)
+    nx.add_argument('--source')
     pair = sub.add_parser('ready-pair', help='rank a local readiness snapshot, without claiming or changing the queue')
     pair.add_argument('snapshot', help='local JSON snapshot, not a queue file')
     pair.add_argument('--parallel', type=int, choices=range(1, 6), metavar='N',
@@ -1241,7 +1254,7 @@ def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is th
         holder['rows'] = rows
         return rows, 0
     if os.path.exists(args.queue):
-        with_queue(args.queue, read_only, write=args.cmd in ('report', 'stats'))
+        with_queue(args.queue, read_only, write=args.cmd in ('report', 'stats', 'next'))
     rows = holder['rows']
 
     if args.cmd == 'list':
@@ -1255,6 +1268,20 @@ def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is th
             if args.result and r['result'] != args.result:
                 continue
             print_row(r)
+        return 0
+
+    if args.cmd == 'next':
+        now = datetime.datetime.now(datetime.timezone.utc)
+        due = [r for r in rows if claimable(r, now, args.kind, args.source)]
+        later = [r for r in rows if r['status'] == 'open' and matches(r, args.kind, args.source)
+                 and not claimable(r, now, args.kind, args.source)]
+        when = min((parse_iso(r['next_at']) for r in later if parse_iso(r['next_at'])), default=None)
+        if due:
+            print(f'now\t{len(due)}\t-\t-')
+        elif when is None:
+            print('empty\t0\t-\t-')
+        else:
+            print(f"wait\t0\t{utc_iso(when)}\t{max(0, int((when - now).total_seconds()))}")
         return 0
 
     if args.cmd == 'report':

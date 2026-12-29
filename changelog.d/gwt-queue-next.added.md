@@ -1,0 +1,1 @@
+Adds `gwt-queue next` to `gwt-queue`: a lane whose `claim` came back with nothing due asks when its next task becomes claimable and gets `now <n>`, `wait <iso> <seconds>` (the earliest cool-down or back-off end) or `empty`, with the same `--kind` and `--source` filters as `claim`. A lane waits exactly that long instead of polling in a loop or stopping while work is still coming.

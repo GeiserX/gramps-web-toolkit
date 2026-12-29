@@ -1084,3 +1084,48 @@ class SeedBooksTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NextDue(unittest.TestCase):
+    """A lane with nothing to claim is told when something will be claimable, so it waits exactly that long instead
+    of polling in a loop or stopping for good."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, 'cola.tsv')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def add(self, *extra):
+        return run('--queue', self.path, 'add', '--person', 'Ana Velande Almarzo', '--kind', 'sweep',
+                   '--source', 'familysearch', '--query', 'ana velande 1850', *extra)
+
+    def next_line(self, *extra):
+        code, out, _ = run('--queue', self.path, 'next', *extra)
+        self.assertEqual(code, 0)
+        return out.strip().split('\t')
+
+    def in_minutes(self, minutes):
+        return (datetime.datetime.now(datetime.timezone.utc)
+                + datetime.timedelta(minutes=minutes)).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+    def test_a_task_due_now_says_now(self):
+        self.add()
+        self.assertEqual(self.next_line()[:2], ['now', '1'])
+
+    def test_a_cooling_task_says_when_it_is_due(self):
+        when = self.in_minutes(30)
+        self.add('--next-at', when)
+        what, due, at, wait = self.next_line()
+        self.assertEqual((what, due), ('wait', '0'))
+        self.assertEqual(at, when)
+        self.assertGreater(int(wait), 0)
+        self.assertLessEqual(int(wait), 30 * 60)
+
+    def test_an_empty_queue_says_empty(self):
+        self.assertEqual(self.next_line()[0], 'empty')
+
+    def test_a_cooling_task_of_another_source_does_not_count(self):
+        self.add('--next-at', self.in_minutes(30))
+        self.assertEqual(self.next_line('--source', 'geneanet')[0], 'empty')
