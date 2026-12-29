@@ -30,5 +30,5 @@ def test_a_screen_box_becomes_image_pixels_on_both_axes():
 
 def test_the_box_is_clipped_and_uneven_scales_are_warned():
     code, out, err = run('--caja', '800,0,200,100', '--pantalla', '0,0,900,500', '--tamano', '2700x1800')
-    assert (code, out) == (0, '2400,0,300,360') and 'no coinciden' in err
+    assert (code, out) == (0, '2400,0,300,360') and 'do not match' in err
     assert run('--caja', '950,0,10,10', '--pantalla', '0,0,900,600', '--tamano', '2700x1800')[0] == 2

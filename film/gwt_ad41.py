@@ -189,7 +189,7 @@ def screen_region(box, shown, size):
     right = min(size[0], round((box[0] + box[2] - shown[0]) * fx))
     bottom = min(size[1], round((box[1] + box[3] - shown[1]) * fy))
     if right <= left or bottom <= top:
-        raise Invalid('la caja cae fuera de la imagen')
+        raise Invalid('the box falls outside the image')
     return (left, top, right - left, bottom - top), (fx, fy)
 
 
@@ -203,13 +203,13 @@ def box_command(a):
         box, shown, size = numbers(a.caja, 4), numbers(a.pantalla, 4), [int(v) for v in numbers(a.tamano, 2)]
         region, (fx, fy) = screen_region(box, shown, size)
     except (Invalid, ValueError) as exc:
-        print(f'gwt-ad41: {exc or "--caja y --pantalla son x,y,ancho,alto; --tamano es ANCHOxALTO"}', file=sys.stderr)
+        print(f'gwt-ad41: {exc or "--caja and --pantalla are x,y,width,height; --tamano is WIDTHxHEIGHT"}', file=sys.stderr)
         return 2
     if abs(fx - fy) > 0.01 * fx:
-        print(f'gwt-ad41: aviso: la escala horizontal ({fx:.3f}) y la vertical ({fy:.3f}) no coinciden: '
-              'mida --pantalla sobre la imagen entera', file=sys.stderr)
+        print(f'gwt-ad41: warning: the horizontal scale ({fx:.3f}) and the vertical one ({fy:.3f}) do not match: '
+              'measure --pantalla over the whole image', file=sys.stderr)
     if region[2] * region[3] > PIXEL_LIMIT:
-        print(f'gwt-ad41: aviso: la region pasa de {PIXEL_LIMIT} pixeles; --recorte la rechazara', file=sys.stderr)
+        print(f'gwt-ad41: warning: the region is over {PIXEL_LIMIT} pixels; --recorte will refuse it', file=sys.stderr)
     print(','.join(map(str, region)))
     return 0
 

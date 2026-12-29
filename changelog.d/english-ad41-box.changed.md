@@ -1,0 +1,1 @@
+- `gwt-ad41 views` and `gwt-ad41 box`: their program messages are in English. The refusal for a box that falls outside the image, the shape reminder for `--caja`, `--pantalla` and `--tamano`, and the two warnings (a horizontal and vertical scale that do not match, and a region over the pixel limit) now read in English like the rest of the toolkit.
