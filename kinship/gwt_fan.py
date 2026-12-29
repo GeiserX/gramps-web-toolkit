@@ -967,7 +967,8 @@ MIN_COLOURS = 200          # colores distintos en la muestra
 
 
 def png_colour_stats(path):
-    """(proporción con color, colores distintos) de un PNG, por muestreo. OSError si no se puede leer."""
+    """(share with colour, distinct colours) of a PNG, by sampling. OSError when it cannot be read.
+"""
     from PIL import Image
     im = Image.open(path).convert('RGB')
     w, h = im.size
@@ -985,12 +986,12 @@ def png_colour_stats(path):
 
 
 def check_png(path, min_saturated=MIN_SATURATED, min_colours=MIN_COLOURS):
-    """Se niega a entregar un abanico rasterizado que ha perdido el color.
+    """It refuses to hand over a rasterised fan that has lost the colour.
 
-    Un rasterizador que tira todos los rellenos sigue escribiendo un PNG oscuro y plausible con las etiquetas en su
-    sitio: el abanico parece entregado y no lleva ni el color de las ramas ni el ámbar. Contar el color es la prueba;
-    un borde más grueso solo tapa el síntoma. Los dos umbrales cuentan: el PNG malo del 28-XII pasaba el de colores.
-    """
+    A rasteriser that drops every fill still writes a dark, plausible PNG with the labels in place: the fan
+    looks delivered and carries neither the colour of the branches nor the amber. Counting the colour is the
+    proof; a thicker border only hides the symptom. Both thresholds count: the bad PNG of 28-XII passed the
+    colour one."""
     share, colours = png_colour_stats(path)
     if share < min_saturated or colours < min_colours:
         raise SystemExit(
@@ -1001,7 +1002,8 @@ def check_png(path, min_saturated=MIN_SATURATED, min_colours=MIN_COLOURS):
 
 
 def check_size(svg_path, png_path):
-    """Se niega a entregar un PNG recortado: tiene que guardar las proporciones del SVG y no ser menor que él."""
+    """It refuses to hand over a cropped PNG: it has to keep the proportions of the SVG and be no smaller than it.
+"""
     from PIL import Image
     root = ET.parse(svg_path).getroot()
     box = (root.get('viewBox') or '').split()
@@ -1018,7 +1020,8 @@ def check_size(svg_path, png_path):
 
 
 def rasterise(svg_path, png_path):
-    """Escribe el PNG con el rasterizador externo y comprueba el color antes de que lo vea nadie."""
+    """It writes the PNG with the external rasteriser and checks the colour before anyone sees it.
+"""
     try:
         subprocess.run([RASTERISER, svg_path, png_path], check=True, capture_output=True)
     except FileNotFoundError:

@@ -598,9 +598,10 @@ def unrecorded(seen, total):
 
 
 def view_states(rows, total=None):
-    """Cada vista de un libro en uno de tres estados: `leida` (hay acta), `no leida` (se abrio y no habia acta: su
-    nota dice lo que se leyo) y `sin abrir` (no hay registro). Las dos primeras van con su fecha y su nota, que es
-    donde el lector apunto las caras que leyo; las que faltan van contadas y en tramos, para no llenar la pagina."""
+    """Every vue of a book in one of three states: `leida` (there is an act), `no leida` (it was opened and
+    there was no act: its note says what was read) and `sin abrir` (there is no record). The first two come with
+    their date and their note, which is where the reader wrote down the faces read; the missing ones come counted
+    and in stretches, so the page does not fill up."""
     states = {}
     for r in rows:
         try:

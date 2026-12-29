@@ -1,4 +1,5 @@
-"""Cruce privado y reproducible de registros ya transcritos de boda y bautismo."""
+"""Private, reproducible cross-check of wedding and baptism records already transcribed.
+"""
 from calendar import monthrange
 from collections import defaultdict
 from contextlib import contextmanager

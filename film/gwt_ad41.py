@@ -242,7 +242,8 @@ FIVE_MI_SIZE = '1600,'
 
 
 def image_address(fonds, commune, cote, vue):
-    """La direccion del servicio de imagen de una vista: unidad a tres cifras, vista a cuatro. No pide nada."""
+    """The address of the image service of a vue: unit to three digits, vue to four. It asks for nothing.
+"""
     if not 1 <= vue <= 9999:
         raise Invalid('--cote SERIE/UNIDAD, --comuna as in the file path and --vue 1-9999 are required')
     if fonds == '5mi':

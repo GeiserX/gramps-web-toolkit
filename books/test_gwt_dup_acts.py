@@ -99,7 +99,7 @@ def sheet(path, rows, header='book\tplace\tportal\n'):
 
 
 class PortalsTest(unittest.TestCase):
-    """La misma acta vista por dos portales es un original, no dos: la columna portal del catalogo lo dice."""
+    """The same act seen through two portals is one original, not two: the catalogue's portal column says so."""
 
     def test_two_portals_with_the_same_words_are_one_original(self):
         with tempfile.TemporaryDirectory() as tmp:

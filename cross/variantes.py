@@ -1,13 +1,11 @@
-"""Variantes ortograficas para la comprobacion "nuevo" y cache por cota.
+"""Spelling variants for the "nuevo" check, and a cache by cote.
 
-Solo sirve para encontrar CANDIDATOS al cruzar un nombre contra la lista
-"ya consta". Nunca une personas ni apellidos: el resultado es una pista
-("posible variante"), no una identidad. Lovar/Levar/Lobar se mantienen
-como grafias distintas salvo que el usuario las declare equivalentes.
+It only serves to find CANDIDATES when crossing a name against the "ya consta" list. It never joins people
+or surnames: the result is a lead ("posible variante"), not an identity. Lovar/Levar/Lobar stay as
+different spellings unless the user declares them equivalent.
 
-Una sola regla de acentos, la misma que `nuevo`: se ignoran los acentos y
-las mayusculas, pero la n con tilde (enie) conserva su tilde.
-"""
+One rule of accents only, the same as `nuevo`: accents and capitals are ignored, but n with a tilde (eñe)
+keeps its tilde."""
 import json
 import os
 import re
@@ -42,7 +40,8 @@ _TABLA.update(_APELLIDOS)
 
 
 def quitar_acentos(texto):
-    """El texto sin acentos ni cedillas; la n con tilde conserva su tilde."""
+    """The text with no accents and no cedillas; n with a tilde keeps its tilde.
+"""
     salida = []
     for c in unicodedata.normalize("NFKD", texto):
         if unicodedata.combining(c) and not (c == TILDE and salida and salida[-1] in ("n", "N")):
@@ -68,10 +67,9 @@ def _forma_base(token):
 
 
 def normalizar(nombre):
-    """Devuelve la forma base de un nombre completo.
+    """It returns the base form of a full name.
 
-    Los tokens que son particulas ("de", "del", "la") se descartan.
-    """
+    Tokens that are particles ("de", "del", "la") are dropped."""
     particulas = {"de", "del", "la", "las", "los", "y", "e"}
     tokens = [t for t in re.split(r"\s+", nombre.strip()) if t]
     tokens = [t for t in tokens if _limpiar(t) not in particulas]
@@ -88,12 +86,11 @@ def es_variante(a, b):
 
 
 def clasificar(nombre, ya_consta):
-    """Cruza un nombre contra la lista 'ya consta'.
+    """It crosses a name against the 'ya consta' list.
 
-    Devuelve ('igual'|'variante'|'nuevo', coincidencia|None).
-    'igual' ignora acentos y mayusculas (como `nuevo`); 'variante' obliga a
-    revisar a mano: nunca se funde sola.
-    """
+    It returns ('igual'|'variante'|'nuevo', match|None).
+    'igual' ignores accents and capitals (like `nuevo`); 'variante' forces a
+    manual review: it is never merged on its own."""
     base = normalizar(nombre)
     for existente in ya_consta:
         if _plano(nombre) == _plano(existente):
@@ -105,10 +102,9 @@ def clasificar(nombre, ya_consta):
 
 
 class CacheCota:
-    """Cache en disco de lecturas por cota (ark, folio). Evita releer imagenes.
+    """A disk cache of the readings by cote (ark, folio). It saves re-reading images.
 
-    Un archivo ilegible o que no es un objeto JSON se trata como vacio.
-    """
+    An unreadable file, or one that is not a JSON object, is treated as empty."""
 
     def __init__(self, ruta):
         self.ruta = ruta
@@ -145,10 +141,9 @@ class CacheCota:
         self.datos = nuevos
 
     def leer(self, cota, lector, folio=None):
-        """Devuelve la lectura cacheada o llama a lector(cota, folio) y la guarda.
+        """It returns the cached reading, or calls lector(cote, folio) and stores it.
 
-        Un lector que devuelve None tambien se guarda (null): no se relee.
-        """
+            A reader that returns None is stored too (null): it is not read again."""
         if self.clave(cota, folio) in self.datos:
             return self.datos[self.clave(cota, folio)]
         nueva = lector(cota, folio)

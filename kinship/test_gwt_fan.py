@@ -429,7 +429,7 @@ class SingleSnapshotLoad(Base):
 
 
 class ColourTest(Base):
-    """El PNG que ha perdido el color no se entrega: es lo que pasó el 28-XII con un rasterizador que tiró los rellenos."""
+    """The PNG that has lost the colour is not delivered: it is what happened on 28-XII with a rasteriser that dropped every fill."""
 
     def png(self, name, colour):
         from PIL import Image
@@ -464,7 +464,7 @@ class ColourTest(Base):
         self.assertIn('distinct colours', str(refused.exception))
 
     def test_a_png_with_a_wide_palette_but_almost_no_colour_is_refused(self):
-        """Casi todo gris con una paleta ancha: solo lo caza la proporción de color, no el conteo."""
+        """Almost all grey with a wide palette: only the share of colour catches it, not the count."""
         from PIL import Image
         im = Image.new('RGB', (200, 200))
         for x in range(200):

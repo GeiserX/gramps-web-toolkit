@@ -109,9 +109,9 @@ FILA_ALIASES = {'nombre': 'persona', 'persona': 'persona', 'sosa': 'sosa', 'gen'
 
 
 def read_filas(path):
-    """Una lista ya preparada de folios listos para abrir: una fila por persona y vista, con su ark. Los nombres de
-    columna se aceptan en espanol y en ingles (`nombre`, `sosa`, `gen`, `acta`, `parroquia`, `anios`, `cote`,
-    `ark_vista1`); una columna que no se reconoce se ignora. Devuelve las filas y cuantas vienen sin ark."""
+    """A list of folios already prepared to be opened: one row per person and vue, with its ark. Column names
+    are accepted in Spanish and in English (`nombre`, `sosa`, `gen`, `acta`, `parroquia`, `anios`, `cote`,
+    `ark_vista1`); a column it does not recognise is ignored. It returns the rows and how many come with no ark."""
     with open(path, encoding='utf-8-sig', newline='') as fh:
         head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
         pos = {FILA_ALIASES[h]: i for i, h in enumerate(head) if h in FILA_ALIASES}
@@ -129,8 +129,9 @@ def read_filas(path):
             rows.append(row)
         return rows, sin_ark
 def book_arks(path):
-    """El ark de cada libro, de la hoja del catalogo (`book` y `ark`): con el, la fila del folio lleva montada la
-    direccion del visor y el lector abre desde ahi sin copiar el ark a mano. Sin esa columna no hay direccion."""
+    """The ark of each book, from the catalogue sheet (`book` and `ark`): with it, the folio row carries the
+    viewer address ready and the reader opens from there without copying the ark by hand. With no such column
+    there is no address."""
     if not path:
         return {}
     try:
@@ -153,16 +154,16 @@ def book_arks(path):
 
 
 def viewer_link(ark, image):
-    """La direccion del visor para un ark y una imagen; el visor cuenta desde cero, asi que la imagen 66 es ?i=65.
-    Es la misma que arma `gwt-film fsview`, para que las dos digan lo mismo."""
+    """The viewer address for one ark and one image; the viewer counts from zero, so image 66 is ?i=65.
+    It is the same one `gwt-film fsview` builds, so the two say the same thing."""
     if not ark or not isinstance(image, int):
         return '-'
     return f'https://www.familysearch.org/ark:/61903/{ark}?i={image - 1}'
 
 
 def book_copies(path):
-    """Los libros que la hoja declara copia de otro (`book` y `copia_de`): el mismo original en dos portales o dos
-    catalogos. Sin esa columna nada cambia y la cola ofrece lo que ofrece siempre."""
+    """The books the sheet declares a copy of another (`book` and `copia_de`): the same original in two portals
+    or two catalogues. With no such column nothing changes and the queue offers what it always offers."""
     if not path:
         return {}
     try:
@@ -249,8 +250,8 @@ def next_image(log, book, year):
 
 
 def drop_copies(candidates, copies):
-    """Los libros que la hoja declara copia de otro que tambien sirve a esa persona: abrir las dos es abrir dos
-    veces el mismo original. Se queda el original; la copia solo se ofrece cuando el original no sirve."""
+    """The books the sheet declares a copy of another that also serves that person: opening both is opening
+    the same original twice. The original stays; the copy is offered only when the original does not serve."""
     served = {b['book'] for b in candidates}
     kept = [b for b in candidates if copies.get(b['book']) not in served]
     return kept, len(candidates) - len(kept)
@@ -325,8 +326,8 @@ READY = ('persona', 'acta', 'parroquia', 'años', 'fecha', 'porque', 'coleccion'
 
 
 def generation_label(value):
-    """La generación de una persona tal como la cola la dice: un número, o un guion cuando no la trae. Va en la
-    misma fila que el folio para que quien lo abre sepa de qué generación es cada persona a la que sirve."""
+    """A person's generation as the queue says it: a number, or a dash when it brings none. It goes in the
+    same row as the folio so whoever opens it knows which generation each person it serves belongs to."""
     return '-' if value in (None, '') else str(value)
 
 
@@ -349,8 +350,8 @@ STOPPED = 'parada:'
 
 
 def stopped_views(log):
-    """(book -> (vista, nota)) de las lecturas que quedaron paradas: una nota que empieza por `parada:` dice que en
-    esa vista se dejo de leer. Al siguiente lector se le devuelve esa misma vista, no la siguiente a ciegas."""
+    """(book -> (vue, note)) of the readings that were left stopped: a note that starts with `parada:` says
+    that vue is where reading stopped. The next reader is given that same vue back, not the next one blindly."""
     out, seen = {}, {}
     for r in log:
         try:
@@ -371,8 +372,8 @@ def stopped_views(log):
 
 
 def last_notes(log):
-    """(book -> lo que anotó quien dejó leída la última vista de ese libro) del registro: el relevo viaja con el
-    folio, así el siguiente lector sabe qué quedaba por hacer allí sin abrir la página del relevo."""
+    """(book -> what whoever left the last vue of that book noted) from the log: the handover travels with the
+    folio, so the next reader knows what was left to do there without opening the handover page."""
     out, seen = {}, {}
     for r in log:
         try:
@@ -394,8 +395,9 @@ def last_notes(log):
 
 
 def pending_folios(views, last, resume=None):
-    """(los folios que quedan por abrir, cuántos ya están leídos). Un folio con imagen que no pasa de la última
-    vista leída en ese libro ya lo abrió alguien: repetirlo es trabajo perdido y ruido en la lista del siguiente."""
+    """(the folios still to be opened, how many are already read). A folio with an image that does not go past
+    the last vue read in that book was already opened by someone: repeating it is lost work and noise in the
+    next reader's list."""
     resume = resume or {}
     kept, skipped = [], 0
     for folio in views:
