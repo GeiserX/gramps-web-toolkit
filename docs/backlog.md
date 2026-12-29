@@ -617,7 +617,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
-**Abierta** (#877): `gwt-film images-js` lee hasta 40 imagenes por tanda en la pestana con sesion. Una orden que descargue sola desde un `<ark>` no se ha hecho; la decide Marco (igual que en la 40).
+**Cerrada por ahora** (#939): los visores prohiben la descarga masiva y el toolkit respeta sus terminos, asi que no se implementa una orden que descargue un rango desde un `<ark>`. Es un valor por defecto conservador y reversible, no una decision de Marco: si quiere esa orden, se retoma. Para una vista suelta: verla y guardarla en el visor, una cada vez y con pausa, en la medida en que sus terminos lo permitan. `gwt-film images-js` lee de una en una con pausa, pero hasta 40 por tanda: antes de usarlo en un sitio, comprobar que sus terminos lo permiten.
 
 ## 61. No hay recorte a resolucion nativa
 
@@ -918,6 +918,8 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Abierta, hecha a medias** (#867): `gwt-fetch locate` da coordenadas en impresos y letra clara con Tesseract. En manuscrito falla casi siempre: falta que Marco elija motor y modelo HTR.
 
 **Sigue abierta** (#880): sin cambios; el motor y el modelo HTR los elige Marco.
+
+**Pendiente** (#939): se deja por ahora. Hace falta OCR sobre la imagen de manuscritos y eso no esta en el toolkit; no se implementa a medias.
 
 ## 89. Una búsqueda de catálogo por apellido y serie no se guarda ni entra en la cola de folios
 
