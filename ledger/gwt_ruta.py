@@ -72,7 +72,7 @@ def main(argv=None):
     if nota:
         print(f"NOTA: {nota}")
     if accion == "prohibido":
-        print("BLOQUEADO: una regla permanente del usuario prohíbe escribir a este destino")
+        print("BLOCKED: a standing rule of the user forbids writing to this destination")
         return 3
     if accion == "acumular":
         print(f"ACUMULAR (no enviar): {args.nombre} | {args.tipo} | {args.fecha} | {args.ref}")
@@ -83,7 +83,7 @@ def main(argv=None):
     if accion != "enviar":
         print(f"gwt-ruta: accion desconocida '{ruta.get('accion', '')}' en la tabla", file=sys.stderr)
         return 2
-    print("\nSolo ruta: gwt-mailcheck render exige revisar el ledger y el buzón antes de redactar.")
+    print("\nRoute only: gwt-mailcheck render requires checking the ledger and the mailbox before drafting.")
     if ruta.get("from"):
         print(f"  From: {ruta['from']}")
     if ruta.get("cc"):

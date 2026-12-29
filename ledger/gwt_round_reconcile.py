@@ -297,7 +297,7 @@ def main(argv=None):
         data = json.loads(raw, object_pairs_hook=unique)
         summary = report(data, stamp(args.start), stamp(args.end), stamp(args.as_of))
     except (AttributeError, OSError, RecursionError, TypeError, ValueError):
-        print('Conciliación privada: corte o proyección inválidos.', file=sys.stderr)
+        print('Private reconciliation: invalid cut or projection.', file=sys.stderr)
         return 2
     print(json.dumps(summary, ensure_ascii=True))
     return 0

@@ -52,7 +52,7 @@ def test_revisar_pide_decision(tmp_path):
 def test_prohibido_bloquea(tmp_path):
     r = _run(tmp_path, "--lugar", "villacerrada", "--nombre", "Fulano Exemple")
     assert r.returncode == 3
-    assert "BLOQUEADO" in r.stdout
+    assert "BLOCKED" in r.stdout
 
 
 def test_lugar_desconocido(tmp_path):

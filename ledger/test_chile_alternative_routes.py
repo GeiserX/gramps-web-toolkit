@@ -34,7 +34,7 @@ class ChileAlternativeRoutesTests(unittest.TestCase):
             self.assertEqual(plan.main(['--chile-routes', 'I9188-synthetic.json']), 2)
         self.assertEqual(out.getvalue(), '')
         self.assertNotIn('I9188', err.getvalue())
-        self.assertIn('no acepta otros argumentos', err.getvalue())
+        self.assertIn('takes no other arguments', err.getvalue())
 
     def test_public_evidence_levels_are_separate_and_use_documented_sources(self):
         routes = {r['id']: r for r in plan.chile_alternative_routes()['vias']}

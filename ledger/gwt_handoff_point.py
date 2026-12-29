@@ -217,7 +217,7 @@ def main(argv=None):
     try:
         report = project(limited(args.frozen_ledger), json.loads(limited(args.reviewed), object_pairs_hook=pairs_unique))
     except (AttributeError, ValueError, OSError, TypeError, RecursionError):
-        print('Relevo privado: corte o constancia inválidos.', file=sys.stderr)
+        print('Private handoff: invalid cut or record.', file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=True))
     return 0

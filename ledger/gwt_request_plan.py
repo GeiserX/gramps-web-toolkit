@@ -357,12 +357,12 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ['--chile-routes']:
         if len(argv) != 1:
-            print('gwt-request-plan --chile-routes: no acepta otros argumentos', file=sys.stderr)
+            print('gwt-request-plan --chile-routes: takes no other arguments', file=sys.stderr)
             return 2
         print(json.dumps(chile_alternative_routes(), ensure_ascii=False, indent=2))
         return 0
     parser = argparse.ArgumentParser(description=__doc__, prog='gwt-request-plan')
-    parser.epilog = '--chile-routes: lista las referencias públicas de Chile sin leer un volcado.'
+    parser.epilog = '--chile-routes: list the public references of Chile without reading a dump.'
     parser.add_argument('missing_acts', type=Path, help='JSON from gwt report missing-acts (keep private)')
     parser.add_argument('--leads', type=Path, help='optional catalogue hints from gwt-leads --format json')
     parser.add_argument('--cases', type=Path, help='local reviewed cases TSV; never put it in the repository')

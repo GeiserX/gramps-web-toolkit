@@ -1,0 +1,1 @@
+The `gwt-ledger` family prints its refusal messages in English: the block on a standing rule (`gwt-ruta`), the route-only warning before drafting, the private handoff and private reconciliation refusals, and the `--chile-routes` epilog. The flags, the stored data and the Spanish record grammar those tools read are unchanged.
