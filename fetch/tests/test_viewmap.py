@@ -129,3 +129,48 @@ def test_viewmap_never_builds_a_network_client(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "Client", boom)
     folder = _folder(tmp_path, [1000, 1000, 1000, 100])
     assert cli.main(["viewmap", "--folder", str(folder)]) == 0
+
+
+def test_html_refusal_is_not_reported_as_blank(tmp_path):
+    """A 403 body served where a view should be is a refusal, never a blank page."""
+    (tmp_path / "0000_view.jpg").write_bytes(b"<html><body><h1>403 Forbidden</h1></body></html>")
+    (tmp_path / "0001_view.jpg").write_bytes(b"\0" * 500_000)
+    (tmp_path / "0002_view.jpg").write_bytes(b"\0" * 500_000)
+    rows = viewmap.rows(tmp_path, 0.55)
+    assert rows[0]["flag"] == "refused"
+
+
+def test_anti_bot_challenge_image_is_a_refusal(tmp_path):
+    """The archives answer a burst with a small square challenge: not a view, not blank."""
+    from PIL import Image
+    Image.new("1", (256, 256)).save(tmp_path / "0000_view.jpg")
+    (tmp_path / "0001_view.jpg").write_bytes(b"\0" * 500_000)
+    rows = viewmap.rows(tmp_path, 0.55)
+    assert rows[0]["flag"] == "refused"
+
+
+def test_refusal_wins_over_suspect_blank(tmp_path):
+    """A refusal that is also tiny must never be filed as a blank view."""
+    (tmp_path / "0000_view.jpg").write_bytes(b"403 Forbidden")
+    (tmp_path / "0001_view.jpg").write_bytes(b"\0" * 500_000)
+    rows = viewmap.rows(tmp_path, 0.55)
+    assert rows[0]["flag"] == "refused"
+    assert rows[0]["ratio_to_median"] != ""
+
+def test_a_small_real_view_is_not_a_refusal(tmp_path):
+    """A small, non-square page is a view, not the challenge: size alone proves nothing."""
+    from PIL import Image
+    Image.new("1", (300, 200)).save(tmp_path / "0000_view.jpg")
+    (tmp_path / "0001_view.jpg").write_bytes(b"\0" * 500_000)
+    rows = viewmap.rows(tmp_path, 0.55)
+    assert rows[0]["flag"] == "suspect_blank"
+
+
+def test_a_heavy_square_image_is_not_a_challenge(tmp_path):
+    """A square page too heavy to be a challenge is a view, however small its pixels."""
+    from PIL import Image
+    import os
+    Image.frombytes("RGB", (320, 320), os.urandom(320 * 320 * 3)).save(tmp_path / "0000_view.jpg", quality=95)
+    (tmp_path / "0001_view.jpg").write_bytes(b"\0" * 500_000)
+    rows = viewmap.rows(tmp_path, 0.55)
+    assert rows[0]["flag"] != "refused"

@@ -11,6 +11,12 @@ pass, so the reader spends its turns on views that carry acts.
 The flag is a hint, not a verdict: a short year bookend or a lightly written page can also
 be small, and a blank endpaper with show-through can stay near the median. Confirm anything
 you skip before reporting a range as read. The command reads local files only.
+
+A third flag, `refused`, is not about size at all. Archives answer a burst of downloads with
+a refusal instead of the view: an HTML error body ("403 Forbidden"), or a small square
+anti-bot challenge image. Such a file is not a blank page, and treating it as one writes a
+false negative into the notebook: the act was never seen. `refused` says the server did not
+serve the view, so the view is unread and must be fetched again, never recorded as empty.
 """
 from __future__ import annotations
 
@@ -44,6 +50,67 @@ def _files(folder: Path) -> list[Path]:
     return out
 
 
+REFUSAL_MAX_PX = 320
+REFUSAL_MAX_BYTES = 64_000
+REFUSAL_SQUARE = 0.9
+
+
+def _looks_like_text(p: Path) -> bool:
+    """An HTML or plain-text body where an image should be: the server refused."""
+    try:
+        with open(p, 'rb') as f:
+            head = f.read(256)
+    except OSError:
+        return False
+    body = head.lstrip()[:64].lower()
+    if body.startswith(b'<') or body.startswith(b'<!doctype') or body.startswith(b'<html'):
+        return True
+    # A refusal can also arrive as plain text ("403 Forbidden", "Request forbidden by
+    # administrative rules") with no markup at all.
+    try:
+        text = head.decode('utf-8')
+    except UnicodeDecodeError:
+        return False
+    if not text:
+        return False
+    printable = sum(1 for ch in text if ch.isprintable() or ch in '\r\n\t')
+    return printable / len(text) >= 0.9
+
+
+def _is_challenge_image(p: Path) -> bool:
+    """A real image, but a tiny square one: the anti-bot challenge, not a register view.
+
+    A small view is not enough on its own: a cropped or downscaled register page is small and
+    still a view. The challenge is square and light, so both are asked for, and a file too heavy
+    to be a challenge is never called one."""
+    try:
+        if p.stat().st_size > REFUSAL_MAX_BYTES:
+            return False
+    except OSError:
+        return False
+    try:
+        from PIL import Image
+    except Exception:
+        return False
+    try:
+        with Image.open(p) as im:
+            width, height = im.size
+    except Exception:
+        return False
+    if not width or not height or max(width, height) > REFUSAL_MAX_PX:
+        return False
+    return min(width, height) / max(width, height) >= REFUSAL_SQUARE
+
+
+def refusal(p: Path) -> str:
+    """Return why the file is a refusal, or an empty string when it is a plausible view."""
+    if _looks_like_text(p):
+        return 'refused'
+    if _is_challenge_image(p):
+        return 'refused'
+    return ''
+
+
 def rows(folder: Path, threshold: float) -> list[dict]:
     files = _files(folder)
     sizes = sorted(p.stat().st_size for p in files)
@@ -58,7 +125,7 @@ def rows(folder: Path, threshold: float) -> list[dict]:
             "file": p.name,
             "bytes": str(n),
             "ratio_to_median": f"{ratio:.3f}",
-            "flag": "suspect_blank" if ratio < threshold else "",
+            "flag": refusal(p) or ("suspect_blank" if ratio < threshold else ""),
         })
     if not median:
         for row in out:
@@ -135,6 +202,10 @@ def run(args, _client) -> int:
     except (OSError, ValueError):
         print('gwt-fetch viewmap: cannot write stdout', file=sys.stderr)
         return 2
-    flagged = sum(1 for row in data if row["flag"])
+    refused = sum(1 for row in data if row["flag"] == "refused")
+    flagged = sum(1 for row in data if row["flag"] == "suspect_blank")
     print(f'gwt-fetch viewmap: {len(data)} views, {flagged} below {args.threshold:.2f}x median', file=sys.stderr)
+    if refused:
+        print(f'gwt-fetch viewmap: {refused} refused (the server did not serve the view: '
+              f'not blank, not read; fetch them again and never record a negative)', file=sys.stderr)
     return 0

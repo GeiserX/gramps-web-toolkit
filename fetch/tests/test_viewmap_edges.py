@@ -139,7 +139,7 @@ def test_cli_writes_identical_utf8_under_ascii_stdout(tmp_path):
     import sys
 
     name = 'tiza ñ.jpg'
-    (tmp_path / name).write_bytes(b'ficticio')
+    (tmp_path / name).write_bytes(b'\xff\xd8\xff\xe0' + b'\x00' * 400)
     report = tmp_path / 'viewmap.tsv'
     report.write_bytes(b'informe previo')
     cli = Path(viewmap.__file__).resolve().parents[1] / 'gwt-fetch'
