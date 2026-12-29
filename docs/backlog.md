@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento treinta y cuatro fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento treinta y cinco fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -1448,6 +1448,18 @@ y para que nadie las busque en el codigo del toolkit.
 **Que haria falta.** El metodo escrito: tira del 2 al 17% del ancho a resolucion nativa, cuatro vistas por montaje, y solo se abre el acta cuando el margen coincide. Con dos condiciones: vale solo para registros con margen legible, y un margen sin coincidencia no es un negativo, porque puede faltar el margen o estar lavado; si no se lee, la hoja va a la lista de nativo.
 
 **Como comprobarlo.** Una imagen inventada con el margen escrito: el montaje de cuatro tiras tiene que dar tipo de acto y nombre. La misma imagen con el margen en blanco no puede devolver un negativo, sino "sin margen legible".
+
+**Coste.** S
+
+**Abierta**.
+
+## 135. La rubrica al pie de cada acta es la firma del cura, no un apellido de la familia
+
+**Que pasa.** En un libro de Reugny, al pie de casi cada acta aparece la rubrica "Demouceaux", y se tomo por un apellido de la familia: es la firma del cura. Una rubrica repetida en todas las hojas no distingue a nadie; si aparece en actas de familias distintas, es del que escribe. Pariente de la 133 (los cuadernillos desordenados) y de la 114 (las hojas en blanco que no son fiables).
+
+**Que haria falta.** La regla escrita en la guia de lectura: una palabra que se repite al pie de actas de familias distintas es la firma del escriba, no filiacion, y no entra en el acta como apellido; y el ano se lee en el acta, nunca se estima por proporcion sobre el numero de vistas.
+
+**Como comprobarlo.** Dos actas inventadas de familias distintas con la misma rubrica al pie: la comprobacion no puede devolver esa palabra como apellido de ninguna de las dos, y el ano de cada una tiene que salir del texto del acta.
 
 **Coste.** S
 
