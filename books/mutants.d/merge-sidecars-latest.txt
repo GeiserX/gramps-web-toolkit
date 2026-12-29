@@ -1,0 +1,1 @@
+gwt_books.py |                 current[(book, kind)] = value |                 current.setdefault((book, kind), value) | a correction made in the output would be undone by the next merge

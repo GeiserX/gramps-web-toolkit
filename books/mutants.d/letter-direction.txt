@@ -1,0 +1,1 @@
+gwt_books.py |     if desc and (before is not None or after is not None): |     if False: | a downward index would send the reader up the book for a missing letter, ends included

@@ -1,0 +1,1 @@
+gwt_books.py |     warnings += carry_sidecars(paths, args.out, {r['book'] for r in rows}) |     warnings += [] | a merge would forget each book's direction, its size and the years declared missing

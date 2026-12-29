@@ -1,0 +1,1 @@
+gwt_books.py |     if os.path.exists(path):  # the same image read twice with two dates: one of the readings is wrong |     if False: | two different dates for one image would be recorded without a word

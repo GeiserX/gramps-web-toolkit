@@ -112,6 +112,28 @@ class RelevoReader(unittest.TestCase):
         self.assertIn('reached the end of the book in this direction', out)
         self.assertEqual(out.splitlines()[2].split('\t')[4], '-')
 
+    def test_read_so_far_follows_the_direction_of_a_book_read_downwards(self):
+        """The second reader of a descending book resumes below the lowest image read, never above it."""
+        self.cli('direction', '--book', 'B1', 'descending')
+        self.add('B1', 40, '1750-01-01', reader='lane-a')
+        self.add('B1', 39, '1749-12-01', reader='lane-a')
+        code, out, _err = self.run_cli('read-so-far', '--book', 'B1')
+        self.assertEqual(code, 0)
+        self.assertIn('last view read: image 39', out)
+        self.assertIn('next view to open: image 38', out)
+        self.assertNotIn('image 41', out)
+
+    def test_read_so_far_says_the_reading_reached_the_end_of_a_downward_book(self):
+        self.cli('direction', '--book', 'B1', 'descending')
+        self.cli('total', '--book', 'B1', '--total', '3')
+        self.add('B1', 3, '1750-01-01', reader='lane-a')
+        self.add('B1', 1, '1749-12-01', reader='lane-a')
+        code, out, _err = self.run_cli('read-so-far', '--book', 'B1')
+        self.assertEqual(code, 0)
+        self.assertIn('last view read: image 1', out)
+        self.assertIn('next view to open: none, the reading reached the end of the book in this direction', out)
+        self.assertNotIn('image 0', out)
+
     def test_relevo_needs_a_book_or_all(self):
         self.add('B1', 10, '1750-01-01')
         with self.assertRaises(SystemExit) as caught:

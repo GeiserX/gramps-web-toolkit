@@ -1,0 +1,1 @@
+gwt_books.py |     if args.book in rows and rows[args.book] != args.total:  # a book has one size: one of the two counts is wrong |     if False: | a book size recorded twice with two numbers would change the end of the book without a word

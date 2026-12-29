@@ -1,0 +1,1 @@
+gwt_books.py |         keep_all = position == 0  # what the output already says is kept, also for books this merge does not touch |         keep_all = False | a merge would drop what the output said about the books it does not touch
