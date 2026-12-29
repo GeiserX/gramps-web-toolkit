@@ -26,6 +26,7 @@ def cut():
                 last=dict(view=9, screen_side='left', folio='17', face='verso', entry=2),
                 next=dict(view=9, screen_side='left', folio='17', face='verso', entry=3),
                 last_literal='  Primera línea\nSegunda línea, ñ.  ', next_instruction='Primer renglón del asiento 3.',
+                sought='la partida de bautismo de 1731', missing='las vistas 10 a 12, sin abrir',
                 receipt=dict(reader='reader-demo', date='2031-01-10', scope='crop',
                              ref_sha256=hashlib.sha256(b'reviewed-crop').hexdigest()),
                 crop_custodian='demo-custodian', manifestations=['demo-copy-a', 'demo-copy-g'])
@@ -199,3 +200,22 @@ def test_same_view_equivalent_leaf_keeps_both_literals_and_exactly_advances_one_
     assert (result['handoff']['last']['folio'], result['handoff']['next']['folio']) == ('F. 017v','17')
     mark['next']['entry'] = mark['last']['entry']
     with pytest.raises(ValueError): H.project(raw, data)
+
+
+def test_the_handoff_carries_what_was_sought_what_is_missing_and_the_last_view(cut):
+    raw, data = cut
+    result = H.project(raw, data)
+    handoff = result['handoff']
+    assert handoff['sought'] == 'la partida de bautismo de 1731'
+    assert handoff['missing'] == 'las vistas 10 a 12, sin abrir'
+    assert handoff['last']['view'] == 9, 'la ultima vista leida viaja con los otros dos campos'
+    assert handoff['next_instruction'] == 'Primer renglón del asiento 3.'
+
+
+@pytest.mark.parametrize('field', ['sought', 'missing'])
+def test_a_mark_without_what_was_sought_or_what_is_missing_is_refused(cut, field):
+    raw, data = cut
+    broken = deepcopy(data)
+    del broken['cursor'][field]
+    with pytest.raises(ValueError):
+        H.project(raw, broken)

@@ -143,8 +143,10 @@ def project(raw, data):
     if mark is None:
         return result
     closed(mark, 'case', 'subject', 'place', 'target_interval', 'act_kind', 'unit', 'exemplar', 'state', 'at',
-           'last', 'next', 'last_literal', 'next_instruction', 'receipt', 'crop_custodian', 'manifestations')
-    for name in ('case', 'subject', 'place', 'target_interval', 'act_kind', 'unit', 'exemplar', 'crop_custodian'):
+           'last', 'next', 'last_literal', 'next_instruction', 'receipt', 'crop_custodian', 'manifestations',
+           'sought', 'missing')
+    for name in ('case', 'subject', 'place', 'target_interval', 'act_kind', 'unit', 'exemplar', 'crop_custodian',
+                 'sought', 'missing'):
         text(mark[name])
     if mark['state'] not in ('resume-reviewed', 'blocked-reviewed'):
         raise ValueError
