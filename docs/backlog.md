@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento treinta y tres fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento treinta y cuatro fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -1438,5 +1438,17 @@ y para que nadie las busque en el codigo del toolkit.
 **Como comprobarlo.** Un catalogo inventado que declare 1700-1750 para un tomo y una imagen de ese tomo fechada en 1698: la comprobacion no puede cerrar el ano 1698 por el catalogo, y el mapa tiene que salir del acta.
 
 **Coste.** M
+
+**Abierta**.
+
+## 134. El margen izquierdo como indice: tira del 2 al 17% a nativo, cuatro vistas por montaje
+
+**Que pasa.** En un registro con margen legible, el margen izquierdo lleva el tipo de acto, los nombres y a veces el ano: el escriba lo escribio para encontrar el acta sin leerla. Hoy se abre el acta entera para saber si interesa, y eso multiplica las lecturas de un barrido. Pariente de la 131 y de la 132.
+
+**Que haria falta.** El metodo escrito: tira del 2 al 17% del ancho a resolucion nativa, cuatro vistas por montaje, y solo se abre el acta cuando el margen coincide. Con dos condiciones: vale solo para registros con margen legible, y un margen sin coincidencia no es un negativo, porque puede faltar el margen o estar lavado; si no se lee, la hoja va a la lista de nativo.
+
+**Como comprobarlo.** Una imagen inventada con el margen escrito: el montaje de cuatro tiras tiene que dar tipo de acto y nombre. La misma imagen con el margen en blanco no puede devolver un negativo, sino "sin margen legible".
+
+**Coste.** S
 
 **Abierta**.
