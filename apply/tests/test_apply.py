@@ -2035,6 +2035,19 @@ def test_an_add_that_landed_skips_when_its_merge_note_was_deleted_but_its_handle
     assert plan[0].status == "done", plan[0].actions
 
 
+def test_a_family_merge_recognizes_the_merged_id_the_survivor_records(fake):
+    """Gramps joins two families on its own when a person merge makes them one pair, and the survivor carries the ID
+    it received. The merge is done even though this list wrote no note of it: it skips instead of conflicting."""
+    fake.add("families", {"handle": "survivor", "attribute_list": [{"type": "Merged Gramps ID", "value": "F0002"}]})
+    ops = [_merge("Family", "m1", "F0001", "F0002")]
+    assert validate(ops) == []
+    writes = len(fake.writes())
+    result = run(fake, ops)
+    assert [r.status for r in result] == ["skip"], [r.actions for r in result]
+    assert "already combined" in result[0].actions[-1]
+    assert len(fake.writes()) == writes
+
+
 REUSE_THEN_MERGE = {  # the add finds an object of the tree by its fields and reuses it, then the list merges it away
     "Family": ("f1", [{"op": "add_family", "key": "f-new", "ruling": R, "father": "I0002", "mother": "I0001"},
                       _merge("Family", "m1", "F0002", "key:f-new")]),

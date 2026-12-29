@@ -2955,6 +2955,12 @@ class Applier:
         if note in (winner.get("note_list") or []):
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}")
             return True
+        if cls == "Family" and any(a.get("type") == "Merged Gramps ID" and a.get("value") == ref
+                                   for a in winner.get("attribute_list") or []):
+            # Gramps itself joined the two families, and the survivor records the ID it received: the merge is done,
+            # even though this list never wrote a note of it.
+            self.actions.append(f"skip: Gramps already combined Family {ref} with {self.label(winner)}")
+            return True
         raise Conflict(f"no {cls} {op['loser']}, and {self.label(winner)} has no note of this merge")
 
     def merge_person(self, op):
