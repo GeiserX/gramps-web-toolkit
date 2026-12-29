@@ -38,7 +38,7 @@ except ImportError:  # from a checkout: look for the sibling core, else note not
     except ImportError:
         usage = None
 
-COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest')
+COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest', 'reader')
 
 
 DATE = re.compile(r'(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?')
@@ -109,7 +109,7 @@ def read_log(path):
     if not lines:
         return []
     head = lines[0].split('\t')
-    if len(head) not in (4, 5, len(COLUMNS)) or head != list(COLUMNS[:len(head)]):  # an older log stops at note or seen
+    if not 4 <= len(head) <= len(COLUMNS) or head != list(COLUMNS[:len(head)]):  # an older log stops earlier
         raise SystemExit(f'{path}: not a gwt-books log: its first line has {len(head)} columns and a log of views '
                          f'starts with {", ".join(COLUMNS)} in that order (an older log may stop at {COLUMNS[3]} or '
                          f'{COLUMNS[4]}). Another tool\'s file is not a log: give the log this tool writes, or start '
@@ -296,14 +296,14 @@ def positive(text):
 def cmd_add(args):
     parse_date(args.date)
     book = args.book
-    note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest'))
+    note, acts, priest, reader = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest', 'reader'))
     path = log_path(args)
     new = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, 'a', encoding='utf-8') as fh:
         if new:
             fh.write('\t'.join(COLUMNS) + '\n')
         fh.write('\t'.join([book, str(args.image), args.date, note, datetime.date.today().isoformat(),
-                             acts, priest]) + '\n')
+                             acts, priest, reader]) + '\n')
     print(f'noted: {book} image {args.image} = {args.date}')
     return 0
 
@@ -618,42 +618,107 @@ def view_states(rows, total=None):
     return out
 
 
-def cmd_relevo(args):
-    """One page per book for whoever picks it up."""
-    log = log_path(args)
-    vrows = views(read_log(log), args.book)
+def handover_ends(marks, desc, total=None):
+    """(the view the reading stopped at, the next image to open or None) for a book read up or down.
+
+    `views()` sorts by image number, so the last row of the list is the highest image whatever the direction: in a
+    book read downwards the reading stopped at the lowest image. The next image follows the direction, and it is
+    None when it would fall outside the book: image 0 is not a view."""
+    if not marks:
+        return None, None
+    last = min(marks) if desc else max(marks)
+    nxt = last - 1 if desc else last + 1
+    if nxt < 1 or (total and nxt > total):
+        return last, None
+    return last, nxt
+
+
+def relevo_page(args, log, book, vrows):
+    """The lines of one book's handover page: where the reading stopped, what is left, and what was sought."""
+    lines = []
     marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in vrows]
-    total = book_total(args, args.book)
+    total = read_totals(log).get(book) if getattr(args, 'total', None) is None else args.total
     check_total(marks, total)
-    desc = descending(log, args.book)
-    print(f'# Relevo: {args.book}\n\nDirection: {"descending" if desc else "ascending"}')
-    if vrows:
-        last = vrows[-1]
-        print(f'Last view: image {int(last["image"])} ({last["date"]}, recorded {last["seen"]})')
+    desc = descending(log, book)
+    lines += [f'# Relevo: {book}', '', f'Direction: {"descending" if desc else "ascending"}']
+    stopped, nxt = handover_ends([n for n, _, _ in marks], desc, total)
+    if stopped is not None:
+        last = next(r for r in vrows if int(r['image']) == stopped)
+        lines.append(f'Last view: image {stopped} ({last["date"]}, recorded {last["seen"]}'
+                     + (f', by {last["reader"]}' if last.get('reader') else '') + ')')
+        if nxt is None:
+            lines.append('Next view to open: none, the reading reached the end of the book in this direction')
+        else:
+            lines.append(f'Next view to open: image {nxt}')
     else:
-        print('Last view: none recorded')
+        lines.append('Last view: none recorded')
     seen = [n for n, _, _ in marks]
     top = total or max(seen, default=0)
     gaps = ', '.join(unrecorded(seen, top)) or 'none'
-    print(f'Images with no landmark (1-{top}{"" if total else ", book size not recorded"}): {gaps}')
+    lines.append(f'Images with no landmark (1-{top}{"" if total else ", book size not recorded"}): {gaps}')
     if getattr(args, 'estados', False):
-        print('\n## Estado de las vistas\nvista\testado\tfecha\tnota')
+        lines += ['', '## Estado de las vistas', 'vista\testado\tfecha\tnota']
         for row in view_states(vrows, top):
             if row['state'] == 'sin abrir':
                 falta = row['missing']
-                print(f"-\tsin abrir\t-\t{len(falta)} de {row['total']}: "
-                      + (', '.join(f'{n}' for n in falta[:20]) + ('...' if len(falta) > 20 else '') if falta else 'ninguna'))
+                lines.append(f"-\tsin abrir\t-\t{len(falta)} de {row['total']}: "
+                             + (', '.join(f'{n}' for n in falta[:20]) + ('...' if len(falta) > 20 else '')
+                                if falta else 'ninguna'))
                 continue
-            print(f"{row['image']}\t{row['state']}\t{row['date']}\t{row['note']}")
-    gaps_declared = book_gaps(getattr(args, 'books', None)).get(args.book, '')
-    for line in index_links(getattr(args, 'books', None), args.book):
-        print(line)
+            lines.append(f"{row['image']}\t{row['state']}\t{row['date']}\t{row['note']}")
+    gaps_declared = book_gaps(getattr(args, 'books', None)).get(book, '')
+    lines += index_links(getattr(args, 'books', None), book)
     for title, rows in (('Ranges the collection does not have', [gaps_declared] if gaps_declared else []),
-                        ('Declared missing years', read_notes(log, args.book, 'missing')),
+                        ('Declared missing years', read_notes(log, book, 'missing')),
                         ('Date contradictions (or a second series)', chronology_issues(marks, desc)),
-                        ('Letter blocks', [f'{k}: image {v}' for k, v in sorted(letters(log, args.book).items())]),
-                        ('Sought', read_notes(log, args.book, 'sought'))):
-        print(f'\n## {title}\n' + ('\n'.join(f'- {x}' for x in rows) or '- none recorded'))
+                        ('Letter blocks', [f'{k}: image {v}' for k, v in sorted(letters(log, book).items())]),
+                        ('Sought', read_notes(log, book, 'sought'))):
+        lines += ['', f'## {title}'] + ([f'- {x}' for x in rows] or ['- none recorded'])
+    return lines
+
+
+def reader_rows(rows, reader):
+    """The rows one reader recorded: the reader column is free text, compared without case or space around."""
+    if not reader:
+        return rows
+    want = fold_text(reader)
+    return [r for r in rows if fold_text(r.get('reader') or '') == want]
+
+
+def cmd_relevo(args):
+    """One page per book for whoever picks it up, or one page for every book the log holds."""
+    log = log_path(args)
+    rows = reader_rows(read_log(log), getattr(args, 'reader', ''))
+    books = sorted({r['book'] for r in rows}) if getattr(args, 'all', False) else [args.book]
+    if not getattr(args, 'all', False) and not args.book:
+        raise SystemExit('relevo wants --book BOOK, or --all for every book in the log')
+    if getattr(args, 'all', False) and not books:
+        print('relevo: the log holds no views' + (f' by {args.reader}' if getattr(args, 'reader', '') else ''),
+              file=sys.stderr)
+        return 1
+    pages = []
+    for book in books:
+        vrows = views(rows, book)
+        if not vrows and not getattr(args, 'all', False):
+            print(f'{book}: no views recorded yet; there is nothing to hand over', file=sys.stderr)
+            return 1
+        pages.append((book, vrows))
+    if getattr(args, 'all', False):
+        print(f'# Relevo: {len(pages)} book(s)' + (f' read by {args.reader}' if getattr(args, 'reader', '') else ''))
+        print('libro\tvistas\tultima_vista\tultima_fecha\tsiguiente\tbuscado')
+        for book, vrows in pages:
+            desc = descending(log, book)
+            total = read_totals(log).get(book)
+            stopped, nxt = handover_ends([int(r['image']) for r in vrows], desc, total)
+            last = next((r for r in vrows if int(r['image']) == stopped), None)
+            print('\t'.join([book, str(len(vrows)), str(stopped) if stopped is not None else '-',
+                             last['date'] if last else '-', str(nxt) if nxt is not None else '-',
+                             str(len(read_notes(log, book, 'sought')))]))
+        print('')
+    for book, vrows in pages:
+        for line in relevo_page(args, log, book, vrows):
+            print(line)
+        print('')
     return 0
 
 
@@ -1186,6 +1251,7 @@ def main(argv=None):
     a.add_argument('--note', default='')
     a.add_argument('--acts', default='', help='what acts the image holds, as read (baptisms, marriages, ...)')
     a.add_argument('--priest', default='', help='the officiant named on the image, as read')
+    a.add_argument('--reader', default='', help='who read the image: the relevo page groups by it')
     n = sub.add_parser('next')
     n.add_argument('--book', type=book_name, required=True)
     n.add_argument('--target', required=True)
@@ -1231,7 +1297,11 @@ def main(argv=None):
     le.add_argument('--image', type=positive, help='record that the block of this letter starts here')
     rl = sub.add_parser('relevo', help='one handover page: last view, images without a landmark, missing years, '
                                        'date contradictions, letter blocks, what is sought')
-    rl.add_argument('--book', type=book_name, required=True)
+    rl.add_argument('--book', type=book_name, help='one book; omit it with --all')
+    rl.add_argument('--all', action='store_true',
+                    help='one page per book in the log, with a summary table first: what a reader taking over a '
+                         'lane needs, where each book stands')
+    rl.add_argument('--reader', default='', help='only the views one reader recorded')
     rl.add_argument('--total', type=positive)
     rl.add_argument('--books', help='the catalogue sheet: its `gaps` column names the ranges the collection lacks')
     rl.add_argument('--estados', action='store_true',

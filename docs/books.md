@@ -143,6 +143,22 @@ This file is a work list, not a snapshot: it cannot be loaded by `gwt_fetch.cata
 
 It also writes `aviso-<signatura>.md`, a draft notice in Spanish that states the span the ficha declares, the span the images show, the views they came from and the ficha's URL, asks only that the description's years be reviewed, and carries no personal data. A person reviews and signs it; the tool never sends it. Two labels that fold to the same file name (`MS/12` and `MS 12`) get one notice each, never one overwriting the other. A note of kind `lacuna` (a gap another copy covers) is not a correction: it goes to `lacunas.md` with no notice. A span that does not read as years, or one that ends before it starts, is refused with its reason, row by row, so a book with one bad row still gets the correction its good rows support.
 
+## A handover for a reader taking over a lane
+
+`gwt-books add --reader NAME` records who read a view, and `gwt-books relevo` answers for more than one book at once:
+
+```sh
+gwt-books relevo --all                 # every book in the log, with a summary table first
+gwt-books relevo --all --reader lane-a # only the views that reader recorded
+```
+
+The summary is one row per book: `libro`, `vistas`, `ultima_vista`, `ultima_fecha`, `siguiente` (the image to open
+next, following the book's direction) and `buscado` (how many notes say what is being looked for). Under it comes the
+full page of each book, with the last view, the images with no landmark, the declared missing years, the date
+contradictions, the letter blocks and what is sought. A reader taking over three books sees where each one stands
+before opening anything, and the `reader` column is free text compared without case or space around it. An older log
+without the column still reads: those views simply carry no reader, and `--reader` leaves them out.
+
 ## gwt-sweep relevo: the handoff between readers
 
 `gwt-sweep relevo --book B [--log libros.tsv] [--target D]` puts the sweep state and the views log together, which is what a reader taking over needs and neither file says alone:

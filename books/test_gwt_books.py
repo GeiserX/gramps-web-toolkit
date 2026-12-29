@@ -661,11 +661,11 @@ def test_an_old_log_still_reads_and_a_row_with_extra_columns_is_refused(tmp_path
         gb.main(['--log', str(wide), 'books'])
     assert 'not a gwt-books log' in str(refused.value)
     long_row = tmp_path / 'long.tsv'  # a right header and a row with one cell too many
-    long_row.write_text('\t'.join(gb.COLUMNS) + '\nBautismos 3\t40\t1789-01-10\t\t2026-12-20\t\t\tx\n',
-                        encoding='utf-8')
+    cells = ['Bautismos 3', '40', '1789-01-10', '', '2026-12-20'] + [''] * (len(gb.COLUMNS) - 5) + ['extra']
+    long_row.write_text('\t'.join(gb.COLUMNS) + '\n' + '\t'.join(cells) + '\n', encoding='utf-8')
     with pytest.raises(SystemExit) as refused:
         gb.main(['--log', str(long_row), 'books'])
-    assert 'line 2 has 8 columns' in str(refused.value)
+    assert f'line 2 has {len(gb.COLUMNS) + 1} columns' in str(refused.value)
 
 
 class TestDupActsParish:

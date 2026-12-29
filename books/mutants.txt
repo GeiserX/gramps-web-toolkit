@@ -15,7 +15,7 @@ gwt_books.py | return True | return False | a path that resolves to the log is t
 gwt_books.py | return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b) | return False | a symlink or hard link to the log is the log
 gwt_books.py | if count == 0: | if False: | an empty zone is said plainly
 gwt_books.py | fd, tmp = tempfile.mkstemp(prefix='.gwt-books-', suffix='.tmp', dir=directory) | tmp = f'{args.out}.tmp{os.getpid()}'; fd = os.open(tmp, os.O_WRONLY + os.O_CREAT + os.O_TRUNC) | a predictable temporary name can be a link to the log
-gwt_books.py | note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest')) | note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note',)) | acts and priest refuse a tab or line break like any other cell
+gwt_books.py | note, acts, priest, reader = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest', 'reader')) | note, acts, priest, reader = ((getattr(args, k) or '') for k in ('note', 'acts', 'priest', 'reader')) | acts, priest and reader refuse a tab or line break like any other cell
 gwt_books.py | writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'], r['acts'], r['priest'])) | writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'])) | the export carries the acts and priest columns
 gwt_books.py | if not books: | if False: | an empty log says how to start and exits 1, it is not a table
 gwt_books.py | for name in sorted(books): | for name in books: | the books come out by name, not by the order they were first noted

@@ -1,0 +1,6 @@
+gwt_books.py | if not reader: | if False: | --reader would filter nothing and every book would come out
+gwt_books.py | want = fold_text(reader) | want = reader | a reader name differing only in case or accents would match nothing
+gwt_books.py | if not vrows and not getattr(args, 'all', False): | if False: | a book with no views would print an empty page instead of saying so
+gwt_books.py | last = min(marks) if desc else max(marks) | last = max(marks) | in a book read downwards the last view read is the lowest image, not the highest
+gwt_books.py | nxt = last - 1 if desc else last + 1 | nxt = last + 1 | a book read downwards would open the image above the one read
+gwt_books.py | if nxt < 1 or (total and nxt > total): | if False: | the next view would fall outside the book, image 0 included
