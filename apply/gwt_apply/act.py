@@ -5,7 +5,8 @@ transcription), each with keys, attach lists and the same ruling. This writes th
 result with the same validator gwt-apply uses, and prints the list. It reads nothing from the tree and writes nothing.
 
 Fields (JSON object): ruling, slug, title, author, pubinfo, page, event (Gramps ID the act proves), confidence
-(0-4, default 4), file and path (the scan; optional), desc, mime, transcript, margin_reading, and the optional
+(0-4, default 4), file and path (the scan; optional), desc, mime, transcript, margin_reading, zoom (the native
+crop the identity lines were read on; required whenever there is a transcript), and the optional
 declared: [{"page", "confidence", "attach": [...]}] for what the act only declares (a birth, parents, a spouse).
 """
 from __future__ import annotations
@@ -26,6 +27,9 @@ def build(f: dict) -> list[dict]:
         raise ValueError("missing field(s): " + ", ".join(missing))
     if bool(f.get("transcript")) != bool(f.get("margin_reading")):
         raise ValueError("transcript and margin_reading go together (what the margins say is required)")
+    if f.get("transcript") and not str(f.get("zoom") or "").strip():
+        raise ValueError("transcript without zoom: an automatic transcription does not certify an act. Name the "
+                         "native crop the identity lines were read on (for example \"4x\"), or drop the transcript")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", f["slug"]):
         raise ValueError("slug is lowercase letters, digits and dashes")
     s, c, r = f"s-{f['slug']}", f"c-{f['slug']}", f["ruling"]

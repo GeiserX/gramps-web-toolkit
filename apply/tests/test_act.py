@@ -11,7 +11,7 @@ def _scan(tmp_path, monkeypatch):
 from gwt_apply.act import build, main
 
 F = {"ruling": "R-1", "slug": "x-1900", "title": "Acte 1", "page": "Acte 1, 1900", "event": "E1", "file": "a.pdf",
-     "transcript": "text", "margin_reading": "nothing", "declared": [{"page": "decl", "attach": [{"person": "I1"}]}]}
+     "transcript": "text", "margin_reading": "nothing", "zoom": "4x", "declared": [{"page": "decl", "attach": [{"person": "I1"}]}]}
 
 
 def test_build_makes_source_citations_media_and_transcript_in_order():
@@ -26,6 +26,10 @@ def test_missing_fields_and_half_a_transcript_are_refused():
         build({"ruling": "R-1"})
     with pytest.raises(ValueError, match="go together"):
         build({**F, "margin_reading": ""})
+    with pytest.raises(ValueError, match="zoom"):
+        build({**F, "zoom": ""})
+    with pytest.raises(ValueError, match="zoom"):
+        build({k: v for k, v in F.items() if k != "zoom"})
     with pytest.raises(ValueError, match="slug"):
         build({**F, "slug": "Bad Slug"})
 
