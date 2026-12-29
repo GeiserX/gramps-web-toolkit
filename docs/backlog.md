@@ -1088,3 +1088,15 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 **Coste.** S
 
 **Cerrada** (#941).
+
+## 106. Un rollo repite fotogramas y nadie lo dice: dos vues pueden ser la misma pagina
+
+**Que pasa.** En el film 5MI225/R3, la vue 284 y la 285 son casi la misma imagen (diferencia media de 10 sobre 255) y la 286 es esa misma pagina desplazada: tres vues, una pagina. Una vue no es una pagina. Quien lee el rollo cuenta tres paginas donde hay una, y quien pasa lista a la cola de folios abre dos veces el mismo fotograma.
+
+**Que haria falta.** Deteccion de paginas duplicadas en un rollo por similitud de imagen: una huella por vue (un hash perceptual o la diferencia media contra la anterior y contra la siguiente) y un aviso con el grupo de vues que son la misma pagina, para que el lector lea una y las demas queden como repetidas. Con las vues ya descargadas, sin pedir nada al archivo; y con un umbral que se pueda declarar, porque un rollo mal fotografiado tambien se parece a si mismo.
+
+**Como comprobarlo.** Con dos o tres imagenes inventadas: una pagina, la misma pagina un poco movida, y una pagina distinta, que tiene que salir como distinta.
+
+**Coste.** M
+
+**Abierta**.
