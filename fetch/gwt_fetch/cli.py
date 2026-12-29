@@ -65,7 +65,7 @@ def parser() -> argparse.ArgumentParser:
                    help="with --list, print JSON canvas IDs and archive permalinks observed in the manifest")
     pick(s)
 
-    s = sub.add_parser("viewmap", help="map a downloaded folder: file sizes, ratio to median, suspect_blank flags (reads no network)")
+    s = sub.add_parser("viewmap", help="map a downloaded folder: file sizes, ratio to median, suspect_blank and refused flags (offline)")
     s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
     s.add_argument("--threshold", type=float, default=0.55, help="ratio to folder median below which a view is flagged suspect_blank (default 0.55)")
     s.add_argument("--write", action="store_true", help="also write viewmap.tsv into the folder")

@@ -32,6 +32,8 @@ class Canvas:
 
 # ---------------------------------------------------------------- viewer URL -> manifest
 
+AD41 = "https://www.archives41.fr/"
+AD37 = "https://archives.touraine.fr/"
 ANTENATI = "https://antenati.cultura.gov.it/"
 
 
@@ -44,6 +46,10 @@ def portal_referer(url: str) -> str | None:
     host = urlsplit(url).hostname or ""
     if host in ("dam-antenati.cultura.gov.it", "iiif-antenati.cultura.gov.it"):
         return ANTENATI
+    if host in ("www.archives41.fr", "archives41.fr"):
+        return AD41
+    if host in ("archives.touraine.fr", "www.archives.touraine.fr"):
+        return AD37
     return None
 
 

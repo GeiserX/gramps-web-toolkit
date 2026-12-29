@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gwt_fetch import iiif
+from gwt_fetch import iiif, net
 from test_fetch import V2, FakeClient, Resp, ns, rows
 
 FIX = Path(__file__).parent / "fixtures" / "iiif"
@@ -64,6 +64,35 @@ def test_antenati_manifest_url_gets_the_portal_referer():
     assert iiif.resolve("https://m.example/2.json", None) == ("https://m.example/2.json",) * 2
     assert iiif.resolve("https://v.example/x?manifest=https%3A%2F%2Fm%2F1.json", None) == \
         ("https://m/1.json", "https://v.example/x?manifest=https%3A%2F%2Fm%2F1.json")
+
+
+@pytest.mark.parametrize("portal, prefix", [(iiif.AD37, "https://"), (iiif.AD41, "https://www.")])
+@pytest.mark.parametrize("www", [False, True])
+def test_archive_manifest_and_image_headers(portal, prefix, www, tmp_path, monkeypatch):
+    domain = portal.removeprefix("https://").removeprefix("www.")
+    assert portal == prefix + domain
+    root = "https://" + ("www." if www else "") + domain
+    manifest = root + "example/manifest"
+    image = root + "iiif/example/full/full/0/default.jpg"
+    assert iiif.portal_referer(manifest) == portal
+    assert iiif.portal_referer(image) == portal
+    client = net.Client(delay=0)
+    sent = []
+
+    def send(request, **kwargs):
+        sent.append(request.url)
+        assert request.headers["Referer"] == portal
+        agent = request.headers["User-Agent"]
+        assert agent.startswith("gwt-fetch/") and "Mozilla" not in agent
+        if request.url == manifest:
+            canvas = {"images": [{"resource": {"@id": image}}]}
+            return Resp(json.dumps({"sequences": [{"canvases": [canvas]}]}), "application/json")
+        assert request.url == image
+        return Resp(jpeg(1000), "image/jpeg")
+
+    monkeypatch.setattr(client.session, "send", send)
+    assert iiif.run(ns(url=manifest, out=str(tmp_path)), client) == 0
+    assert sent == [manifest, image]
 
 
 def test_antenati_manifest_fetches_through_the_waf(tmp_path):

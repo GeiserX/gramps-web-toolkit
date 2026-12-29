@@ -1,3 +1,7 @@
+import sys
+
+import pytest
+
 from gwt_fetch import viewmap
 
 
@@ -129,3 +133,72 @@ def test_viewmap_never_builds_a_network_client(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "Client", boom)
     folder = _folder(tmp_path, [1000, 1000, 1000, 100])
     assert cli.main(["viewmap", "--folder", str(folder)]) == 0
+
+
+@pytest.mark.parametrize("body", [
+    b"  <!DOCTYPE html><html>403 Forbidden</html>",
+    b"<html>403 Forbidden</html>\xff",
+    "Acceso denegado.\nInténtelo más tarde.".encode(),
+    b"Forbidden" + b"\x00",  # exactly 90% printable
+    b"X" * 256 + b"\xff",
+    b"X" * 255 + "é".encode(),
+    b"Error\n\t\r\n\x00",
+])
+def test_refused_even_when_the_file_is_the_median(tmp_path, body):
+    (tmp_path / "view.jpg").write_bytes(body)
+    assert viewmap.rows(tmp_path, 0.55)[0]["flag"] == "refused"
+
+
+@pytest.mark.parametrize("body", [b"", b"\xff\xd8\xff\xd9", b"12345678\0\0"])
+def test_blank_or_binary_file_is_not_text(tmp_path, body):
+    _folder(tmp_path, [1000, 1000])
+    (tmp_path / "view.jpg").write_bytes(body)
+    assert viewmap.rows(tmp_path, 0.55)[-1]["flag"] == "suspect_blank"
+
+
+@pytest.mark.parametrize("size, nbytes, flag", [
+    ((100, 100), 1000, "refused"),
+    ((320, 288), 64_000, "refused"),
+    ((320, 287), 1000, "suspect_blank"),
+    ((100, 240), 1000, "suspect_blank"),
+    ((321, 321), 1000, "suspect_blank"),
+    ((100, 100), 64_001, "suspect_blank"),
+])
+def test_challenge_image_limits(tmp_path, size, nbytes, flag):
+    image = pytest.importorskip("PIL.Image")
+    _folder(tmp_path, [200_000, 200_000])
+    path = tmp_path / "view.png"
+    image.new("L", size).save(path)
+    with path.open("ab") as f:
+        f.write(bytes(nbytes - path.stat().st_size))
+    assert viewmap.rows(tmp_path, 0.55)[-1]["flag"] == flag
+
+
+def test_text_detection_still_works_without_pillow(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    path = tmp_path / "view.jpg"
+    path.write_bytes(b"\xff\xd8\xff\xd9")
+    assert not viewmap._is_challenge_image(path)
+    path.write_bytes(b"403 Forbidden")
+    assert viewmap.refusal(path) == "refused"
+
+
+def test_refusal_survives_a_zero_median(tmp_path):
+    _folder(tmp_path, [0, 0])
+    (tmp_path / "view.jpg").write_bytes(b"403 Forbidden")
+    rows = viewmap.rows(tmp_path, 0.55)
+    assert [r["flag"] for r in rows] == ["suspect_blank", "suspect_blank", "refused"]
+    assert rows[-1]["ratio_to_median"] == ""
+
+
+def test_run_counts_refused_and_blank_views_separately(tmp_path, capsys):
+    _folder(tmp_path, [1000, 1000, 1000, 1000, 10])
+    (tmp_path / "a.jpg").write_bytes(b"<html>403 Forbidden</html>")
+    (tmp_path / "b.jpg").write_bytes(b"Access denied")
+    assert viewmap.run(_args(tmp_path), None) == 0
+    out = capsys.readouterr()
+    assert out.out.count("\trefused\n") == 2
+    assert out.err.splitlines() == [
+        "gwt-fetch viewmap: 7 views, 1 below 0.55x median",
+        "gwt-fetch viewmap: 2 refused views",
+    ]

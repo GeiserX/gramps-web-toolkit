@@ -11,6 +11,8 @@ An index export (the open FamilySearch indexes, a parish index, a CSV passed rou
 gwt-fsindex INDEX.tsv --padre "Tibo Arnal" --madre "Rosa Miral" [--hueco-meses 36] [--variantes variantes.json] [--json]
 ```
 
+Save the index as UTF-8, with or without a byte order mark. Both LF and CRLF end a row. The reader replaces a lone carriage return inside a field with a space, so later fields stay in their columns.
+
 The index TSV has a header and the columns `given`, `surname`, `father`, `mother`, `date_iso` (`YYYY` or `YYYY-MM-DD`), `type`, `place`, `ref`; only `given`, `father`, `mother` and `date_iso` are required. Names match without case or accents, on the first given name and the first surname (a father recorded with a second surname still matches "given first-surname"). For an unmarked name of three or more words (no comma or slashes marking the surnames), every word after the first is tried as a possible surname, so `"Juan Pedro"` matches `"Juan Pedro Pérez Cano"` even when `Pedro` is a given name and can produce extra leads. A hit is a lead to verify against the act, never a match.
 
 `--variantes variantes.json` reads a local JSON object of surname to spellings, the same format as `gwt-fulltext variants --table` and `gwt-fetch variants --file`: `{"Binol": ["Binol", "Vinol", "Bonol", "Vonol"]}`. A parent then also matches when the index spells the first surname as a listed variant (the table key ignores case and accents). The first given name must still match, and both parents must match. Only the parent's surname you ask for is widened, so a surname missing from the table matches exactly as before. A table that is not an object of lists of strings, or that cannot be read, exits 2. Keep your table outside the repository.

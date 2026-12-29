@@ -1,5 +1,5 @@
-"""Map a downloaded register folder: per-file size, ratio to the folder median, and a
-suspect_blank flag for views that are likely blank pages or printed placeholder cards.
+"""Map a downloaded register folder: per-file size, ratio to the folder median, and flags
+for likely blank pages and refusals saved in place of scans.
 
 Why: sweeping a register view by view costs one image read per view, and reading is the
 expensive step. Blank endpapers and placeholder cards compress to a fraction of a content
@@ -14,6 +14,7 @@ you skip before reporting a range as read. The command reads local files only.
 """
 from __future__ import annotations
 
+import codecs
 import contextlib
 import csv
 import os
@@ -24,6 +25,42 @@ from pathlib import Path
 
 IMG_EXT = {".jpg", ".jpeg", ".jp2", ".png", ".tif", ".gif", ".webp", ".pdf"}
 COLUMNS = ["file", "bytes", "ratio_to_median", "flag"]
+
+REFUSAL_MAX_BYTES = 64_000
+REFUSAL_MAX_PX = 320
+REFUSAL_SQUARE = 0.9
+
+
+def _looks_like_text(p: Path) -> bool:
+    with p.open("rb") as fh:
+        sample = fh.read(256)
+    if sample.lstrip().startswith(b"<"):
+        return True
+    try:
+        # The sample can end in the middle of a UTF-8 character.
+        text = codecs.getincrementaldecoder("utf-8")().decode(sample, final=len(sample) < 256)
+    except UnicodeDecodeError:
+        return False
+    return bool(text) and sum(c.isprintable() or c.isspace() for c in text) >= 0.9 * len(text)
+
+
+def _is_challenge_image(p: Path) -> bool:
+    if p.stat().st_size > REFUSAL_MAX_BYTES:
+        return False
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+    try:
+        with Image.open(p) as image:
+            w, h = image.size
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return False
+    return 0 < max(w, h) <= REFUSAL_MAX_PX and min(w, h) / max(w, h) >= REFUSAL_SQUARE
+
+
+def refusal(p: Path) -> str:
+    return "refused" if _looks_like_text(p) or _is_challenge_image(p) else ""
 
 
 def _files(folder: Path) -> list[Path]:
@@ -58,12 +95,13 @@ def rows(folder: Path, threshold: float) -> list[dict]:
             "file": p.name,  # as on disk: two names that differ only in spacing stay two rows
             "bytes": str(n),
             "ratio_to_median": f"{ratio:.3f}",
-            "flag": "suspect_blank" if ratio < threshold else "",
+            "flag": refusal(p) or ("suspect_blank" if ratio < threshold else ""),
         })
     if not median:
         for row in out:
             if row["bytes"] != "0":
-                row["flag"] = ""
+                if row["flag"] == "suspect_blank":
+                    row["flag"] = ""
                 row["ratio_to_median"] = ""
     return out
 
@@ -135,6 +173,9 @@ def run(args, _client) -> int:
     except (OSError, ValueError):
         print('gwt-fetch viewmap: cannot write stdout', file=sys.stderr)
         return 2
-    flagged = sum(1 for row in data if row["flag"])
+    flagged = sum(1 for row in data if row["flag"] == "suspect_blank")
+    refused = sum(1 for row in data if row["flag"] == "refused")
     print(f'gwt-fetch viewmap: {len(data)} views, {flagged} below {args.threshold:.2f}x median', file=sys.stderr)
+    if refused:
+        print(f'gwt-fetch viewmap: {refused} refused views', file=sys.stderr)
     return 0
