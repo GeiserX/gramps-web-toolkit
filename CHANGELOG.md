@@ -6,6 +6,20 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-29
+
+### Change lists
+
+- None.
+
+### Fixed
+
+- `gwt-apply` no longer reports `readback differs` (or refuses `--revert`) when Gramps Web adds display text or default `newyear: 0` to a structured date, such as `before 1717` for `bef 1717`. It compares the values, calendar, modifier, quality, and non-zero new-year day of the date. For a date that is only text, the text must still match. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-report kin` and `digest` now reach every shared ancestor in a pedigree with more than 2,000 paths instead of dropping deeper ancestors past the cap. The cap drops only extra paths to ancestors already found, keeping `truncated` and half-sibling classification accurate. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-fsindex` replaces a lone carriage return inside a TSV field with a space so the rest of the row stays aligned. CRLF line endings and UTF-8 BOM handling stay intact. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-fetch viewmap` flags HTML or plain-text error responses (skipping valid `%PDF-` headers) and small square challenge images as `refused`, reported separately from `suspect_blank`. Pillow remains optional. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-fetch iiif` sends the archive viewer home page as `Referer` for AD37 (`archives.touraine.fr`) and AD41 (`www.archives41.fr`), keeping the toolkit's compatible self-identifying `User-Agent`. Based on work by Marco Tevar (HALCONDEORO).
+
 ## [1.12.1] - 2026-12-28
 
 ### Change lists
