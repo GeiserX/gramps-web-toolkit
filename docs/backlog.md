@@ -1499,7 +1499,7 @@ y para que nadie las busque en el codigo del toolkit.
 
 **Coste.** S
 
-**Abierta**.
+**Abierta**: la puerta entra en `gwt-book-queue --exigir-relevo` (un libro con vistas leidas y sin nota de donde retomar se queda fuera y se cuenta en stderr, con su motivo); queda que el relevo se escriba solo al parar, sin depender de que alguien se acuerde.
 
 ## 139. Un bloqueo que se repite tres veces se convierte en mejora, no en reintento
 

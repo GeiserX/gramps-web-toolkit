@@ -23,6 +23,33 @@ def books(*rows):
             for r in rows]
 
 
+class RelayGate(unittest.TestCase):
+    def row(self, book='B1', vista=7):
+        return dict(libro=book, vista=vista)
+
+    def test_a_route_with_no_views_read_is_fresh_and_keeps_going(self):
+        siguen, sin = Q.relay_gate([self.row()], {}, {})
+        self.assertEqual(len(siguen), 1)
+        self.assertEqual(sin, [])
+
+    def test_a_route_with_a_view_read_and_a_note_keeps_going(self):
+        siguen, sin = Q.relay_gate([self.row()], {'B1': 6}, {'B1': 'seguir por la vista 7'})
+        self.assertEqual(len(siguen), 1)
+        self.assertEqual(sin, [])
+
+    def test_a_route_with_a_view_read_and_no_note_is_held_with_its_reason(self):
+        siguen, sin = Q.relay_gate([self.row()], {'B1': 6}, {})
+        self.assertEqual(siguen, [])
+        self.assertEqual([(r['libro'], r['motivo']) for r in sin], [('B1', Q.NO_RELAY)])
+
+    def test_a_dash_note_is_no_relay(self):
+        siguen, sin = Q.relay_gate([self.row()], {'B1': 6}, {'B1': '-'})
+        self.assertEqual(len(sin), 1)
+
+    def test_another_book_is_not_affected_by_a_held_route(self):
+        siguen, sin = Q.relay_gate([self.row('B1'), self.row('B2')], {'B1': 6}, {})
+        self.assertEqual([r['libro'] for r in siguen], ['B2'])
+        self.assertEqual([r['libro'] for r in sin], ['B1'])
 class ReadMarks(unittest.TestCase):
     def reviewed(self, status, unit='B1', view='7'):
         return {'readings': [{'key': 'r1', 'manifestation': {'unit': unit, 'view': view}}],
@@ -82,6 +109,16 @@ class PlaceGuard(unittest.TestCase):
         b = books(('B1', '', 1850, 1900, 100))
         got = Q.guarded_candidates(b, person('P1', 1860))
         self.assertEqual([x['book'] for x in got], ['B1'])
+
+
+class ReadMarksWiring(unittest.TestCase):
+    def test_the_doubtful_folio_is_kept_and_flagged_not_dropped(self):
+        siguen, leidas, dudosas = Q.apply_marks(
+            [dict(libro='B1', vista=7), dict(libro='B1', vista=8)],
+            {('B1', '7'): 'leida', ('B1', '8'): 'posible-duplicado'})
+        self.assertEqual([r['vista'] for r in siguen], [])
+        self.assertEqual([r['vista'] for r in leidas], [7])
+        self.assertEqual([(r['vista'], r['revisado']) for r in dudosas], [(8, 'posible-duplicado')])
 
 
 class Queue(unittest.TestCase):
