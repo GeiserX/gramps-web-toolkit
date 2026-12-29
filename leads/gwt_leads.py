@@ -6,7 +6,7 @@ touches the tree. Exit 2 on a file that is not a dump, never a silent empty list
 100 minus a point per generation (never below 40), everyone else 10.
 
   gwt-leads [--root I0001] [--kinds branch-end,missing-vital,uncited] [--links FILE] [--archives FILE]
-            [--parent-hints] [--online-first] [--limit N] [--format tsv|json|queue] DUMP
+            [--parent-hints] [--online-first] [--limit N] [--format tsv|json|queue|ficha] DUMP
 
 Gaps:
   branch-end     a person with no birth parents recorded: where a line stops
@@ -23,6 +23,10 @@ birth in --living-after or earlier) and people or events marked private are held
 `--fs-registro FILE` (the shared FS register, the gwt-fsrestrict CSV) marks the birth tasks whose estimated year
 has no open book to search in: "antes-del-libro-libre" (before every open range) or "restringido" (no open book).
 They lose priority, so the lane skips the search and the gap goes to the restricted map.
+
+`--format ficha` prints a TSV work list for readers: one row per act to read, with the persons, the parish, a
+window of years (never a date), the collection from `--archives` or `no-source`, and a key that stays the same
+from one run to the next.
 
 `--format queue` prints one JSON line per task for `gwt-queue add --jsonl - --dedupe`. `--archives FILE` (a TSV
 of place -> archive rows) adds where each gap's record is kept and whether that year is online; it never fetches
@@ -494,6 +498,20 @@ def fill_url(template, values):
     return template.format(**{f: q(values.get(f, '')) for f in CATALOGUE_URL_FIELDS})
 
 
+def catalogue_rows(levels, catalogue):
+    """The catalogue rows of a place's folded levels, deepest first, then the world rows; by access within a level."""
+    named = set(levels)
+    rows, seen = [], set()
+    for name in levels + ['*']:
+        for row in sorted(catalogue.get(name, ()), key=lambda r: CATALOGUE_ACCESS.index(r['access'])):
+            if row.get('home') is not None and named & row['countries'] and not named & row['home']:
+                continue  # a same-name place in another country
+            if id(row) not in seen:
+                seen.add(id(row))
+                rows.append(row)
+    return rows
+
+
 def catalogue_hints(T, ev, p, catalogue):
     """(hints, outside) for the record a gap asks for, from load_catalogue's index. A row fits when one of its names
     is a level of the event's place (deepest level first, then the world rows), its record_types hold the record
@@ -510,15 +528,7 @@ def catalogue_hints(T, ev, p, catalogue):
     if want is None or not chain:
         return [], []
     levels = [fold(n) for n in chain]
-    named = set(levels)
-    rows, seen = [], set()
-    for name in levels + ['*']:
-        for row in sorted(catalogue.get(name, ()), key=lambda r: CATALOGUE_ACCESS.index(r['access'])):
-            if row.get('home') is not None and named & row['countries'] and not named & row['home']:
-                continue  # a same-name place in another country
-            if id(row) not in seen:
-                seen.add(id(row))
-                rows.append(row)
+    rows = catalogue_rows(levels, catalogue)
     y = exact_year(ev)
     given, surname = given_surname(p)
     place = (T.get('places', {}).get(ev.get('place')) or {})
@@ -1725,7 +1735,9 @@ def build_parser():
     p.add_argument('--fs-registro', metavar='FILE',
                    help='the shared FS register (gwt-fsrestrict CSV): birth tasks whose estimated year has no open '
                         'book are marked fs and dropped in priority, so the lane skips the search')
-    p.add_argument('--format', choices=('queue', 'tsv', 'json'), default='tsv')
+    p.add_argument('--format', choices=('queue', 'tsv', 'json', 'ficha'), default='tsv',
+                   help='ficha: a TSV work list for readers, one row per act to read (persons, parish, window of '
+                        'years, collection)')
     p.add_argument('--living-after', type=int, default=default_living_after(), metavar='YEAR',
                    help='with no death, burial or cremation, someone whose dates (or a descendant\'s) do not prove a '
                         'birth in YEAR or earlier may be living and is held back from every format '
@@ -1834,6 +1846,210 @@ def print_rows(rows, args):
             print(json.dumps(r, ensure_ascii=False))
         else:
             print('\t'.join(tsv_cell(r[c]) for c in ('priority', 'person', 'label', 'kind', 'what')))
+
+
+# --format ficha: one row per act to read. Every span of years is a window to search, never a date of the tree.
+FICHA_COLUMNS = ('key', 'priority', 'generation', 'gaps', 'persons', 'names', 'act', 'parish', 'parish_from',
+                 'window_from', 'window_to', 'archive', 'match', 'series', 'years', 'url', 'source')
+NO_SOURCE = 'no-source'
+ACT_TYPES = {'baptism': BIRTH_LIKE, 'marriage': MARRIAGE_LIKE, 'death': DEATH_LIKE}
+ACT_RECORD = {'baptism': 'birth', 'marriage': 'marriage', 'death': 'death'}  # the catalogue's record_types
+
+
+def load_ficha_archives(path):
+    """load_archives for the fichas: a file that is not there gives no table and a row with no match or archive is
+    left out, both with a warning, so the work list still comes out. Any other fault is BadInput as usual."""
+    if os.path.exists(path) is False:
+        print(f'gwt-leads: {path}: no such archives file; every ficha is {NO_SOURCE}', file=sys.stderr)
+        return {}
+    header, rows = read_archive_rows(path)
+    check_archive_header(path, header)
+    index, skipped = {}, []
+    for n, row in enumerate(rows, 2):
+        where = f'{path} line {n}'
+        if not fold(row.get('match') or '') or not (row.get('archive') or '').strip():
+            skipped.append(str(n))
+            continue
+        row = clean_archive_row(row, where)
+        check_archive_url(row['url'], where)
+        index.setdefault(fold(row['match']), dict(row, ranges=archive_years(row['years'], where)))
+    if skipped:
+        print(f"gwt-leads: {path}: rows with no match or archive left out (lines {', '.join(skipped)})",
+              file=sys.stderr)
+    return index
+
+
+def public_event(e):
+    return e if e and e.get('private') is not True else None
+
+
+def own_window(ev):
+    """(from, to) to read around an event's own date, or None."""
+    y = year(ev) if ev else None
+    if not y:
+        return None
+    d = ev.get('date') or {}
+    m = d.get('modifier') or 0
+    if m in (4, 5):
+        v = d.get('dateval') or []
+        return (y, v[6] if len(v) > 6 and isinstance(v[6], int) and v[6] >= y else y)
+    if m in (1, 8):
+        return (y - 10, y)
+    if m in (2, 7):
+        return (y, y + 10)
+    slack = 5 if m == 3 or d.get('quality') else 1
+    return (y - slack, y + slack)
+
+
+def relatives(T, p, family=None):
+    """(children's birth events, marriage events, spouses) of p, or of one family; private ones left out."""
+    children, marriages, spouses = [], [], []
+    for f in [family] if family else [T['families'].get(h) or {} for h in p.get('family_list', [])]:
+        if f.get('private') is True:
+            continue
+        for c in f.get('child_ref_list', []):
+            child = T['people'].get(c.get('ref'))
+            if not child or child.get('private') is True:
+                continue
+            mine = 'frel' if f.get('father_handle') == p['handle'] else 'mrel'
+            if is_birth_relation(c.get(mine)):
+                children.append(public_event(birth_dated(T, child)))
+        marriages += [e for e in (public_event(T['events'].get(r.get('ref'))) for r in f.get('event_ref_list', []))
+                      if e and etype(e) in MARRIAGE_LIKE]
+        for h in (f.get('father_handle'), f.get('mother_handle')):
+            s = T['people'].get(h)
+            if s and s is not p and s.get('private') is not True:
+                spouses.append(s)
+    return [c for c in children if c], marriages, spouses
+
+
+def reading_window(T, p, act, family=None):
+    """(from, to) years to read for an act, None where nothing bounds it. The event's own year wins; otherwise the
+    bounds come from the children, the marriage, the birth and the death the tree already holds."""
+    children, marriages, spouses = relatives(T, p, family)
+    born, died = public_event(birth_dated(T, p)), public_event(death(T, p))
+    own = own_window({'baptism': born, 'death': died, 'marriage': None}[act])
+    if own:
+        return own
+    kids = [year(e) for e in children if year(e)]
+    weds = [year(e) for e in marriages if year(e)]
+    b, d = year(born) if born else None, year(died) if died else None
+    lows, highs = [], []
+    if act == 'baptism':
+        if kids:
+            lows.append(max(kids) - 55)
+            highs.append(min(kids) - 15)
+        if weds:
+            lows.append(min(weds) - 45)
+            highs.append(min(weds) - 15)
+        if d:
+            lows.append(d - 100)
+            highs.append(d)
+    elif act == 'marriage':
+        if kids:  # before the first child, at most ten years before
+            lows.append(min(kids) - 10)
+            highs.append(min(kids))
+        for s in [p] + spouses:
+            e = public_event(birth_dated(T, s))
+            if e and year(e):
+                lows.append(year(e) + 15)
+                highs.append(year(e) + 60)
+    else:
+        lows += [y for y in (b, max(weds, default=None), max(kids) - 1 if kids else None) if y]
+        if b:
+            highs.append(b + 100)
+        elif kids:
+            highs.append(min(kids) + 85)
+    lo, hi = max(lows, default=None), min(highs, default=None)
+    if lo and hi and lo > hi:  # the tree contradicts itself: read everything it allows
+        lo, hi = min(lows), max(highs)
+    return lo, hi
+
+
+def reading_place(T, p, act, family=None):
+    """(place handle, where it came from): the event's own place, else the nearest one the tree knows."""
+    children, marriages, _ = relatives(T, p, family)
+    born, died = public_event(birth_dated(T, p)), public_event(death(T, p))
+    tries = {'baptism': [('event', [born]), ('marriage', marriages), ('child', children)],
+             'marriage': [('event', marriages), ('child', children), ('birth', [born])],
+             'death': [('event', [died]), ('child', children), ('marriage', marriages), ('birth', [born])]}[act]
+    for source, events in tries:
+        for e in events:
+            if e and place_chain(T, e.get('place')):
+                return e['place'], source
+    return None, ''
+
+
+def years_overlap(ranges, lo, hi):
+    return not ranges or any((hi is None or a <= hi) and (lo is None or b >= lo) for a, b in ranges)
+
+
+def ficha_source(T, place, act, p, window, archives, catalogue):
+    """The collection to read, {} when none is known: from the --archives table the row of the deepest matching
+    level, from the built-in catalogue the first row that holds this record, place and window."""
+    chain = place_chain(T, place)
+    if not chain:
+        return {}
+    levels = [fold(n) for n in chain]
+    lo, hi = window
+    y = (lo + hi) // 2 if lo and hi else lo or hi or ''
+    if catalogue:
+        for row in catalogue_rows(levels, catalogue):
+            if ACT_RECORD[act] not in row['record_types'] or not years_overlap(row['years'], lo, hi) \
+                    or (row['coverage'] and not row['coverage'] & set(levels)):
+                continue
+            given, surname = given_surname(p)
+            values = {'place': chain[0], 'year': y, 'surname': surname, 'given': given,
+                      'code': (T['places'].get(place) or {}).get('code') or '', 'year_from': lo or '',
+                      'year_to': hi or ''}
+            return {'archive': row['archive'], 'match': next((n for n in row['names'] if n in levels), '*'),
+                    'series': row['series'], 'years': row['years_text'], 'url': fill_url(row['url'], values)}
+        return {}
+    row = next((archives[n] for n in levels if n in (archives or {})), None)
+    if row is None:
+        return {}
+    return {'archive': row['archive'], 'match': row['match'], 'series': row['series'], 'years': row['years'],
+            'url': row['url'].format(place=urllib.parse.quote(chain[0], ''), year=y)}
+
+
+def fichas(T, rows, archives=None, catalogue=None, hold_reason=lambda p: ''):
+    """The rows of leads() as one ficha per (persons, act, collection), in their order. A branch end asks for the
+    baptism of the person, the record that names the missing parents."""
+    by_gid = {p.get('gramps_id', p['handle']): p for p in T['people'].values()}
+    families = {f.get('gramps_id', f['handle']): f for f in T['families'].values()}
+    out = {}
+    for r in rows:
+        p, gap, family = by_gid[r['person']], r['gap'], None
+        persons = [p]
+        if gap.startswith('marriage-missing-'):
+            act, family = 'marriage', families[gap[len('marriage-missing-'):]]
+            couple = [T['people'].get(family.get(k)) for k in ('father_handle', 'mother_handle')]
+            persons = [s for s in couple if s and not hold_reason(s)]
+        else:
+            act = 'death' if gap.startswith('death-') else 'baptism'
+        ids = [s.get('gramps_id', s['handle']) for s in persons]
+        window = reading_window(T, p, act, family)
+        place, place_from = reading_place(T, p, act, family)
+        src = ficha_source(T, place, act, p, window, archives, catalogue)
+        key = f"{'+'.join(ids)}:{act}:{fold(src.get('match', '')) or '-'}"
+        if key in out:
+            if gap not in out[key]['gaps']:
+                out[key]['gaps'].append(gap)
+            continue
+        out[key] = {'key': key, 'priority': r['priority'], 'generation': r['generation'], 'gaps': [gap],
+                    'persons': '+'.join(ids), 'names': ' + '.join(label(s) for s in persons), 'act': act,
+                    'parish': ', '.join(place_chain(T, place)), 'parish_from': place_from,
+                    'window_from': window[0], 'window_to': window[1],
+                    **{k: src.get(k, '') for k in ('archive', 'match', 'series', 'years', 'url')},
+                    'source': 'table' if src else NO_SOURCE}
+    return list(out.values())
+
+
+def print_fichas(rows):
+    print('\t'.join(FICHA_COLUMNS))
+    for r in rows:
+        r = dict(r, gaps=','.join(r['gaps']))
+        print('\t'.join(tsv_cell('' if r[c] is None else r[c]) for c in FICHA_COLUMNS))
 
 
 # Local, additive place-hint contract. Adapters check their own source and custody.
@@ -2232,12 +2448,18 @@ def main(argv=None):
     try:
         links = load_links(args.links) if args.links else None
         builtin = (args.archives or '').startswith(BUILTIN)
-        archives = load_archives(args.archives) if args.archives and not builtin else None
+        load_table = load_ficha_archives if args.format == 'ficha' else load_archives
+        archives = load_table(args.archives) if args.archives and not builtin else None
         catalogue = load_catalogue(args.archives) if builtin else None
         fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None
-        rows, held = leads(load(args.dump), args.root, kinds, args.living_after, hold=not args.include_living,
-                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints,
+        T = load(args.dump)
+        rows, held = leads(T, args.root, kinds, args.living_after, hold=not args.include_living,
+                           links=links, archives=None if args.format == 'ficha' else archives, catalogue=catalogue, parent_hints=args.parent_hints,
                            online_first=args.online_first, fs_register=fs_register)
+        if args.format == 'ficha':
+            old = not_living(T, args.living_after)
+            why = (lambda s: '') if args.include_living else (lambda s: held_back(T, s, args.living_after, old))
+            rows = fichas(T, rows, archives, catalogue, why)
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2
@@ -2246,7 +2468,10 @@ def main(argv=None):
         rows = queue_rows(rows, args)
     if args.limit:
         rows = rows[:args.limit]
-    print_rows(rows, args)
+    if args.format == 'ficha':
+        print_fichas(rows)
+    else:
+        print_rows(rows, args)
     return 0
 
 

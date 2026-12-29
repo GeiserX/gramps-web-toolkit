@@ -63,9 +63,48 @@ With `--root I0001` (a Gramps id), the root's ancestors rank first: 100 minus on
 
 - `--format tsv` (default): `priority`, person id, label, kind, what. Tabs and newlines inside a value become spaces.
 - `--format json`: one JSON object per gap, with `gap` (a stable code such as `birth-place` or `branch-end`), `generation`, `weak` and `facts`, plus `where` when `--archives` matched the gap's place (see [Archive hints](#archive-hints)).
+- `--format ficha`: a work list for readers, see [Reading sheets](#reading-sheets-format-ficha).
 - `--format queue`: one JSON line per task for `gwt-queue add --jsonl`. One task per person and task kind (`search` for branch ends and missing vitals, `verify` for uncited facts and unsupported links), with every gap in the note. `--per-gap` gives one task per gap instead.
 
 `--limit N` keeps the N highest-priority rows; in queue format it counts tasks.
+
+### Reading sheets: `--format ficha`
+
+A TSV with a header, one row per act to read, to hand out to readers. It never touches the tree.
+
+```bash
+gwt-leads --root I0001 --archives archives.tsv --format ficha dump.json > fichas.tsv
+```
+
+An invented example (columns shown one per line):
+
+```
+key           I0007+I0008:marriage:villaejemplo
+priority      98
+generation    2
+gaps          marriage-missing-F0003
+persons       I0007+I0008
+names         Juan Demo + Ana Prueba
+act           marriage
+parish        Villaejemplo, Provincia Imaginaria
+parish_from   child
+window_from   1852
+window_to     1862
+archive       Invented parish archive of Villaejemplo
+match         Villaejemplo
+series        DEMO-M1
+years         1850-1920
+url           https://archives.example.org/parish?place=Villaejemplo&year=1857
+source        table
+```
+
+- **`act`**: `baptism`, `marriage` or `death` (or burial). A branch end asks for the person's own baptism, the record that names the missing parents. An uncited or incomplete birth or death asks for that record.
+- **`window_from`, `window_to`**: years to read, never a date of the tree. The event's own year wins (one year either side; five for "about"). Otherwise the bounds come from the children, the marriage, the birth and the death the tree holds: a marriage is read up to ten years before the first child. Empty when nothing bounds it. Private people and events set no bound.
+- **`parish`** is the whole place chain; `match` is the level the archive row matched. `parish_from` says where the place came from: `event` (the act's own), or `marriage`, `child` or `birth` when the act has none and the nearest known place is offered.
+- **`source`** is `table` when a row of `--archives` (a file or `builtin:`) fits, else `no-source` with the collection columns empty. With this format a missing archives file, or a row with no `match` or `archive`, is a warning on stderr, not an error.
+- **`key`** is persons, act and collection. All the gaps that one act fills share one row (`gaps`), so two runs give the same keys. A marriage row names both spouses, except one who is held back.
+
+`--limit` counts rows. The held-back rules below apply.
 
 ### Queue tasks
 

@@ -1,0 +1,1 @@
+- gwt-leads: `--format ficha`, a reading sheet with one row per act to read (persons, parish, window of years, collection, stable key).

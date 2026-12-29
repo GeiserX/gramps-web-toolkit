@@ -1,0 +1,5 @@
+gwt_leads.py | or '-'}" | or '-'}:{gap}" | the gaps one act fills share one ficha, keyed by persons, act and collection
+gwt_leads.py | if not child or child.get('private') is True: | if not child: | a private child's year sets no reading window
+gwt_leads.py | highs.append(min(kids)) | highs.append(max(kids)) | a marriage is read up to the first child
+gwt_leads.py | skipped.append(str(n)) | raise BadInput(where) | a row with no match or archive is left out with a warning, not a stop
+gwt_leads.py | if os.path.exists(path) is False: | if False: | a missing archives file still gives the work list
