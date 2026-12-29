@@ -3,8 +3,7 @@
 
   gwt-read pares search [--given G] [--surname S [--surname S2]] [--words "W ..."] --out DIR
   gwt-read pares record ID --out DIR                  ID: a PARES description id or its URL
-  gwt-read genae search [--given G] [--surname S [--surname S2]] [--province mu] [--locality L] [--from Y] [--to Y]
-                        --out DIR
+  gwt-read genae ...                                   refused: genae.org disallows /buscar and /registro to robots
   gwt-read boe search --name "Given Surname1 [Surname2]" [--from Y] [--to Y] [--born Y] [--parents "F y M"]
                       [--pdf-context N] [--near W] [--pages N] --out DIR
   gwt-read insee search --files FILE [FILE ...] --surname S [--surname S2 ...] --out DIR
@@ -1002,59 +1001,14 @@ def cmd_pares_record(a, R):
                       lambda p: gwt_pares.record_candidates(p, did), lambda p: None)
 
 
+GENAE_MANUAL = ("genae.org disallows /buscar and /registro to robots, so this toolkit does not read Genae: "
+                 "open the site in your own browser, search by hand, and enter the row you find with gwt-acts "
+                 "check. Nothing was requested, nothing was cached, and the gate was not touched.")
+
+
 def cmd_genae_search(a, R):
-    if not (a.given or a.surname):
-        err('give --given, --surname or both')
-        return EXIT_USAGE
-    if a.year_from > a.year_to:
-        err(f'--from {a.year_from} is after --to {a.year_to}: the range is empty')
-        return EXIT_USAGE
-    if a.locality is not None and not a.locality.strip():
-        err("--locality is blank: give the site's numeric locality id or a listed name, or leave the flag out for a regional search")
-        return EXIT_USAGE
-    h = {'accept': gwt_genae.ACCEPT, 'accept-language': gwt_genae.LANGUAGE, 'hx-request': 'true'}
-    if a.locality:   # an id too: the site ignores an l it does not know, and an id belongs to one province
-        # the form lists the localities and rarely changes: the cache's own age, never --refresh
-        _st, _rh, mbody, _cached = R.get(gwt_genae.LOCALITIES_URL, {'accept': gwt_genae.ACCEPT,
-                                         'accept-language': gwt_genae.LANGUAGE}, page=gwt_genae.is_locality_list,
-                                         parse_error=gwt_genae.is_search_form)
-        try:
-            a.locality, label = gwt_genae.resolve_locality(a.locality, a.province,
-                                                           gwt_genae.locality_map(mbody.decode('utf-8', 'replace')))
-        except gwt_genae.LocalityFormError as exc:
-            err(str(exc))
-            return EXIT_ERROR
-        except gwt_genae.LocalityError as exc:
-            err(str(exc))
-            return EXIT_USAGE
-        out('locality\t%s\t%s' % (a.locality, label))
-    sur = (list(a.surname) + ['', ''])[:2]
-    query = gwt_genae.params(a.given, sur[0], sur[1], a.province, a.locality, a.year_from, a.year_to)
-    cands, pages, seen = [], {}, set()
-    for block in gwt_genae.BLOCKS:
-        url = gwt_genae.block_url(block, query)
-        _status, _rh, body, cached = R.get(url, h, refresh=a.refresh, page=lambda p, b=block: gwt_genae.is_block(p, b))
-        page = body.decode('utf-8', 'replace')
-        n = len(gwt_genae.rows(page))
-        pages[block] = {'url': url, 'html': page, 'rows': n, 'cut': gwt_genae.is_cut(n), 'from_cache': cached}
-        for c in gwt_genae.candidates(page, block, url):
-            if c['id'] not in seen:   # a marriage both spouses match is in the groom and the bride blocks
-                seen.add(c['id'])
-                cands.append(c)
-    if a.locality:   # a filtered table can omit the Localidad column: mark the filter, never fill the place
-        for c in cands:
-            if not c.get('locality'):
-                c['place_filter'] = label
-    key = gwt_reader.search_key(gwt_genae.block_url('bautismos', query), ['genae', a.given] + list(a.surname))
-    cached = all(p['from_cache'] for p in pages.values())
-    env = gwt_reader.envelope(gwt_genae.block_url('bautismos', query), None,
-                              text=' '.join(gwt_genae.text(p['html']) for p in pages.values()), blocks=pages,
-                              from_cache=cached)
-    base = gwt_reader.write_search(a.out, key, env, cands)
-    gwt_reader.print_paths(gwt_genae.SOURCE, base, out)
-    out('results\t%s%s' % (', '.join('%s %d%s' % (b, pages[b]['rows'], '+ (cut: narrow the search)' if pages[b]['cut'] else '')
-                                     for b in gwt_genae.BLOCKS), ' (cache)' if cached else ''))
-    return EXIT_OK if cands else EXIT_EMPTY
+    err(GENAE_MANUAL)
+    return EXIT_ERROR
 
 
 def _boe_phrase(name):
@@ -1412,7 +1366,8 @@ LEGACY = (
      'search': cmd_pares_search,
      'record_help': 'one archival description by its id', 'add_record_args': _pares_record_args,
      'record': cmd_pares_record},
-    {'id': 'genae', 'help': 'Genae, a volunteer index of parish baptisms, marriages and burials; public',
+    {'id': 'genae', 'help': 'Genae, a volunteer index of parish baptisms, marriages and burials: read by hand, '
+                            'the site disallows automated access',
      'pace': gwt_genae.PACE, 'cache_rules': GENAE_RULES,
      # the site's robots.txt disallows its search pages for every robot: no automated searches beyond the user's own
      'controls': [],      # no canary on genae

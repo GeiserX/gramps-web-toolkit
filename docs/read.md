@@ -1,6 +1,6 @@
 ---
 title: "Search genealogy record sites from the terminal: gwt-read"
-description: "Run searches on FamilySearch, PARES, Genae and the BOE, or read INSEE death files offline, with slow pacing, a cache and one shared output format."
+description: "Run searches on FamilySearch, PARES and the BOE, or read INSEE death files offline, with slow pacing, a cache and one shared output format. Genae is read by hand."
 ---
 
 # gwt-read
@@ -12,14 +12,14 @@ gwt rank runs/<key>.candidates.json --given Ana --surname Zorvalo --facts "by=18
 gwt read familysearch record 1:1:QZZ1-AAA --out runs/
 gwt read pares search --given Ana --surname Zorvalo --out runs/     # public, no account
 gwt read pares record 9000001 --out runs/
-gwt read genae search --given Ana --surname Zorvalo --out runs/    # public, no account
+# Genae is read by hand: its robots.txt disallows /buscar and /registro to robots, and `gwt read genae` refuses
 gwt read boe search --name "Ana Zorvalo Quemada" --out runs/      # public, no account
 gwt read insee search --files deces-1985.txt deces-1986.txt --surname Ortega --surname Sanz --out runs/   # offline
 ```
 
-`gwt-read` runs a record search, or reads one record, on a record site, and writes the answer in the shape every record-site reader in the toolkit shares. It reads four sites: [FamilySearch](#familysearch) historical records, [PARES](#pares), the catalogue of the Spanish state archives, [Genae](#genae), a volunteer index of parish records that `gwt-read` only searches: its rows are leads, not records, and the [BOE and Gaceta de Madrid](#boe-and-gaceta-de-madrid) text search, whose hits are mentions of a name in an official act. It also reads one source offline: [INSEE's French deaths files](#insee-french-deaths-files), downloaded once and read with no request at all. It is slow on purpose and cached, because FamilySearch suspends accounts for volume: one of ours was suspended in 2026 after about 15 parallel lanes called the API through one night ([hard-won lesson 1](hard-won.md#1-volume-got-a-familysearch-account-suspended-and-an-ip-blocked)).
+`gwt-read` runs a record search, or reads one record, on a record site, and writes the answer in the shape every record-site reader in the toolkit shares. It reads three sites: [FamilySearch](#familysearch) historical records, [PARES](#pares), the catalogue of the Spanish state archives, and the [BOE and Gaceta de Madrid](#boe-and-gaceta-de-madrid) text search, whose hits are mentions of a name in an official act. [Genae](#genae), a volunteer index of parish records, is not read at all: its robots.txt disallows its search pages to robots, so `gwt-read genae` refuses and the lane reads the site by hand. It also reads one source offline: [INSEE's French deaths files](#insee-french-deaths-files), downloaded once and read with no request at all. It is slow on purpose and cached, because FamilySearch suspends accounts for volume: one of ours was suspended in 2026 after about 15 parallel lanes called the API through one night ([hard-won lesson 1](hard-won.md#1-volume-got-a-familysearch-account-suspended-and-an-ip-blocked)).
 
-It never logs in and never asks for a password. PARES, Genae, the BOE and the INSEE files need no account. For FamilySearch you sign in in your own browser, and the tool uses that session's token. Standard library only.
+It never logs in and never asks for a password. PARES, the BOE and the INSEE files need no account. Genae is not read at all: its robots.txt disallows its search pages to robots. For FamilySearch you sign in in your own browser, and the tool uses that session's token. Standard library only.
 
 ## The reader shape
 
@@ -94,7 +94,7 @@ A PARES search that gets an empty page checks it once against the canary before 
 | Source | Canary | Minimum rows |
 |---|---|---|
 | `pares` | `--given Cristóbal --surname Colón` (a surname alone is too broad: the site answers "too many results") | 10 |
-| `genae` | none: the site's robots.txt disallows its search pages for every robot, so gwt-read adds no automated searches there | |
+| `genae` | none: the site's robots.txt disallows `/buscar` and `/registro` to robots, so `gwt-read genae` refuses and the lane reads the site by hand | |
 | `boe` | `--name "Manuel Rodríguez"` | 10 |
 | `familysearch` | `--surname Smith` | 10 |
 | `insee` | none: it reads files you downloaded, offline | |
@@ -245,10 +245,15 @@ No advanced search (dates, archive, fonds, reference number) and no second page 
 
 ## Genae
 
-Genae (https://genae.org) is a free volunteer index of parish baptisms, marriages and burials of the Region of Murcia and nearby villages of Albacete, Alicante, Almería and Granada. It is public: no account, no token. `genae search` asks the site's own search for the four blocks it shows (baptisms, grooms, brides, burials) and merges them into one candidates file for [gwt-rank](rank.md).
+Genae (https://genae.org) is a free volunteer index of parish baptisms, marriages and burials of the Region of Murcia and nearby villages of Albacete, Alicante, Almería and Granada. It is public: no account, no token.
+
+**This toolkit does not read it.** Genae's robots.txt disallows `/buscar` and `/registro` to robots, so every `gwt read genae` command refuses before any request, with a message that says so, and touches neither the cache nor the shared gate. Read Genae in your own browser, search by hand, and enter the row you find with [`gwt-acts check`](acts.md): the row is a lead, and the act or the image behind it is the evidence. What follows describes the reader that is still in the code and still unit tested, kept for a day the site allows automated access; it is unreachable from the command line.
 
 ```bash
 gwt read genae search --given Ana --surname Zorvalo --province mu --out runs/
+# gwt-read: genae.org disallows /buscar and /registro to robots, so this toolkit does not read Genae: open the site
+# in your own browser, search by hand, and enter the row you find with gwt-acts check. Nothing was requested,
+# nothing was cached, and the gate was not touched.                                     (exit 1)
 ```
 
 | Option | Meaning |
@@ -262,7 +267,7 @@ Each row becomes a candidate. A baptism gives the child with the parents' first 
 
 A page that is not the block asked for (an empty frame, the search form, a captcha) is a STOP: nothing written, nothing cached, every lane pauses. A block the site answers with its notice that no books are indexed for those years in that place is a real answer with no rows.
 
-Genae publishes no terms for scripted use, and its robots.txt disallows `/buscar/` for crawlers. The reader keeps to a person's pace: one search of four requests a minute at most, each answer cached for a week, and it never pages. For the same reason Genae has no canary: `gwt read genae control` and `--controls` do not exist, so a Genae zero carries no proof the site could have answered. Genae rows are an index made by volunteers: a hit is a lead, and the act or the image behind it is the evidence.
+Genae publishes no terms for scripted use, and its robots.txt disallows `/buscar` and `/registro` for every robot. That is why the command refuses, and why Genae has no canary: a Genae zero carries no proof the site could have answered. Genae rows are an index made by volunteers: a hit is a lead, and the act or the image behind it is the evidence.
 
 ## BOE and Gaceta de Madrid
 

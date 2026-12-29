@@ -218,227 +218,30 @@ class Parse(unittest.TestCase):
         self.assertFalse(gwt_genae.is_block('<form><table><tbody id="filas-bautismos"></tbody></table></form>', 'bautismos'))
 
 
-class Search(Genae):
-    def test_a_named_locality_is_resolved_before_the_search(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, LOCALITIES), *ANSWERS)
-        code, lines, text = self.search(net, gate, ('--locality', 'Villazul'))
-        self.assertEqual(code, 0, text)
-        self.assertEqual(len(net.requests), 5)   # the form, then the four blocks
-        for req in net.requests[1:]:
-            self.assertIn('l=701', req.full_url)
+class Refused(Genae):
+    """The site disallows /buscar and /registro to robots: the reader refuses before any request, and the shared
+    gate is never touched, so no lane is paused by another lane's attempt."""
 
-    def test_a_filtered_search_marks_the_filter_locality_when_the_table_omits_the_column(self):
-        page = (b'<section id="bloque-bautismos"><table><tbody>'
-                b'<tr class="" data-registro-tipo="B" data-registro-id="9000101" data-registro-ano="1851">'
-                b'<td data-col="Nombre">Ana</td><td data-col="1\xc2\xba Apellido">Zorvalo</td>'
-                b'<td data-col="Fecha">3 de mayo de 1851</td><td data-col="Padre">Luis</td></tr>'
-                b'</tbody></table></section>')
+    def test_a_search_is_refused_before_any_request(self):
         gate = FakeGate()
-        net = FakeNet(gate, (200, LOCALITIES), (200, page), (200, PAGE['casados']), (200, PAGE['casadas']),
-                      (200, PAGE['defunciones']))
-        code, lines, text = self.search(net, gate, ('--locality', 'Villazul'))
-        self.assertEqual(code, 0, text)
-        cands = json.load(open(lines['candidates']))['candidates']
-        no_column = [c for c in cands if not c.get('locality')]
-        self.assertTrue(no_column)
-        self.assertEqual({c['place_filter'] for c in no_column}, {'Villazul'})   # the filter, never the act's place
-        self.assertTrue(all('place_filter' not in c for c in cands if c.get('locality')))
-
-    def test_a_blank_locality_stops_before_any_request(self):
-        gate = FakeGate()
-        net = FakeNet(gate)
-        code, _, text = self.search(net, gate, ('--locality', '   '))
-        self.assertEqual(code, 64)
-        self.assertIn('blank', text)
-        self.assertEqual(net.requests, [])   # not even the form was asked for
-
-    def test_an_empty_locality_stops_before_any_request(self):
-        gate = FakeGate()
-        net = FakeNet(gate)
-        code, _, text = self.search(net, gate, ('--locality', ''))
-        self.assertEqual(code, 64)
-        self.assertIn('blank', text)
+        net = FakeNet(gate)                      # nothing to answer: any request would fail this test
+        code, _lines, text = self.search(net, gate)
+        self.assertEqual(code, 1, text)
+        self.assertIn('robots', text)
+        self.assertIn('by hand', text)
         self.assertEqual(net.requests, [])
-
-    def test_an_omitted_locality_searches_regionally_on_purpose(self):
-        gate = FakeGate()
-        net = FakeNet(gate, *ANSWERS)
-        code, lines, text = self.search(net, gate)
-        self.assertEqual(code, 0, text)
-        self.assertEqual(len(net.requests), 4)
-        for req in net.requests:
-            self.assertNotIn('l=', req.full_url)
-
-    def test_an_unknown_locality_stops_before_any_search_request(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, LOCALITIES))
-        code, _, text = self.search(net, gate, ('--locality', 'Noloconozco'))
-        self.assertEqual(code, 64)
-        self.assertIn('not a listed locality', text)
-        self.assertEqual(len(net.requests), 1)   # only the form; no block was asked for
-
-    def test_search_reads_the_four_blocks_and_writes_candidates_gwt_rank_ranks(self):
-        gate = FakeGate()
-        net = FakeNet(gate, *ANSWERS)
-        code, lines, text = self.search(net, gate)
-        self.assertEqual(code, 0, text)
-        self.assertEqual([r.full_url for r in net.requests],
-                         [gwt_genae.block_url(b, 'n=Ana&a1=Zorvalo&r=mu&d=1503&h=1986') for b in gwt_genae.BLOCKS])
-        self.assertEqual(net.requests[0].get_header('Hx-request'), 'true')
-        self.assertIsNone(net.requests[0].get_header('Authorization'))
-        self.assertEqual(lines['source'], 'genae')
-        self.assertEqual(lines['results'], 'bautismos 2, casados 1, casadas 0, defunciones 1')
-        cands = json.load(open(lines['candidates']))['candidates']
-        self.assertEqual(len(cands), 5)
-        with contextlib.redirect_stdout(io.StringIO()) as ranked, contextlib.redirect_stderr(io.StringIO()):
-            rc = gwt_rank.main([lines['candidates'], '--given', 'Ana', '--surname', 'Zorvalo', '--surname', 'Quirell',
-                                '--facts', 'by=1851 bp=Villazul'])
-        self.assertEqual(rc, 0, ranked.getvalue())   # gwt-rank reads the file and finds the exact baptism strong
-        self.assertIn('bautismos-9000101', ranked.getvalue())
-
-    def test_a_repeat_costs_no_request(self):
-        gate = FakeGate()
-        net = FakeNet(gate, *ANSWERS)
-        self.search(net, gate)
-        gate2 = FakeGate()
-        net2 = FakeNet(gate2)
-        code, lines, text = self.search(net2, gate2)
-        self.assertEqual(code, 0, text)
-        self.assertEqual(net2.requests, [])
-
-    def test_no_rows_is_exit_2(self):
-        gate = FakeGate()
-        empty = open(os.path.join(FIX, 'genae-casadas.html'), 'rb').read()
-        net = FakeNet(gate, *[(200, empty.replace(b'casadas', b)) for b in gwt_genae.BLOCKS.__iter__()
-                              for b in [b.encode()]])
-        code, lines, text = self.search(net, gate)
-        self.assertEqual(code, 2, text)
-
-    def test_a_block_with_no_indexed_books_does_not_stop_the_search(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, PAGE['bautismos']), (200, PAGE['casados']), (200, NO_BOOKS), (200, PAGE['defunciones']))
-        code, lines, text = self.search(net, gate)
-        self.assertEqual(code, 0, text)
-        self.assertEqual(lines['results'], 'bautismos 2, casados 1, casadas 0, defunciones 1')
-
-    def test_a_marriage_found_in_both_blocks_is_one_pair_of_candidates(self):
-        gate = FakeGate()
-        both = PAGE['casados'].replace(b'bloque-casados', b'bloque-casadas').replace(b'filas-casados', b'filas-casadas')
-        net = FakeNet(gate, (200, PAGE['bautismos']), (200, PAGE['casados']), (200, both), (200, PAGE['defunciones']))
-        code, lines, text = self.search(net, gate)
-        ids = [c['id'] for c in json.load(open(lines['candidates']))['candidates']]
-        self.assertEqual(len(ids), len(set(ids)), ids)
-
-    def test_a_captcha_stops_the_run_and_saves_nothing(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, CAPTCHA))
-        code, lines, text = self.search(net, gate)
-        self.assertEqual(code, 3)
-        self.assertEqual(len(net.requests), 1)
-        self.assertFalse(os.path.exists(self.out) and os.listdir(self.out))
-
-    def test_an_empty_frame_is_a_stop_not_zero_results(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, EMPTY_FRAME))
-        code, lines, text = self.search(net, gate)
-        self.assertEqual(code, 3)
-
-    def test_a_search_needs_a_name(self):
-        gate = FakeGate()
-        code, lines, text = self.run_genae([], FakeNet(gate), gate)
-        self.assertEqual(code, 64)
-
-    def test_an_unknown_numeric_locality_stops_before_any_search_request(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, LOCALITIES))
-        code, _, text = self.search(net, gate, ('--locality', '801'))   # listed, but under ab
-        self.assertEqual(code, 64, text)
-        self.assertEqual(len(net.requests), 1)
-
-
-    def test_a_form_without_the_province_is_a_source_error_not_a_usage_error(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, LOCALITIES))
-        code, _, text = self.search(net, gate, ('--province', 'gr', '--locality', 'Villazul'))
-        self.assertEqual(code, 1, text)
-        self.assertIn('changed its form', text)
-        self.assertEqual(len(net.requests), 1)
-
-
-    def test_optgroup_buscar_fixture_resolves_locality_and_searches(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, BUSCAR), *ANSWERS)
-        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
-        self.assertEqual(code, 0, text)
-        self.assertEqual(len(net.requests), 5)
-        for req in net.requests[1:]:
-            self.assertIn('l=67', req.full_url)
-        self.assertEqual(lines['locality'], '67\tLorca')
         self.assertEqual(gate.hits, [])
-
-
-    def test_unparseable_200_buscar_form_is_a_parser_error_not_a_gate_hit(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, UNPARSEABLE_FORM), (200, UNPARSEABLE_FORM))
-        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
-        self.assertEqual(code, 1, text)
-        self.assertIn('parser error', text)
-        self.assertEqual(gate.hits, [])
-        self.assertEqual(gate.blocks, [])
-        self.assertNotIn('candidates', lines)
-        self.assertEqual(self.out_files(), [])
-        # never cached: a second call still reaches the site
-        code2, _, text2 = self.search(net, gate, ('--locality', 'Lorca'))
-        self.assertEqual(code2, 1, text2)
-        self.assertEqual(len(net.requests), 2)
-        self.assertEqual(gate.hits, [])
-
-
-    def test_empty_frame_on_the_locality_request_is_still_a_gate_hit(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, EMPTY_FRAME))
-        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
-        self.assertEqual(code, 3, text)          # a soft block, never a parser error
-        self.assertNotIn('parser error', text)
-        self.assertEqual(len(gate.hits), 1)
-        self.assertEqual(len(net.requests), 1)   # no search request after it
+        self.assertEqual(gate.waits, [])
         self.assertEqual(self.out_files(), [])
 
-
-    def test_captcha_on_buscar_form_is_still_a_gate_hit(self):
+    def test_a_locality_search_is_refused_too(self):
         gate = FakeGate()
-        net = FakeNet(gate, (200, CAPTCHA))
-        code, _, text = self.search(net, gate, ('--locality', 'Lorca'))
-        self.assertEqual(code, 3, text)
-        self.assertEqual(len(gate.hits), 1)
-
-
-    def test_refresh_reads_the_locality_form_from_the_cache(self):
-        gate = FakeGate()
-        net = FakeNet(gate, (200, LOCALITIES), *ANSWERS)
-        self.assertEqual(self.search(net, gate, ('--locality', 'Villazul'))[0], 0)
-        gate = FakeGate()
-        net = FakeNet(gate, *ANSWERS)
-        o, e = io.StringIO(), io.StringIO()
-        argv = ['genae', '--cache-dir', self.cache, '--lane', 't', '--refresh', 'search', '--given', 'Ana',
-                '--surname', 'Zorvalo', '--locality', 'Villazul', '--out', self.out]
-        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
-            code = gwt_read.main(argv, urlopen=net, gate=gate)
-        text = o.getvalue() + e.getvalue()
-        self.assertEqual(code, 0, text)
-        self.assertEqual(len(net.requests), 4)   # the four blocks again; the form came from the cache
-
-
-
-class EmptyRange(Genae):
-    def test_a_year_range_with_from_after_to_is_refused_before_any_request(self):
-        code, lines, out = self.search(FakeNet([]), FakeGate(), ['--from', '1900', '--to', '1850'])
-        self.assertEqual(code, 64)  # EXIT_USAGE
-        self.assertIn('the range is empty', out)
-
-if __name__ == '__main__':
-    unittest.main()
+        net = FakeNet(gate)
+        code, _lines, text = self.run_genae(['--given', 'Ana', '--surname', 'Zorvalo', '--locality', '701'],
+                                            net, gate)
+        self.assertEqual(code, 1, text)
+        self.assertEqual(net.requests, [])
+        self.assertEqual(gate.hits, [])
 
 
 class LocalityActualMarkup(unittest.TestCase):

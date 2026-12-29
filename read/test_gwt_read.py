@@ -1678,6 +1678,20 @@ class ReaderShape(unittest.TestCase):
         self.assertEqual(c(200, {}, b'<div id="_Incapsula_Resource"></div>'), 'wall')
         self.assertEqual(c(200, {}, b'{"x": 1}', expect=lambda d: 'entries' in d), 'unexpected')
 
+    def test_classify_answer_keeps_a_parser_error_apart_from_an_empty_page(self):
+        """A 2xx page that fails the expected markup is a parser error (exit 1, no gate hit) when `parse_error`
+        holds for it, and an empty page (a block) when it does not. The whole genae refusal rests on that split:
+        a site that moves its page behind a script must not pause every lane."""
+        c = gwt_reader.classify_answer
+        page = b'<html><body><div id="app"></div><script src="/app.js"></script></body></html>'
+        self.assertEqual(c(200, {}, page, parse_error=True), 'parse')
+        self.assertEqual(c(200, {}, page, parse_error=lambda html: '<script' in html), 'parse')
+        self.assertEqual(c(200, {}, page, parse_error=False), 'empty')
+        self.assertEqual(c(200, {}, page, parse_error=lambda html: '<form' in html), 'empty')
+        self.assertEqual(c(200, {}, page), 'empty')
+        # a wall or a login page is classified before the predicate, whatever it says
+        self.assertEqual(c(200, {}, b'<div id="_Incapsula_Resource"></div>', parse_error=True), 'wall')
+
     def test_write_search_scrubs_secrets(self):
         with tempfile.TemporaryDirectory() as d:
             env = gwt_reader.envelope('https://example.org/s?q=1', text='Authorization: Bearer abcdefghijklmnopqrstuvwxyz')
