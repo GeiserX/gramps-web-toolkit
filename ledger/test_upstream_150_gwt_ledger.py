@@ -530,13 +530,13 @@ class RegistryTest(unittest.TestCase):
             L.load_registry(mine)
 
     def test_none_without_proof_is_stored_as_unproven_and_is_not_done(self):
-        base = ('--ledger', self.path, 'add', '--person', 'x', '--source', 'boe', '--query', 'edicto 1902',
+        base = ('--ledger', self.path, 'add', '--person', 'x', '--source', 'familysearch', '--query', 'edicto 1902',
                 '--result', 'none')
         code, err = fail(*base)
         self.assertEqual(code, 0)
         self.assertIn('stored as unproven', err)
         self.assertEqual(L.read_rows(self.path)[0]['result'], 'unproven')
-        check = ('--ledger', self.path, 'check', '--person', 'x', '--source', 'boe', '--query', 'edicto 1902')
+        check = ('--ledger', self.path, 'check', '--person', 'x', '--source', 'familysearch', '--query', 'edicto 1902')
         self.assertEqual(run(*check)[0], 1)
         run(*base, '--control-ok', 'run-2026-11-01')
         self.assertEqual([r['result'] for r in L.read_rows(self.path)], ['unproven', 'none'])
@@ -546,20 +546,20 @@ class RegistryTest(unittest.TestCase):
     def test_a_none_logged_before_control_existed_reads_as_unproven(self):
         # An 8-column row from before 1.1.0: a none with no control column proves no more than a new one.
         write(self.path, '\t'.join(L.COLUMNS[:8]) + '\n'
-              'ana-zorvalo\tAna Zorvalo\tboe\tana zorvalo\t2026-01-05\tnone\tnotes.md\tlane-a\n')
-        check = ('--ledger', self.path, 'check', '--person', 'Ana Zorvalo', '--source', 'boe', '--query', 'ana zorvalo')
+              'ana-zorvalo\tAna Zorvalo\tfamilysearch\tana zorvalo\t2026-01-05\tnone\tnotes.md\tlane-a\n')
+        check = ('--ledger', self.path, 'check', '--person', 'Ana Zorvalo', '--source', 'familysearch', '--query', 'ana zorvalo')
         self.assertEqual(run(*check)[0], 1)
         self.assertEqual([r['result'] for r in L.read_rows(self.path)], ['unproven'])
         self.assertIn('\tnone\t', open(self.path, encoding='utf-8').read())  # the stored row stays as written
         with open(self.path, 'a', encoding='utf-8') as f:  # a 1.1.0 row with its control still counts as done
-            f.write('ana-zorvalo\tAna Zorvalo\tboe\tana zorvalo\t2026-02-01\tnone\t\tlane-a\t\trun-7\n')
+            f.write('ana-zorvalo\tAna Zorvalo\tfamilysearch\tana zorvalo\t2026-02-01\tnone\t\tlane-a\t\trun-7\n')
         self.assertEqual(run(*check)[0], 0)
 
     def test_control_ok_file_must_be_a_passing_control_run(self):
         good, bad = os.path.join(self.dir.name, 'good.txt'), os.path.join(self.dir.name, 'bad.txt')
         write(good, 'control\tcontrol\t--name "Manuel Rodriguez"\t25 read, want at least 10\tok\n')
         write(bad, 'control\tafter\t--name x\t0 read, want at least 10\tSHORT\nvoid\tboe: 1 of 1 canaries\n')
-        base = ('--ledger', self.path, 'add', '--person', 'x', '--source', 'boe', '--query', 'q', '--result', 'none')
+        base = ('--ledger', self.path, 'add', '--person', 'x', '--source', 'familysearch', '--query', 'q', '--result', 'none')
         code, err = fail(*base, '--control-ok', bad)
         self.assertEqual(code, 2)
         self.assertIn('not a passing control run', err)
@@ -653,11 +653,12 @@ class RegistryTest(unittest.TestCase):
                         '--map', 'person_key=who,source=where,query=what,result=outcome,date=when,control=proof')
         self.assertEqual(code, 0)
         self.assertIn('imported\t3', out)
-        self.assertIn('unproven\t1', out)
+        self.assertIn('unproven\t2', out, 'gazeta is a full-text source: its control proves the text search works, not '
+                                        'that the register lacks the act, so its none stays unproven')
         self.assertIn('synonym\tfound->hit\t1', out)
         rows = L.read_rows(self.path)
         self.assertEqual([(r['source'], r['result']) for r in rows],
-                         [('familysearch', 'hit'), ('gazeta', 'none'), ('bvph', 'unproven')])
+                         [('familysearch', 'hit'), ('gazeta', 'unproven'), ('bvph', 'unproven')])
         self.assertEqual(rows[0]['agent'], 'import')
 
     def test_a_write_with_no_ledger_named_never_creates_one(self):
@@ -711,7 +712,7 @@ class RegistryTest(unittest.TestCase):
             self.assertIn('line 2: control', err)
         self.assertFalse(os.path.exists(self.path))
 
-    def test_import_control_ok_vouches_for_a_batch_of_old_nones(self):
+    def test_import_control_ok_does_not_vouch_for_a_fulltext_none(self):
         good = os.path.join(self.dir.name, 'good.txt')
         write(good, 'control\tcontrol\t--name x\t25 read, want at least 10\tok\n')
         src = os.path.join(self.dir.name, 'old-log.tsv')
@@ -720,9 +721,11 @@ class RegistryTest(unittest.TestCase):
         argv = ('--ledger', self.path, 'import-tsv', src, '--map', 'person_key=who,source=where,query=what,result=outcome')
         code, out = run(*argv, '--control-ok', good)
         self.assertEqual(code, 0)
-        self.assertIn('unproven\t0', out)
-        self.assertEqual([(r['result'], r['control']) for r in L.read_rows(self.path)], [('none', good), ('hit', good)])
-        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'ana-zorvalo', '--source', 'boe')[0], 0)
+        self.assertIn('unproven\t1', out, 'boe is a full-text source: a batch control cannot turn its none into a proven '
+                                        'negative, because the act can be in the book and absent from the text')
+        self.assertEqual([(r['result'], r['control']) for r in L.read_rows(self.path)],
+                         [('unproven', good), ('hit', good)])
+        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'ana-zorvalo', '--source', 'boe')[0], 1)
         self.assertEqual(fail(*argv, '--control-ok', 'runs/typo.txt')[0], 2)
 
     def test_import_refuses_an_empty_query_a_bad_date_and_a_ledger_dir_without_agent(self):

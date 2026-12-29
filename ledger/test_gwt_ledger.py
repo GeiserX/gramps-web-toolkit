@@ -341,3 +341,70 @@ class LedgerTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FullTextNeverProvesANone(unittest.TestCase):
+    """An OCR or full-text sweep that finds nothing says its text is missing the act, not that the act is not in the
+    book: Beniel 1824 came back "not there" from a transcription sweep over a stretch that does hold the entry."""
+
+    def test_a_fulltext_source_never_proves_a_none(self):
+        self.assertEqual(L.proven('none', 'run-1', 'fulltext'), 'unproven',
+                         'a control that the text search works says nothing about the register behind it')
+
+    def test_an_image_source_with_a_control_still_proves_it(self):
+        self.assertEqual(L.proven('none', 'run-1', 'image'), 'none')
+
+    def test_no_control_is_unproven_whatever_the_kind(self):
+        for kind in ('image', 'index', 'fulltext', ''):
+            self.assertEqual(L.proven('none', '', kind), 'unproven')
+
+    def test_a_hit_or_a_partial_is_untouched_by_the_kind(self):
+        for result in ('hit', 'partial', 'blocked'):
+            self.assertEqual(L.proven(result, 'run-1', 'fulltext'), result)
+
+    def test_the_registry_says_the_fulltext_source_is_one(self):
+        reg = L.load_registry()
+        self.assertEqual(L.source_kind(reg, 'familysearch-fulltext'), 'fulltext')
+        self.assertNotEqual(L.source_kind(reg, 'familysearch'), 'fulltext')
+
+
+class FullTextThroughTheCommands(unittest.TestCase):
+    """Web's two gaps on the full-text rule: the plain `add` has to pass the source's kind, and reading a stored row
+    has to know it too, or a full-text `none` already in a ledger keeps counting as a proven negative."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, 'buscado.tsv')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def add(self, source, result='none', control='fixture-control'):
+        return run('--ledger', self.path, 'add', '--person', 'Ana Zorvalo', '--source', source,
+                   '--query', 'ana zorvalo 1824', '--result', result, '--control-ok', control)
+
+    def test_the_plain_add_stores_a_fulltext_none_as_unproven(self):
+        code, _ = self.add('familysearch-fulltext')
+        self.assertEqual(code, 0)
+        self.assertEqual([r['result'] for r in L.read_rows(self.path)], ['unproven'],
+                         'the control proves the text search works, not that the register lacks the act')
+
+    def test_the_plain_add_still_proves_a_none_from_an_image_source(self):
+        self.add('familysearch')
+        self.assertEqual([r['result'] for r in L.read_rows(self.path)], ['none'])
+
+    def test_a_stored_fulltext_none_reads_as_unproven_and_is_not_a_done_search(self):
+        # una fila escrita antes del arreglo: texto completo, con su control, guardada como none
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write('\t'.join(L.COLUMNS) + '\n')
+            fh.write('ana-zorvalo\tAna Zorvalo\tfamilysearch-fulltext\tana zorvalo 1824\t2026-01-05\tnone\t\tlane-1\t\tfixture-control\n')
+        self.assertEqual([r['result'] for r in L.read_rows(self.path)], ['unproven'])
+        code, _ = run('--ledger', self.path, 'check', '--person', 'Ana Zorvalo',
+                      '--source', 'familysearch-fulltext', '--query', 'ana zorvalo 1824')
+        self.assertEqual(code, 1, 'a full-text none cannot make the search count as done')
+
+    def test_a_stored_image_none_still_reads_as_proven(self):
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write('\t'.join(L.COLUMNS) + '\n')
+            fh.write('ana-zorvalo\tAna Zorvalo\tfamilysearch\tana zorvalo 1824\t2026-01-05\tnone\t\tlane-1\t\tfixture-control\n')
+        self.assertEqual([r['result'] for r in L.read_rows(self.path)], ['none'])

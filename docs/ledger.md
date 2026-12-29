@@ -92,7 +92,7 @@ A row of your file whose id is already shipped adds its aliases to that source a
 | `none` | searched, nothing there, and a control run proved the source could answer (`--control-ok`) | yes |
 | `partial` | something, not enough: this exact query ran, so rerunning it buys nothing; a narrower query is the next step. `coverage` and `stats` show it as `partial`, never as proof of absence | yes |
 | `out-of-coverage` | the source cannot hold it (other years, other place) | yes |
-| `unproven` | a `none` with no proof the source worked | no |
+| `unproven` | a `none` with no proof the source worked, or any `none` from a full-text source | no |
 | `blocked` | could not search: a site block, or an authorization you lack; the evidence file says which | no |
 | `denied` | the office refused the request | no |
 | `restricted` | the record exists but your access cannot read it | no |
@@ -110,7 +110,7 @@ A row whose result is still none of the words above counts as not searched. A ro
 
 ### A none needs proof
 
-A search that finds nothing proves nothing unless the site could have answered: a soft block can serve an empty page with HTTP 200. So `add --result none` needs `--control-ok RUN`, a reference to the control run that proved the source answered. Without it the row is stored as `unproven`, a note goes to stderr, and the search counts as not done, so the next lane runs it again. A `none` logged before 1.1.0, when the ledger had no `control` column, reads the same way: every command takes it as `unproven`, though the file still says `none`.
+A search that finds nothing proves nothing unless the site could have answered: a soft block can serve an empty page with HTTP 200. A **full-text** source never proves a `none`, whatever control it carries: its text can be missing the act while the act sits in the book, so an OCR or transcription sweep that finds nothing says its text is missing it, not that the register lacks it. Such a row is stored as `unproven` and the images count as not read, so the stretch is read again instead of standing as a negative. So `add --result none` needs `--control-ok RUN`, a reference to the control run that proved the source answered. Without it the row is stored as `unproven`, a note goes to stderr, and the search counts as not done, so the next lane runs it again. A `none` logged before 1.1.0, when the ledger had no `control` column, reads the same way: every command takes it as `unproven`, though the file still says `none`.
 
 ```sh
 gwt read boe control > runs/boe-control.txt     # the canaries, see gwt-read
