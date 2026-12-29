@@ -42,11 +42,12 @@ def test_viewer_view_n_is_api_index_n_minus_one(tmp_path, capsys):
 
 
 def test_ad41_url_builds_the_5mi_series_from_the_cote_alone(capsys):
-    # la serie 5 MI va por la Image API v2, con la ruta del fichero codificada y la anchura pedida
+    # la serie 5 MI va por la Image API v2 con la carpeta de la cota pegada y la anchura pedida: es la direccion
+    # que el propio manifest del rollo da como servicio de cada canvas, y la que contesta 200
     assert gwt_ad41.main(['url', '--fondo', '5mi', '--cote', 'DEMO-298_R096', '--vue', '1']) == 0
     assert capsys.readouterr().out.strip() == (
-        'https://www.archives41.fr/iiif/2/%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_5_MI%2F'
-        'FRAD041_5_MI_298_R096%2FFRAD041_5_MI_298_R096_0001.jpg')
+        'https://www.archives41.fr/iiif/FRAD041_5_MI/5MI298R96/'
+        'FRAD041_5_MI_298_R096_0001.jpg')
     assert gwt_ad41.main(['url', '--fondo', '5mi', '--iiif', '--cote', 'DEMO-298_R096', '--vue', '12']) == 0
     assert capsys.readouterr().out.strip().endswith('FRAD041_5_MI_298_R096_0012.jpg/full/1600,/0/default.jpg')
 

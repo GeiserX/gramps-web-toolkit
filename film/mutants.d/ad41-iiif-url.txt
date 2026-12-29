@@ -3,4 +3,4 @@ gwt_ad41.py | 'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT', '.JPG'), | 'e-de
 gwt_ad41.py | '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg'), | '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.JPG'), | the greffe serves .jpg
 gwt_ad41.py | print(iiif_request(address, size) if a.iiif else address) | print(address) | --iiif gives the request
 gwt_ad41.py | size = FIVE_MI_SIZE if a.fondo == '5mi' else 'max' | size = 'max' | the 5 MI series asks a width, not max
-gwt_ad41.py | return f'{HOST}/iiif/2/{quote(path, safe="")}' | return f'{HOST}/iiif/2/{path}' | the 5 MI path goes encoded in the identifier
+gwt_ad41.py | return f'{HOST}/iiif/FRAD041_5_MI/{folder}/{unit}_{vue:04d}.jpg' | return f'{HOST}/iiif/FRAD041_5_MI/{unit}/{unit}_{vue:04d}.jpg' | the 5 MI folder glues the call number together

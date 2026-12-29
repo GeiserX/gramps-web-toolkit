@@ -234,10 +234,13 @@ FOLDER = re.compile(r'[A-Za-z0-9_-]{1,80}')
 FONDS = {'e-depot': ('FRAD041_E_DEPOT', 'FRAD041_E_DEPOT', '.JPG'),
          '4e': ('FRAD041_REGPAROI', 'FRAD041_4_E', '.jpg'),
          '5mi': ('FRAD041_5_MI', 'FRAD041_5_MI', '.jpg')}
-# The 5 MI series is served by the Image API v2 under the encoded path of the file, with no commune folder and
-# the size asked as a width (1600) instead of `max`; the cote is `NNN_RNNN` and does not follow the year.
+# The 5 MI series is served by the Image API v2 from a folder with the cote glued together and no separators
+# (`5MI225R3`), holding files that do keep them (`FRAD041_5_MI_225_R3_0271.jpg`), and the size asked as a width
+# (1600) instead of `max`; the cote is `NNN_RNNN` and does not follow the year. Checked on 2026-12-29 against the
+# manifest of a 5 MI roll (its canvas service names this address) and against the image itself: 200 and a JPEG,
+# where the encoded `/iiif/2/%2Fdata%2Ffiles...` path answers 404.
 FIVE_MI = re.compile(r'(?:DEMO-)?(\d{1,3})_R(\d{1,3})', re.ASCII)
-FIVE_MI_DIR = '/data/files/ad41.diffusion/images/FRAD041_5_MI'
+FIVE_MI_FOLDER = '5MI%dR%d'
 FIVE_MI_SIZE = '1600,'
 
 
@@ -250,9 +253,9 @@ def image_address(fonds, commune, cote, vue):
         m = FIVE_MI.fullmatch(cote or '')
         if not m:
             raise Invalid('the 5 MI series takes --cote NNN_RNNN, for example DEMO-298_R096, and --vue 1-9999')
+        folder = FIVE_MI_FOLDER % (int(m[1]), int(m[2]))
         unit = f'FRAD041_5_MI_{int(m[1]):03d}_R{int(m[2]):03d}'
-        path = f'{FIVE_MI_DIR}/{unit}/{unit}_{vue:04d}.jpg'
-        return f'{HOST}/iiif/2/{quote(path, safe="")}'
+        return f'{HOST}/iiif/FRAD041_5_MI/{folder}/{unit}_{vue:04d}.jpg'
     m = COTE.fullmatch(cote or '')
     if not m or not FOLDER.fullmatch(commune or ''):
         raise Invalid('--cote SERIE/UNIDAD, --comuna as in the file path and --vue 1-9999 are required')
