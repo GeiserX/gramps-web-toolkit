@@ -115,7 +115,10 @@ The verdict only says where to look. Two rows are the same act when both have be
 
 For a sweep of every image of a book, `gwt-sweep` keeps a local checkpoint so a stopped sweep resumes where it was, and a pause lock for when the site warns. It fetches nothing; the agent that opens the images asks it for a batch, reads it, then marks it done.
 
+A sweep does not start on a catalogue label: `start` refuses a book whose **title page** has not been recorded, because the label on the card is not the book and a sweep aimed at the wrong register reads the wrong images from end to end. Read the page and record what it says first, then start:
+
 ```
+gwt-sweep portada --book register-1 --place "Villa Brumazul" --from 1695 --to 1731 --read-by reader-1
 gwt-sweep start  --book register-1 --total 250
 gwt-sweep next   --book register-1 --size 10        # refused while paused
 gwt-sweep done   --book register-1 --images 1-10

@@ -27,14 +27,14 @@ gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n n
 gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total'] + 1)] | images already done are not given again
 gwt_sweep.py | book['done'] = sorted(set(book['done']).union(nums)) | book['done'] = sorted(set(nums)) | marking a batch keeps what was done before
 gwt_sweep.py | if outside: | if False: | images outside the book are refused
-gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = [] | starting a book again keeps the images already done
+gwt_sweep.py | done = [n for n in book.get('done') or [] if args.first <= n <= args.total] | done = [] | starting a book again keeps the images already done
 gwt_sweep.py | until = at + datetime.timedelta(hours=args.hours) | until = at - datetime.timedelta(hours=args.hours) | the pause ends after the hours, not before
 gwt_sweep.py | return f'{args.book}: next batch {",".join(map(str, todo[:args.size]))} ({len(todo)} left)' | return f'{args.book}: next batch {",".join(map(str, todo))} ({len(todo)} left)' | a batch has the size asked for, not the whole book
 gwt_sweep.py | state['pause'] = None | pass | resume lifts the lock
 gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if False: | a shorter pause never shortens a longer one
 gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if current and datetime.datetime.fromisoformat(current['until']) > until: | an equal pause is kept as it is
 gwt_sweep.py | if not isinstance(state, dict) or not isinstance(state.get('books'), dict): | if not isinstance(state, dict): | a JSON state without a books map is refused
-gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = old['done'] if old else [] | lowering the total drops done images outside the book
+gwt_sweep.py | done = [n for n in book.get('done') or [] if args.first <= n <= args.total] | done = book.get('done') or [] | lowering the total drops done images outside the book
 gwt_fsrestrict.py | if acceso.startswith('restringido'): | if acceso.startswith('abierto'): | a row marked restringido is the restricted one
 gwt_fsrestrict.py | if acceso.startswith('abierto'): | if acceso.startswith('restringido'): | a row marked abierto is the open one
 gwt_fsrestrict.py | return 'unknown' | return 'open' | an unchecked row is unknown, never open
