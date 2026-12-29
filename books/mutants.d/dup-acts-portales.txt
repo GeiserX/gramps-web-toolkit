@@ -1,6 +1,6 @@
 # gwt-books dup-acts: la misma acta vista por dos portales. file | exact text | replacement | why
 gwt_books.py |             seen_in = sorted({portals[b] for b in books if portals.get(b)}) |             seen_in = [] | the portals of the books are named
 gwt_books.py |             seen_in = sorted({portals[b] for b in books if portals.get(b)}) |             seen_in = sorted({portals[b] for b in books if True}) | a book with no portal is not a portal
-gwt_books.py |                         'one original, several portals' if one and len(seen_in) > 1 else |                         'one original, several portals' if one else | one portal is not several portals
+gwt_books.py | 'verdict': ('one original, several portals' if one and len(seen_in) > 1 else | 'verdict': ('one original, several portals' if one else | one portal is not several portals
 gwt_books.py |             if 'book' not in head or 'portal' not in head: |             if 'book' not in head: | a sheet without the portal column says nothing about portals
 gwt_books.py |                      book_portals(getattr(args, 'books', None))) |                      None) | the command reads the portals of the sheet
