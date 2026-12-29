@@ -604,6 +604,54 @@ def ready_rows(rows, books, last=None, solo_pendientes=False, notes=None, resume
     return out
 
 
+def read_portadas(path):
+    """({book: portada}, {book: [missing field]}) from the `gwt-sweep` state: what the title page itself says
+    (place, from, to, who read it). A book with no record at all is in neither map; a record missing its place or a
+    year is in the second one, because a title page half read is not a book without a title page."""
+    with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        state = json.load(fh)
+    if not isinstance(state, dict):
+        raise ValueError('the state is not an object')
+    out, incomplete = {}, {}
+    for name, book in (state.get('books') or {}).items():
+        portada = (book or {}).get('portada')
+        if not isinstance(portada, dict):
+            continue
+        missing = [k for k in ('place', 'from', 'to') if not portada.get(k)]
+        if missing:
+            incomplete[name] = missing
+        else:
+            out[name] = portada
+    return out, incomplete
+
+
+def apply_portadas(books, portadas, exigir=False, incompletas=None):
+    """(kept books, books with no title page, books whose sheet years the title page contradicts). A book with a
+    title page takes the parish and the years the page itself says: the label on the catalogue card is not the
+    book. With `exigir`, a book with no title page recorded is left out, because its years are the label's."""
+    incompletas = incompletas or {}
+    kept, sin, contradicen = [], [], []
+    for book in books:
+        portada = portadas.get(book['book'])
+        if not portada and book['book'] in incompletas:
+            # a title page half read is not a book without one: it is counted on its own, and `exigir` holds it
+            if not exigir:
+                kept.append(book)
+            continue
+        if not portada:
+            sin.append(book)
+            if not exigir:
+                kept.append(book)
+            continue
+        years = (int(portada['from']), int(portada['to']))
+        if years != (book['first_year'], book['last_year']):
+            contradicen.append((book['book'], '%s-%s' % (book['first_year'], book['last_year']),
+                                '%s-%s' % years))
+        kept.append(dict(book, place=portada['place'], first_year=years[0], last_year=years[1],
+                         portada=portada))
+    return kept, sin, contradicen
+
+
 def run(args):
     warning = _stale_line()
     if warning:
@@ -624,6 +672,41 @@ def run(args):
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
     books = read_books(args.books)
+    exigir_portada = getattr(args, 'exigir_portada', False) is True
+    portadas_path = getattr(args, 'portadas', None)
+    if exigir_portada and not isinstance(portadas_path, str):
+        print('gwt-book-queue: --exigir-portada needs --portadas STATE: the title page record lives in the gwt-sweep '
+              'state', file=sys.stderr)
+        return 2
+    if isinstance(portadas_path, str):
+        try:
+            portadas, incompletas = read_portadas(portadas_path)
+        except OSError as exc:
+            print(f'gwt-book-queue: {exc}', file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f'gwt-book-queue: {portadas_path}: {exc}', file=sys.stderr)
+            return 2
+        if incompletas:
+            names = ', '.join('%s (no %s)' % (b, '/'.join(m)) for b, m in list(incompletas.items())[:5])
+            left_out = 'left out of the queue; ' if exigir_portada else ''
+            print(f'gwt-book-queue: {len(incompletas)} book(s) with a title page recorded but incomplete: {names}. '
+                  f'{left_out}Read it again and record it: gwt-sweep portada --book BOOK --place PARISH --from YEAR '
+                  f'--to YEAR', file=sys.stderr)
+        books, sin_portada, contradicen = apply_portadas(books, portadas, exigir_portada, incompletas)
+        if contradicen:
+            book, sheet_years, page_years = contradicen[0]
+            print(f'gwt-book-queue: {len(contradicen)} book(s) whose sheet years the title page contradicts: '
+                  f'{book} sheet {sheet_years} page {page_years}; the page wins', file=sys.stderr)
+        if sin_portada:
+            names = ', '.join(b['book'] for b in sin_portada[:5])
+            if exigir_portada:
+                print(f'gwt-book-queue: {len(sin_portada)} book(s) left out, no title page recorded: {names}. Read '
+                      f'it and record it first: gwt-sweep portada --book BOOK --place PARISH --from YEAR --to YEAR',
+                      file=sys.stderr)
+            else:
+                print(f'gwt-book-queue: {len(sin_portada)} book(s) with no title page recorded ({names}): their '
+                      f'years are the catalogue label\'s', file=sys.stderr)
     log = B.read_log(args.log or 'libros.tsv')
     rows, no_year = queue_rows(missing, books, log, book_copies(args.books))
     repeated = sorted(pid for pid, n in collections.Counter(
@@ -781,6 +864,11 @@ def main(argv=None):
     p.add_argument('--exigir-lugar', action='store_true', dest='exigir_lugar',
                    help='leaves out the rows whose book names no place, and the books of another place, counting '
                         'each side on stderr: a book of unknown place is quarantined, not used (see place_verdict)')
+    p.add_argument('--portadas', help='the gwt-sweep state JSON: a book whose title page was read takes the parish '
+                   'and the years the page itself says, not the sheet\'s')
+    p.add_argument('--exigir-portada', action='store_true', dest='exigir_portada',
+                   help='with --portadas, leaves out the books with no title page recorded: their years are the '
+                        'catalogue label\'s, and a sweep on a label reads the wrong register')
     p.add_argument('--ready', action='store_true',
                    help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
                         'the next view first')

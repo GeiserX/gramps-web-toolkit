@@ -1,0 +1,6 @@
+gwt_book_queue.py |         if not portada: |         if False: | a book with no title page would take the sheet's years as the book's
+gwt_book_queue.py |         if years != (book['first_year'], book['last_year']): |         if False: | a sheet span the title page contradicts would pass in silence
+gwt_book_queue.py |         kept.append(dict(book, place=portada['place'], first_year=years[0], last_year=years[1], |         kept.append(dict(book, place=book['place'], first_year=book['first_year'], last_year=book['last_year'], | the sheet's parish and years would win over the title page's
+gwt_book_queue.py |     if isinstance(portadas_path, str): |     if False: | the title page record would never be read
+gwt_book_queue.py |     if exigir_portada and not isinstance(portadas_path, str): |     if False: | --exigir-portada without --portadas would pass as if it filtered
+gwt_book_queue.py | if not portada and book['book'] in incompletas: | if False: | a title page recorded but incomplete would be announced as a book without one
