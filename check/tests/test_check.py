@@ -1993,3 +1993,15 @@ def test_check_since_nonempty_diff_preserves_counts_and_ids(tmp_path, capsys):
     diff = json.loads(capsys.readouterr().out)['diff']
     assert diff['changed']['notes'] == [changed['gramps_id']]
     assert diff['new']['notes'] == ['N0099']
+
+
+@pytest.mark.parametrize('command', ('repos', 'find', 'fill-places', 'links', 'component-evidence', 'act',
+                                    'act-media', 'insight', 'public'))
+def test_every_limit_refuses_a_negative_number(command, tmp_path, capsys):
+    """A negative limit is an input error wherever it is given, not only in `check`."""
+    with pytest.raises(SystemExit) as exc:
+        main([command, str(tmp_path / 'absent.json'), '--limit', '-1'])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert 'argument --limit:' in captured.err
+    assert 'non-negative' in captured.err

@@ -1,0 +1,1 @@
+- `gwt-check`: every subcommand that takes `--limit` now refuses a negative number with the same message as `check` (`expected a non-negative integer`), instead of accepting it and printing nothing useful. `repos`, `find`, `fill-places`, `links`, `component-evidence`, `act`, `act-media`, `insight` and `public` were still taking `type=int`.
