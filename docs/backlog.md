@@ -931,4 +931,10 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **What it would take.** Read the manifest for an item and use it as the source of the view list and of the full-size image addresses, with the same invented fixture data the rest of the tests use. Two cautions belong in the code and in the docs: a volume can bind loose yearly booklets out of chronological order, so a year is located by its booklet cover and never by proportion of the volume; and the manifest fetch must rate-limit and stop on 403 or 429 instead of retrying.
 
+## 93. The IIIF server can return the same bytes for two different views at one requested size
+
+**What happens.** Two different views of an AD41 item came back as identical files when both were asked for at 2400 px, and different when asked for at 2300 px. The size asked for decides what the server does with the image, so two identical downloads are not proof that the reader is looking at the same leaf. `gwt-film images-save` computes the sha256 of every image and treats a page that arrives as a copy of another as not read (exit code 3, a warning and `F.hashes.tsv`), so this can silently drop a view that is really there.
+
+**What it would take.** Before a view is called a duplicate, ask the server for it at another size and compare that answer too; only when both sizes match is it the same image. The size used for the second request, and the reason, belong in the warning and in the hash file, so the reader can see why a page was left out. Invented fixtures for the tests.
+
 **Cost.** S
