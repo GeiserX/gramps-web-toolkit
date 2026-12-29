@@ -282,6 +282,15 @@ def _parse_object(spec) -> tuple[str, str, str]:
     return cls, ref, lst
 
 
+EDITED_REF = {  # the class and the op field naming the record each update writes to
+    "update_person": ("Person", "person"), "update_event": ("Event", "event"),
+    "update_place": ("Place", "place"), "update_family": ("Family", "family"),
+    "update_note": ("Note", "note"), "update_citation": ("Citation", "citation"),
+    "update_source": ("Source", "source"), "update_repository": ("Repository", "repository"),
+    "update_media": ("Media", "media"),
+}
+
+
 def _delete_object(spec) -> tuple[str, str]:
     """delete's object: {"note": "N0007"} -> ("Note", "N0007"); any target kind or a note."""
     if not isinstance(spec, dict) or len(spec) != 1:
@@ -1178,6 +1187,7 @@ class Applier:
         return results
 
     def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
+        self._ops = ops  # _landed_removal_of reads what the list does after the op it is asked about
         self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
         self._tag_deletes = {op["name"].strip() for op in ops if op.get("op") == "delete_tag"}
         self._amended = _amended_people(ops)
@@ -1202,6 +1212,19 @@ class Applier:
                 if self.progress:
                     self.progress(index + 1, len(ops), held_back, False)
                 self.c.log(event="op", status=held_back.status, actions=held_back.actions)
+                continue
+            removal = self._landed_removal_of(index, op)
+            if removal is not None:
+                # the record this op edits is gone: a later op of the list merged it away or deleted it, and that op
+                # landed. Reading it again would report a missing record for an edit that already has no effect.
+                gone = Result(op["key"], op["op"], op["ruling"], "skip",
+                              [f"skip: this edit preceded {removal['op']} {removal['key']!r}, which landed and "
+                               f"removed {removal.get('loser') or (removal.get('object') or {}).get('person', '')}"])
+                results.append(gone)
+                self.c.context = {"key": gone.key, "op": gone.op, "ruling": gone.ruling}
+                if self.progress:
+                    self.progress(index + 1, len(ops), gone, False)
+                self.c.log(event="op", status=gone.status, actions=gone.actions)
                 continue
             res = Result(op["key"], op["op"], op["ruling"])
             self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
@@ -1388,6 +1411,33 @@ class Applier:
         m = re.match(rf"Merged {cls} ([^\s:]+)[ :]", (note.get("text") or {}).get("string") or "")
         handle = self.c.handle_for_gramps_id(cls, m[1]) if m is not None else None
         return handle is not None and reuses(self.c.get(cls, handle) or {})
+
+    def _landed_removal_of(self, index: int, op: dict) -> dict | None:
+        """The first later op that landed and merged away or deleted the object this op edits, or None.
+
+        A list runs in order, so an edit comes before the merge or delete that removes its record. When that removal
+        is in `landed`, the record is already gone and the edit is not replayed: it skips, and never writes to the
+        winner, which kept its own values. Only a removal the same list names, and that landed, counts: a record
+        someone else removed is still a conflict."""
+        pair = EDITED_REF.get(op.get("op"))
+        if pair is None:
+            return None
+        cls, field = pair
+        target = op.get(field)
+        if not isinstance(target, str) or not target:
+            return None
+        for later in self._ops[index + 1:]:
+            if later.get("key") not in self.landed:
+                continue
+            if later.get("loser") == target and str(later.get("op", "")).endswith(cls.lower()):
+                return later
+            if later.get("op") == "delete":
+                try:
+                    if _delete_object(later.get("object")) == (cls, target):
+                        return later
+                except ValueError:
+                    continue
+        return None
 
     def _before_landed_merge(self, index: int, op: dict) -> bool:
         """An op between an add that _merged_away skipped and its merge, naming key:<key>: it ran before that merge

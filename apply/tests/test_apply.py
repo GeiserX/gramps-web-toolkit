@@ -2035,6 +2035,22 @@ def test_an_add_that_landed_skips_when_its_merge_note_was_deleted_but_its_handle
     assert plan[0].status == "done", plan[0].actions
 
 
+def test_an_edit_whose_person_a_later_merge_removed_is_not_replayed(fake):
+    """An --apply stopped after an edit and after the merge that removed the edited person landed. Reading the person
+    again reports a missing record for an edit that already has no effect: it skips, and the winner keeps its own."""
+    fake.add("people", {"handle": "bob", "gramps_id": "I0002", "gender": 1, "primary_name": {"first_name": "Bob"}})
+    ops = [{"op": "update_person", "key": "edit", "ruling": R, "person": "I0002", "set": {"first_name": "Corrected"}},
+           {"op": "delete", "key": "finish", "ruling": R, "object": {"person": "I0002"}, "expect_unreferenced": True}]
+    assert validate(ops) == []
+    first = run(fake, ops)
+    assert [r.status for r in first] == ["done", "done"], [r.actions for r in first]
+    writes = len(fake.writes())
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", session=fake)
+    client.login()
+    res = Applier(client, retries=1, retry_wait=0, landed=frozenset({"edit", "finish"})).run(ops)
+    assert [r.status for r in res] == ["skip", "skip"], [r.actions for r in res]
+    assert len(fake.writes()) == writes
+    assert fake.store["people"]["anna"]["primary_name"]["first_name"] == "Anna"
 def test_a_family_merge_recognizes_the_merged_id_the_survivor_records(fake):
     """Gramps joins two families on its own when a person merge makes them one pair, and the survivor carries the ID
     it received. The merge is done even though this list wrote no note of it: it skips instead of conflicting."""
