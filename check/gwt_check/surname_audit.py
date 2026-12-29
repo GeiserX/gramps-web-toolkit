@@ -22,7 +22,7 @@ PLACEHOLDERS = frozenset(('n n', 'nn', 'n n n', 'x', 'xx', 'xxx', 'xxxx', 'unkno
 QUESTION = re.compile(r'[?*]|[\[(]\s*(?:dudoso|dudosa|incierto|incierta|incertain|incertaine|uncertain)\s*[\])]', re.I)
 VITALS = ('nacimiento', 'bautismo', 'matrimonio', 'defuncion', 'entierro')
 CASE_STATES = ('vacio', 'marcador', 'duda_explicita')
-PRIVATE_ERROR = 'gwt-check apellidos-directos: argumentos, volcado o alcance privado no válidos'
+PRIVATE_ERROR = 'gwt-check apellidos-directos: invalid arguments, dump or private scope'
 
 
 def _fold(value):
@@ -204,12 +204,12 @@ def _summary(cases, key):
 
 def report(tree, root, *, private_counts=False):
     if not _clean_id(root):
-        raise BadInput('apellidos-directos: la raíz debe ser un ID exacto')
+        raise BadInput('apellidos-directos: the root must be an exact id')
     mapping = ahnentafel(tree, root, birth_conservative=True)
     if mapping.complete_depth is not None:
-        raise BadInput('apellidos-directos: recorrido Sosa truncado; no se puede certificar el total')
+        raise BadInput('apellidos-directos: the Sosa traversal is truncated; the total cannot be certified')
     if any(n.bit_length()-1 == MAX_GENERATIONS for n in mapping):
-        raise BadInput('apellidos-directos: alcanzado el límite de profundidad; revisar posibles ciclos')
+        raise BadInput('apellidos-directos: depth limit reached; check for possible cycles')
     people = tree.objs['people']
     ids = Counter(p.get('gramps_id') for p in people.values() if _clean_id(p.get('gramps_id')))
     structural = set(mapping.values()) - {mapping[1]}
@@ -265,10 +265,10 @@ def report(tree, root, *, private_counts=False):
 
 def arguments(parser):
     parser.add_argument('volcado', help='copia JSON completa y autorizada, solo local')
-    parser.add_argument('--raiz', required=True, help='ID exacto de la raíz Sosa')
+    parser.add_argument('--raiz', required=True, help='exact id of the Sosa root')
     parser.add_argument('--estadisticas-privadas', action='store_true', help='solo recuentos, incluidos privados')
     parser.add_argument('--volcado-autorizado', action='store_true',
-                        help='el operador declara que verificó el alcance; el comando no lo certifica')
+                        help='the operator states that the scope was verified; the command does not certify it')
 
 
 class _PrivateParser(argparse.ArgumentParser):
@@ -299,7 +299,7 @@ def command(args):
             EOFError, OSError, RecursionError, MemoryError, zlib.error):
         # Never echo a path, record, or raw value from a private dump in diagnostics.
         print(PRIVATE_ERROR if private_requested else
-              'gwt-check apellidos-directos: volcado completo, raíz única o recorrido no verificable', file=sys.stderr)
+              'gwt-check apellidos-directos: complete dump, single root or traversal not verifiable', file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

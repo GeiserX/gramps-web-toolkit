@@ -466,7 +466,7 @@ def run(args):
         for row in filas:
             print('\t'.join(row[name] or '-' for name in FILAS))
         if sin_ark:
-            print(f'gwt-book-queue: {sin_ark} fila(s) sin ark: no se pueden abrir tal cual', file=sys.stderr)
+            print(f'gwt-book-queue: {sin_ark} row(s) without an ark: they cannot be opened as they are', file=sys.stderr)
         return 0
     if not args.missing or not args.books:
         raise SystemExit('gwt-book-queue: want --missing and --books, or --filas')
@@ -478,15 +478,15 @@ def run(args):
     repeated = sorted(pid for pid, n in collections.Counter(
         person.get('person') for person in missing.get('people', []) if person.get('person')).items() if n > 1)
     if repeated:
-        print(f'gwt-book-queue: {len(repeated)} id(s) repetidos en la lista: se queda la primera fila de cada uno '
+        print(f'gwt-book-queue: {len(repeated)} id(s) repeated in the list: the first row of each is kept '
               f'({", ".join(repeated[:5])})', file=sys.stderr)
     if getattr(args, 'exigir_parroquia', False):
         con = [r for r in rows if r.get('lugar')]
         sin = {r['person'] for r in rows if not r.get('lugar')}
         rows = con
         if sin:
-            print(f'gwt-book-queue: {len(sin)} persona(s) sin parroquia fuera de la cola; '
-                  f'--exigir-parroquia las deja fuera a proposito', file=sys.stderr)
+            print(f'gwt-book-queue: {len(sin)} person(s) without a parish left out of the queue; '
+                  f'--exigir-parroquia leaves them out on purpose', file=sys.stderr)
     unreliable = [b for b in books if b.get('unreliable')]
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     folios = folio_rows(rows)
@@ -563,18 +563,18 @@ def main(argv=None):
     p.add_argument('--folios', action='store_true',
                    help='one row per book and image, with the people it serves, instead of one per person')
     p.add_argument('--desde-ultima', action='store_true',
-                   help='con --ready, incluye también los folios que el registro ya da por leídos; por defecto la '
+                   help='with --ready, also include the folios the log already counts as read; by default the '
                         'lista es solo lo que queda por abrir')
-    p.add_argument('--limite', type=int, help='con --ready, solo los N primeros folios que quedan por abrir')
+    p.add_argument('--limite', type=int, help='with --ready, only the first N folios still to be opened')
     p.add_argument('--exigir-parroquia', action='store_true', dest='exigir_parroquia',
-                   help='deja fuera las filas cuya persona no trae parroquia, y lo cuenta por stderr')
+                   help='leaves out the rows whose person brings no parish, and counts them on stderr')
     p.add_argument('--ready', action='store_true',
                    help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
                         'the next view first')
     p.add_argument('--por-persona', action='store_true', dest='por_persona',
                    help='with --ready, one line per person (their first folio to open) instead of one per folio')
-    p.add_argument('--filas', help='una lista ya preparada de folios (nombre, sosa, gen, acta, parroquia, anios, '
-                                   'cote, ark_vista1): se imprime tal cual, con su ark, y se cuentan las que no lo traen')
+    p.add_argument('--filas', help='a list of folios already prepared (nombre, sosa, gen, acta, parroquia, anios, '
+                                   'cote, ark_vista1): printed as it comes, with its ark, and the rows without one are counted')
     return run(p.parse_args(argv))
 
 

@@ -116,7 +116,7 @@ def main(benchmark=False):
                        {'lecturas':[dict(case='a1',act=b,status='found')]},
                        {'casos':[dict(cases[0],options=[dict(act=dict(a,entry='texto libre privado'),role='own_original',access='open_verified')])]}):
             alt.write_text(json.dumps({**m,**change}))
-            assert cli(['--auditoria',str(alt)],2)=='gwt-check ficha: selección, volcado o evidencia no válidos\n'
+            assert cli(['--auditoria',str(alt)],2)=='gwt-check ficha: invalid selection, dump or evidence\n'
         alt.write_text(json.dumps({**m,'evidencias_por_conciliar':[
             dict(clave='otro',personas=[],motivo='posterior_al_volcado',acta=a),
             dict(clave='sin-cota',personas=['I0004'],motivo='sin_enlace_verificado')]}))
@@ -131,7 +131,7 @@ def main(benchmark=False):
         assert all(p.read_bytes()==v for p,v in input_bytes.items())
         evidence.chmod(0o644)
         evidence.write_text(json.dumps(dict(dump_sha256='0'*64,revisiones=reviews)))
-        assert cli(['--auditoria',str(manifest)],2)=='gwt-check ficha: selección, volcado o evidencia no válidos\n'
+        assert cli(['--auditoria',str(manifest)],2)=='gwt-check ficha: invalid selection, dump or evidence\n'
         child=subprocess.run(base[:-2]+['--auditoria',str(manifest)],env=env,capture_output=True,check=True)
         without=json.loads(child.stdout)
         assert not without['evidencia_exacta_aportada'] and without['totales']['estados_documentales']['original_cotejado']==0

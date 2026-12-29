@@ -138,7 +138,7 @@ def test_duplicate_invalid_json_never_emits_partial_results():
             out,err=io.StringIO(),io.StringIO()
             with redirect_stdout(out),redirect_stderr(err):
                 assert W.run(SimpleNamespace(lote=p))==2
-            assert out.getvalue()=='' and err.getvalue().startswith('gwt-check cruza-boda-bautismo: lote no válido: ')
+            assert out.getvalue()=='' and err.getvalue().startswith('gwt-check cruza-boda-bautismo: invalid batch: ')
             assert 'privado' not in err.getvalue() and 'campo_no_admitido' not in err.getvalue()
 
 
@@ -405,7 +405,7 @@ def test_an_impossible_baptism_does_not_make_another_marriage_compete():
 
 def test_a_repeated_key_is_refused_where_it_stands():
     raw=json.dumps(fixture()).replace('"fecha": "1798-09-14"','"fecha": "1798-09-14", "fecha": "1798"')
-    with pytest.raises(W.BatchError,match='^bautismos, fila 1: clave JSON repetida$'):
+    with pytest.raises(W.BatchError,match='^bautismos, fila 1: repeated JSON key$'):
         W.cross(json.loads(raw,object_pairs_hook=W._pairs))
 
 
@@ -457,28 +457,28 @@ def test_documented_limits_are_the_last_accepted_size():
         return data
     for name,limit in [('bodas',1200),('bautismos',1200),('objetivos',50)]:
         W.cross(sized(name,limit))
-        assert refusal(sized(name,limit+1))==f'{name}: se espera una lista de {limit} filas como máximo'
+        assert refusal(sized(name,limit+1))==f'{name}: a list of at most {limit} rows is expected'
     data=fixture(); data['objetivos'][0]['nombres_bautismales_cotejados']=['Zorvalo']*20
     W.cross(data)
     data['objetivos'][0]['nombres_bautismales_cotejados'].append('Zorvalo')
     assert 'nombres_bautismales_cotejados' in refusal(data)
     data=fixture(); base=data['bautismos'][0]
     data['bautismos']=[dict(base,id=f'B{i}',asiento=dict(base['asiento'],asiento=str(i))) for i in range(601)]
-    assert 'demasiadas alternativas' in refusal(data)
+    assert 'too many alternatives' in refusal(data)
     def marriages(n):
         data=fixture(); base=data['bodas'][0]; data['bautismos']=[]
         data['bodas']=[dict(base,id=f'M{i}',asiento=dict(base['asiento'],asiento=str(i))) for i in range(n)]
         return data
     assert len(first(marriages(300))['bodas'])==300
-    assert 'demasiadas alternativas' in refusal(marriages(301))
+    assert 'too many alternatives' in refusal(marriages(301))
 
 
 def test_file_problems_are_told_apart_and_a_bom_is_accepted(tmp_path, capsys):
     good=json.dumps(fixture(),ensure_ascii=False)
     padded=good+' '*(W.LIMIT-len(good.encode()))
     p=tmp_path/'lote.json'
-    for raw,said in [(good.encode('utf-8-sig'),None),(padded.encode(),None),(padded.encode()+b' ','512 KiB'),
-                     (good.encode('latin-1'),'UTF-8'),(b'{\n"a":}','línea 2'),(b'['*200000,'JSON'),(None,'leer')]:
+    for raw,said in [(good.encode('utf-8-sig'),None),(padded.encode(),None),(padded.encode()+b' ','over 512 KiB'),
+                     (good.encode('latin-1'),'UTF-8'),(b'{\n"a":}','line 2'),(b'['*200000,'invalid JSON'),(None,'cannot be read')]:
         p.unlink(missing_ok=True)
         if raw is not None:
             p.write_bytes(raw)

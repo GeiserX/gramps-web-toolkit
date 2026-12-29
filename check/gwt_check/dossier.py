@@ -301,7 +301,7 @@ def run(args):
                 out = dossier_audit.project(out, tree, cases, receipts, external, evidence_supplied=bool(args.evidencia))
     except (OSError, ValueError, EOFError, zlib.error, BadInput, AttributeError, KeyError, TypeError,
             RecursionError, MemoryError, OverflowError, IndexError):
-        print('gwt-check ficha: selección, volcado o evidencia no válidos', file=sys.stderr)
+        print('gwt-check ficha: invalid selection, dump or evidence', file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))
     if private:

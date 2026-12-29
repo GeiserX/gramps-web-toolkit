@@ -381,17 +381,17 @@ def _resolution_shape(obj, fields, label):
 
 def _resolution_text(value, limit, *, multiline=False):
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise ReviewError('texto ausente, inválido o demasiado largo')
+        raise ReviewError('missing, invalid or over-long text')
     for char in value:
         if (unicodedata.category(char) in {'Cc', 'Cf', 'Cs', 'Zl', 'Zp'}
                 and not (multiline and char == '\n')):
-            raise ReviewError('carácter de control no admitido')
+            raise ReviewError('control character not allowed')
     return value
 
 
 def _resolution_rows(value):
     if not isinstance(value, list) or len(value) > 64:
-        raise ReviewError('se requiere una lista de hasta 64 filas')
+        raise ReviewError('a list of up to 64 rows is required')
     return value
 
 
@@ -399,11 +399,11 @@ def resolution_card(doc):
     """Organize a reader's evidence without deciding any identity or family relation."""
     _resolution_shape(doc, {'schema_version', 'acta', 'roles', 'inferencias'}, 'ficha')
     if type(doc['schema_version']) is not int or doc['schema_version'] != 1:
-        raise ReviewError('versión de ficha no admitida')
+        raise ReviewError('sheet version not accepted')
     acta = doc['acta']
     _resolution_shape(acta, {'cita', 'tipo_fuente', 'texto_literal'}, 'acta')
     if acta['tipo_fuente'] != 'cuerpo-acta':
-        raise ReviewError('se requiere el cuerpo del acta, no un índice o margen')
+        raise ReviewError('the body of the act is required, not an index or a margin')
     _resolution_text(acta['cita'], 500)
     literal = _resolution_text(acta['texto_literal'], 16000, multiline=True)
 
@@ -413,15 +413,15 @@ def resolution_card(doc):
         _resolution_shape(row, {'mencion', 'cita_literal', 'rol_anotado'}, 'rol')
         mention = row['mencion']
         if not isinstance(mention, str) or not _MENTION.fullmatch(mention) or mention in used_ids:
-            raise ReviewError('identificador de mención no válido o repetido')
+            raise ReviewError('mention id invalid or repeated')
         quote = _resolution_text(row['cita_literal'], 1000, multiline=True)
         _resolution_text(row['rol_anotado'], 100)
         start = literal.find(quote)
         end = start + len(quote)
         if start < 0 or literal.find(quote, start + 1) != -1:
-            raise ReviewError('use un pasaje literal inequívoco por mención')
+            raise ReviewError('use one unambiguous literal passage per mention')
         if any(start < right and left < end for left, right in spans):
-            raise ReviewError('los pasajes de dos menciones no deben solaparse')
+            raise ReviewError('the passages of two mentions must not overlap')
         used_ids.add(mention)
         spans.append((start, end))
 
@@ -432,12 +432,12 @@ def resolution_card(doc):
         _resolution_text(row['motivo'], 1000)
         status = row['estado']
         if not isinstance(status, str) or status not in _RESOLUTION_STATUSES:
-            raise ReviewError('estado de inferencia no admitido')
+            raise ReviewError('inference status not accepted')
         refs = _resolution_rows(row['menciones'])
         if any(not isinstance(ref, str) or ref not in used_ids for ref in refs) or len(set(refs)) != len(refs):
-            raise ReviewError('la inferencia debe remitir a menciones distintas del acta')
+            raise ReviewError('the inference must point to distinct mentions of the act')
         if status != 'no-resuelto' and not refs:
-            raise ReviewError('una inferencia que no queda abierta necesita al menos una mención')
+            raise ReviewError('an inference that is not left open needs at least one mention')
 
     return {'esquema': 'gwt.acta-resolucion/1', 'estado': 'revision-humana',
             'identidades_verificadas': False, 'acta': dict(acta),
@@ -452,7 +452,7 @@ def _resolution_main(argv):
     try:
         out = json.dumps(resolution_card(_load(args.input)), ensure_ascii=True, indent=2)
     except (OSError, ValueError, LookupError, RecursionError):
-        print('ficha no válida o no legible; no se ha emitido salida', file=sys.stderr)
+        print('invalid or unreadable sheet; nothing was written out', file=sys.stderr)
         return 2
     print(out)
     return 0

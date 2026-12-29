@@ -21,7 +21,7 @@ TOLERANCE = timedelta(days=1)
 
 def _start(year):
     if year not in _YEAR_START:
-        raise ValueError('año republicano fuera de 1 a 14')
+        raise ValueError('republican year outside 1 to 14')
     return date(*_YEAR_START[year])
 
 
@@ -46,7 +46,7 @@ def republican(value):
         else:
             d = int(day)
             if not 1 <= d <= size:
-                raise ValueError('día republicano')
+                raise ValueError('republican day')
             first = last = first_day + timedelta(days=d - 1)
     if year == 14:
         # The calendar was abolished after 10 nivôse XIV (31 December 1805): what lies wholly beyond is refused and a
@@ -61,10 +61,10 @@ def year_range(value):
     """'AAAA/AAAA' (an act dated between two years) -> first day of the first, last day of the second."""
     m = _RANGE.fullmatch(value)
     if not m:
-        raise ValueError('formato de años')
+        raise ValueError('year format')
     a, b = int(m.group(1)), int(m.group(2))
     if not (0 < b - a <= 1):
-        raise ValueError('los años deben ser consecutivos')
+        raise ValueError('the years must be consecutive')
     return date(a, 1, 1), date(b, 12, 31)
 
 

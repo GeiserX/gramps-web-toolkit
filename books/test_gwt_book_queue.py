@@ -264,7 +264,7 @@ class Folios(unittest.TestCase):
         err = StringIO()
         with redirect_stdout(StringIO()), redirect_stderr(err):
             Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--exigir-parroquia'])
-        self.assertIn('1 persona(s) sin parroquia fuera de la cola', err.getvalue())
+        self.assertIn('1 person(s) without a parish left out of the queue', err.getvalue())
         cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready',
                                 '--exigir-parroquia').splitlines()[1].split('\t')
         self.assertEqual(cells[0], 'P2', 'the person with no parish is not in the queue')
@@ -612,7 +612,7 @@ def test_a_row_without_ark_is_counted(tmp_path, capsys):
     assert out.splitlines()[0] == 'persona\tsosa\tgeneracion\tacta\tparroquia\taños\tcoleccion\tvisor'
     assert 'Lucía Demo' in out.splitlines()[1]
     assert out.splitlines()[1].endswith('-'), 'la fila dice un guion en el visor cuando no hay ark'
-    assert '1 fila(s) sin ark' in err
+    assert '1 row(s) without an ark' in err
 
 
 def test_a_ready_list_without_a_name_column_is_refused(tmp_path):
@@ -685,4 +685,4 @@ def test_a_repeated_id_in_the_list_is_counted_and_kept_once(tmp_path):
     err = StringIO()
     with redirect_stdout(StringIO()), redirect_stderr(err):
         Q.main(['--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready'])
-    assert '1 id(s) repetidos en la lista' in err.getvalue()
+    assert '1 id(s) repeated in the list' in err.getvalue()

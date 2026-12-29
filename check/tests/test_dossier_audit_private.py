@@ -70,7 +70,7 @@ def main(benchmark=False):
             result=subprocess.run(argv,capture_output=True,env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONPATH=CHECK_PATH)) if benchmark else invoke_local(argv)
             assert result.returncode==code,(result.returncode,result.stderr[:250])
             if code==2:
-                assert not result.stdout and result.stderr.decode().endswith('no válidos\n')
+                assert not result.stdout and result.stderr.decode().endswith('invalid selection, dump or evidence\n')
                 return None
             return json.loads(result.stdout)
         original=dump.read_bytes(); dump.chmod(0o444)

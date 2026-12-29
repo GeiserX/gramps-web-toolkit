@@ -39,9 +39,9 @@ gwt_check/wedding_baptism.py | raw.decode('utf-8-sig') | raw.decode('utf-8') | a
 gwt_check/wedding_baptism.py | if len(raw) > LIMIT: | if False: | the documented file limit holds
 gwt_check/wedding_baptism.py | if type(value) is not list or len(value) > limit: | if type(value) is not list: | the documented row limits hold
 gwt_check/wedding_baptism.py | if len(output) > 300 or sum(len(r['bautismos']) for r in output) > 600: | if False: | the documented cap on alternatives holds
-gwt_check/wedding_baptism.py | raise BatchError('id de ficha repetido') | pass | a row ID is never repeated
-gwt_check/wedding_baptism.py | raise BatchError('id de objetivo repetido') | pass | a target ID is never repeated
-gwt_check/wedding_baptism.py | raise BatchError('se espera novio o novia', ('rol',)) | pass | only the two documented roles are accepted
+gwt_check/wedding_baptism.py | raise BatchError('repeated sheet id') | pass | a row ID is never repeated
+gwt_check/wedding_baptism.py | raise BatchError('repeated objective id') | pass | a target ID is never repeated
+gwt_check/wedding_baptism.py | raise BatchError('groom or bride is expected', ('rol',)) | pass | only the two documented roles are accepted
 gwt_check/wedding_baptism.py | (IGUAL, DUDOSO) if subject == DISTINTO else (IGUAL, DUDOSO, FALTA) | (IGUAL, DUDOSO) | an unnamed adult and spouse with the same family compete
 gwt_check/wedding_baptism.py | (subject != DUDOSO or partner == DISTINTO) | (subject != DUDOSO or partner != IGUAL) | a doubtful adult competes beside a spouse with no name
 gwt_check/wedding_baptism.py | ['conyuge'] * (partner == IGUAL) + [ | ['conyuge'] + [ | a doubtful spouse is not reported as agreeing

@@ -52,9 +52,9 @@ class Repeated(dict):
 
 def _shape(row, fields):
     if type(row) is Repeated:
-        raise BatchError('clave JSON repetida')
+        raise BatchError('repeated JSON key')
     if type(row) is not dict or set(row) != set(fields):
-        raise BatchError('se esperan exactamente estos campos: ' + ', '.join(fields))
+        raise BatchError('exactly these fields are expected: ' + ', '.join(fields))
     return row
 
 
@@ -67,7 +67,7 @@ def _pairs(pairs):
 
 def _token(value):
     if not isinstance(value, str) or not TOKEN.fullmatch(value):
-        raise BatchError('se espera una clave de 1 a 80 letras ASCII, cifras o _.:- sin espacios')
+        raise BatchError('a key of 1 to 80 ASCII letters, digits or _.:- with no spaces is expected')
     return value
 
 
@@ -76,7 +76,7 @@ def _name(value):
         return None
     if (not isinstance(value, str) or not 0 < len(value) <= 140 or not any(c.isalpha() for c in value)
             or any(unicodedata.category(c)[0] == 'C' for c in value)):
-        raise BatchError('se espera null o un nombre de 1 a 140 caracteres')
+        raise BatchError('null or a name of 1 to 140 characters is expected')
     # Every accent goes except the tilde of ñ, as in cross/variantes.py: gwt_core.rules.fold would merge ñ and n.
     letters = []
     for c in unicodedata.normalize('NFKD', value.replace('ª','a.').replace('º','o.').casefold()):
@@ -135,7 +135,7 @@ def _compare(left, right):
 
 def _rows(value, limit):
     if type(value) is not list or len(value) > limit:
-        raise BatchError(f'se espera una lista de {limit} filas como máximo')
+        raise BatchError(f'a list of at most {limit} rows is expected')
     return value
 
 
@@ -146,7 +146,7 @@ def _date(value):
     try:
         days = _derived_days(value)
     except ValueError:
-        raise BatchError('se espera null, una fecha AAAA, AAAA-MM, AAAA-MM-DD, AAAA/AAAA consecutivos o rep:AN[:mes[:DD]]') from None
+        raise BatchError('null, a date YYYY, YYYY-MM, YYYY-MM-DD, consecutive YYYY/YYYY or rep:AN[:month[:DD]] is expected') from None
     if days:
         return days
     m = DAY.fullmatch(value) if isinstance(value, str) else None
@@ -156,7 +156,7 @@ def _date(value):
         return (date(y, first, int(day or 1)),
                 date(y, last, int(day or monthrange(y, last)[1])))
     except (AttributeError, ValueError):
-        raise BatchError('se espera null, una fecha AAAA, AAAA-MM, AAAA-MM-DD, AAAA/AAAA consecutivos o rep:AN[:mes[:DD]]') from None
+        raise BatchError('null, a date YYYY, YYYY-MM, YYYY-MM-DD, consecutive YYYY/YYYY or rep:AN[:month[:DD]] is expected') from None
 
 
 def _key(row, ref):
@@ -196,7 +196,7 @@ def _group(rows, wedding):
         with _at(f'fila {n}'):
             key, ref, values = _record(row, wedding)
             if ref in used:
-                raise BatchError('id de ficha repetido')
+                raise BatchError('repeated sheet id')
         used.add(ref)
         refs, fields = groups.setdefault(key, ([], defaultdict(set)))
         refs.append(ref)
@@ -288,21 +288,21 @@ def _match(objective, weddings, baptisms, baptism_index, families):
         key = _token(objective['id'])
     role = objective['rol']
     if role not in ('novio','novia'):
-        raise BatchError('se espera novio o novia', ('rol',))
+        raise BatchError('groom or bride is expected', ('rol',))
     spouse = 'novia' if role == 'novio' else 'novio'
     given = {}
     for f in ('adulto','conyuge'):
         with _at(f):
             given[f] = _name(objective[f])
             if given[f] is None:
-                raise BatchError('hace falta un nombre')
+                raise BatchError('a name is required')
     adult_name, spouse_name = given['adulto'], given['conyuge']
     aliases = {adult_name}
     with _at('nombres_bautismales_cotejados'):
         for v in _rows(objective['nombres_bautismales_cotejados'],20):
             aliases.add(_name(v))
         if None in aliases:
-            raise BatchError('hace falta un nombre')
+            raise BatchError('a name is required')
     named_baptisms = set().union(*(baptism_index.get(_plain(alias), ()) for alias in aliases))
     sources = [(baptisms[b], 'persona') for b in named_baptisms]
     sources += [(w, role) for w in weddings.values()
@@ -397,7 +397,7 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                                  bool(wedding[1].get('fecha_derivada')), bool(wedding[1].get('depende_de')))
         output.append(row)
         if len(output) > 300 or sum(len(r['bautismos']) for r in output) > 600:
-            raise BatchError('demasiadas alternativas; divide el lote')
+            raise BatchError('too many alternatives; split the batch')
     close = sum(b['estado']=='compatible_pendiente_de_original' for r in output for b in r['bautismos'])
     uncertain = any(r['estado'] in ('caras_de_boda_en_conflicto','falta_conyuge','conyuge_dudoso','bautismo_no_aportado',
                                    'nombre_contrayente_no_transcrito','nombre_contrayente_distinto')
@@ -424,7 +424,7 @@ def _match(objective, weddings, baptisms, baptism_index, families):
 def cross(data):
     _shape(data, ('schema_version','objetivos','bodas','bautismos'))
     if type(data['schema_version']) is not int or data['schema_version'] != 1:
-        raise BatchError('se espera 1', ('schema_version',))
+        raise BatchError('1 is expected', ('schema_version',))
     with _at('bodas'):
         weddings = _group(data['bodas'], True)
     with _at('bautismos'):
@@ -435,11 +435,11 @@ def cross(data):
         for group in groups.values():
             for d in group[1].get('depende_de', ()):
                 if d not in wedding_ids | baptism_ids:
-                    raise BatchError('depende_de no corresponde a ningún id del lote', (part, 'depende_de'))
+                    raise BatchError('depende_de matches no id in the batch', (part, 'depende_de'))
                 if d in group[0]:
-                    raise BatchError('depende_de apunta al propio acta; debe ser otra', (part, 'depende_de'))
+                    raise BatchError('depende_de points at the act itself; it must be another one', (part, 'depende_de'))
                 if d in wedding_ids and d in baptism_ids:
-                    raise BatchError('depende_de no es inequívoco: el id está en bodas y en bautismos',
+                    raise BatchError('depende_de is ambiguous: the id is in both weddings and baptisms',
                                      (part, 'depende_de'))
     b_idx, families = defaultdict(set), {}
     for key, group in baptisms.items():
@@ -451,7 +451,7 @@ def cross(data):
             with _at(f'fila {n}'):
                 hit = _match(objective, weddings, baptisms, b_idx, families)
                 if hit['objetivo'] in seen:
-                    raise BatchError('id de objetivo repetido')
+                    raise BatchError('repeated objective id')
             seen.add(hit['objetivo'])
             out.append(hit)
     return {'schema_version': 1, 'solo_uso_privado': True, 'requiere_cotejo_del_original': True,
@@ -468,22 +468,22 @@ def run(args):
         with Path(args.lote).open('rb') as f:
             raw = f.read(LIMIT+1)
         if len(raw) > LIMIT:
-            raise BatchError(f'el fichero pasa de {LIMIT // 1024} KiB; divide el lote')
+            raise BatchError(f'the file is over {LIMIT // 1024} KiB; split the batch')
         report = cross(json.loads(raw.decode('utf-8-sig'),object_pairs_hook=_pairs))
     except OSError:
-        problem = 'no se puede leer el fichero'
+        problem = 'the file cannot be read'
     except BatchError as e:
         problem = str(e)
     except UnicodeDecodeError:
-        problem = 'el fichero no está en UTF-8'
+        problem = 'the file is not in UTF-8'
     except json.JSONDecodeError as e:
-        problem = f'JSON no válido en la línea {e.lineno}, columna {e.colno}'
+        problem = f'invalid JSON on line {e.lineno}, column {e.colno}'
     except (ValueError, RecursionError):
-        problem = 'JSON no válido'
+        problem = 'invalid JSON'
     else:
         problem = None
     if problem:
-        print('gwt-check cruza-boda-bautismo: lote no válido: '+problem,file=sys.stderr)
+        print('gwt-check cruza-boda-bautismo: invalid batch: '+problem,file=sys.stderr)
         return 2
     print(json.dumps(report,ensure_ascii=False))
     return 0
