@@ -54,7 +54,11 @@ flowchart LR
    ```bash
    while :; do
        gwt-gate wait "$GWT_AGENT"; rc=$?
-       if [ "$rc" -eq 3 ]; then sleep 300; continue; fi    # the site is paused: wait without holding a task
+       if [ "$rc" -eq 3 ]; then                       # the site is paused: wait without holding a task
+           # the gate knows how long is left; sleep that, capped, instead of a fixed guess
+           left=$(gwt-gate status | head -1 | python3 -c 'import json,sys; print(max(0,int(json.load(sys.stdin)["paused_for_s"])))')
+           sleep $(( left > 600 ? 600 : left + 5 )); continue
+       fi
        [ "$rc" -eq 0 ] || { echo "gwt-gate exit $rc" >&2; break; }
        row=$(gwt-queue claim --lane "$GWT_AGENT" --source "$SRC") || break   # 1: nothing is due
        id=$(cut -f1 <<<"$row"); person=$(cut -f2 <<<"$row"); kind=$(cut -f4 <<<"$row")

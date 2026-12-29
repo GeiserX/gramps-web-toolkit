@@ -1,0 +1,1 @@
+The lane loop in `docs/agent-loop.md` no longer sleeps a fixed five minutes when `gwt-gate wait` reports a pause: it asks `gwt-gate status` how long is left and sleeps that, capped at ten minutes, so a lane comes back when the site does instead of guessing.
