@@ -6,7 +6,8 @@ result with the same validator gwt-apply uses, and prints the list. It reads not
 
 Fields (JSON object): ruling, slug, title, author, pubinfo, page, event (Gramps ID the act proves), confidence
 (0-4, default 4), file and path (the scan; optional), desc, mime, transcript, margin_reading, zoom (the native
-crop the identity lines were read on; required whenever there is a transcript), and the optional
+crop the identity lines were read on; required whenever there is a transcript), cotejo (the portals where the entry
+was looked for and whether they hold one original; required), and the optional
 declared: [{"page", "confidence", "attach": [...]}] for what the act only declares (a birth, parents, a spouse).
 """
 from __future__ import annotations
@@ -19,6 +20,20 @@ import sys
 from .ops import validate
 
 REQUIRED = ("ruling", "slug", "title", "page", "event")
+ORIGINAL_VERDICTS = ("si", "no", "unico")   # one original in several portals, different acts, or only one portal
+MULTI_PORTAL_VERDICTS = ("si", "no")        # "unico" is a verdict about one portal only
+
+
+def cotejo_portales(values):
+    """The portals named in `cotejo`, folded to lowercase and without repeats: "FamilySearch" and " familysearch "
+    are one portal, not two."""
+    seen, out = set(), []
+    for name in values or []:
+        name = str(name).strip().lower()
+        if name and name not in seen:
+            seen.add(name)
+            out.append(name)
+    return out
 
 
 def build(f: dict) -> list[dict]:
@@ -30,6 +45,19 @@ def build(f: dict) -> list[dict]:
     if f.get("transcript") and not str(f.get("zoom") or "").strip():
         raise ValueError("transcript without zoom: an automatic transcription does not certify an act. Name the "
                          "native crop the identity lines were read on (for example \"4x\"), or drop the transcript")
+    cotejo = f.get("cotejo")
+    if not isinstance(cotejo, dict) or not [p for p in (cotejo.get("portales") or []) if str(p).strip()]:
+        raise ValueError("missing cotejo: name the portals where this entry was looked for, for example "
+                         "\"cotejo\": {\"portales\": [\"familysearch\"], \"original\": \"unico\"}. An act is not "
+                         "certified before someone has looked for it in the other portals")
+    portales = cotejo_portales(cotejo["portales"])
+    original = str(cotejo.get("original") or "").strip().lower()
+    if len(portales) > 1 and original not in MULTI_PORTAL_VERDICTS:
+        raise ValueError("cotejo names %d portals (%s): say whether they hold one original, because two portals with "
+                         "the same entry are one original and are not certified twice: \"original\": \"si\" or "
+                         "\"no\"" % (len(portales), ", ".join(portales)))
+    if len(portales) == 1 and original and original not in ORIGINAL_VERDICTS:
+        raise ValueError("cotejo.original must be si, no or unico, not %r" % original)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", f["slug"]):
         raise ValueError("slug is lowercase letters, digits and dashes")
     s, c, r = f"s-{f['slug']}", f"c-{f['slug']}", f["ruling"]

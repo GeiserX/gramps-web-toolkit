@@ -1,0 +1,4 @@
+gwt_apply/act.py | if not isinstance(cotejo, dict) or not [p for p in (cotejo.get("portales") or []) if str(p).strip()]: | if False: | an act with no cotejo would be certified without looking in the other portals
+gwt_apply/act.py | if len(portales) > 1 and original not in MULTI_PORTAL_VERDICTS: | if False: | two portals with the same entry would not have to say they are one original
+gwt_apply/act.py | if len(portales) == 1 and original and original not in ORIGINAL_VERDICTS: | if False: | a cotejo verdict that is none of si, no or unico would pass
+gwt_apply/act.py | if name and name not in seen: | if name: | portals differing only in case or spaces would count as two
