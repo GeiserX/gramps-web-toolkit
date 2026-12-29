@@ -188,3 +188,45 @@ class StatesTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OwnActStateTest(unittest.TestCase):
+    """El estado de una punta sin nota privada sale de su propia acta, y la fuente se busca en la Citation.
+
+    El volcado guarda citation_list como handles: si la fuente se busca en la referencia del evento, ninguna punta
+    puede salir nunca como «tiene acta; padres sin enlazar» y todo lo citado cae en «sin revisar».
+    """
+
+    def _case(self, with_source=True, cited=True):
+        person = {'handle': 'h1', 'gramps_id': 'I1',
+                  'primary_name': {'first_name': 'Hugo', 'surname_list': [{'surname': 'Fota'}]},
+                  'event_ref_list': [{'ref': 'e1'}], 'family_list': [], 'parent_family_list': []}
+        event = {'handle': 'e1', 'gramps_id': 'E1', 'type': 'Baptism',
+                 'citation_list': ['c1'] if cited else []}
+        citation = {'handle': 'c1', 'gramps_id': 'C1'}
+        if with_source:
+            citation['source_handle'] = 's1'
+        objs = {'people': [person], 'events': [event], 'families': [], 'citations': [citation]}
+        return sib.Tree(objs), person, objs
+
+    def test_a_cited_act_with_a_source_reads_tiene_acta(self):
+        tree, person, objs = self._case()
+        self.assertEqual(F.own_act_state(tree, person, F.citations_with_source(objs)), 'conacta')
+
+    def test_a_citation_without_a_source_reads_sin_revisar(self):
+        tree, person, objs = self._case(with_source=False)
+        self.assertEqual(F.own_act_state(tree, person, F.citations_with_source(objs)), 'sinrevisar')
+
+    def test_an_act_with_no_citation_reads_falta_su_propia_acta(self):
+        tree, person, objs = self._case(cited=False)
+        self.assertEqual(F.own_act_state(tree, person, F.citations_with_source(objs)), 'sinacta')
+
+    def test_without_the_index_the_reference_alone_cannot_carry_the_source(self):
+        tree, person, _ = self._case()
+        self.assertEqual(F.own_act_state(tree, person), 'sinrevisar')
+
+    def test_the_index_reads_the_citation_whatever_the_key_case_of_the_dump(self):
+        _, _, objs = self._case()
+        upper = {'Citation': objs['citations']}
+        self.assertEqual(F.citations_with_source(upper), {'c1'})
+        self.assertEqual(F.citations_with_source(objs), {'c1'})

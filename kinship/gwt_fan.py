@@ -46,7 +46,7 @@ MOBILE_WIDTH, MOBILE_RINGS, MOBILE_FONT, DESKTOP_FONT, PAD = 1080, 6, 24, 9, 20
 
 # Estado de la punta (--states): lo que se sabe de esa rama, no de la persona. El ambar sigue siendo solo "nuevo hoy"
 # y el gris rayado solo el hueco; la hipotesis lleva puntos y el limite de archivo rayas negras, para no confundirlos.
-STATE_FILL = {'guardada': '#16a34a', 'pedida': '#dc2626', 'bloqueada': '#b91c1c', 'cerrada': '#7f1d1d',
+STATE_FILL = {'guardada': '#16a34a', 'pedida': '#06b6d4', 'bloqueada': '#b91c1c', 'cerrada': '#7f1d1d',
               'hipotesis': '#c026d3', 'limite': '#ffe100', 'sinacta': '#b7a184', 'leida': '#84cc16',
               'conacta': '#7dd3fc', 'sinrevisar': '#ffffff', 'actacierra': '#a78bfa'}
 STATE_PATTERN = {'hipotesis': 'hyp-dots', 'limite': 'file-stripe'}
@@ -440,7 +440,18 @@ def own_events(tree, person):
     return events
 
 
-def own_act_state(tree, person):
+
+def citations_with_source(objs):
+    """Handles de las citas que citan una fuente. El volcado lista las citas de un evento por handle, asi que la
+    fuente hay que buscarla en la Citation, no en la referencia."""
+    out = set()
+    for key in ('Citation', 'citations', 'citation'):
+        for cit in objs.get(key) or []:
+            if isinstance(cit, dict) and cit.get('handle') and cit.get('source_handle'):
+                out.add(str(cit['handle']))
+    return out
+
+def own_act_state(tree, person, cited_ok=None):
     """The state a tip gets from its own acts: 'conacta' when the citation carries a source (the act is read, the
     parents are simply not linked), 'sinrevisar' when there are citations but none with a source, and 'sinacta' when
     the tree cites none of the person's own acts."""
@@ -450,6 +461,10 @@ def own_act_state(tree, person):
     cited = [c for event in events for c in (event.get('citation_list') or [])]
     if not cited:
         return 'sinacta'
+    if cited_ok is not None:
+        # El volcado guarda citation_list como handles: la fuente vive en la Citation, no en la referencia.
+        handles = [str(c.get('ref')) if isinstance(c, dict) and c.get('ref') else str(c) for c in cited]
+        return 'conacta' if any(h in cited_ok for h in handles) else 'sinrevisar'
     with_source = [c for c in cited if (c.get('source_handle') if isinstance(c, dict) else None)]
     return 'conacta' if with_source else 'sinrevisar'
 
@@ -1146,6 +1161,7 @@ def main(argv=None):
         for person in objs.get('people') or []:
             if isinstance(person, dict) and person.get('gramps_id') and person.get('handle'):
                 by_id[person['gramps_id']] = person
+        cited_ok = citations_with_source(objs)
         for n, person_id in sorted(sosa.items()):
             if n == 1:
                 continue
@@ -1156,7 +1172,7 @@ def main(argv=None):
             if father and mother:
                 continue                      # a person with both parents is the middle of a branch, never a tip
             noted_state = noted.get(str(person.get('handle')))
-            state = noted_state[0] if noted_state else own_act_state(tree, person)
+            state = noted_state[0] if noted_state else own_act_state(tree, person, cited_ok)
             source = noted_state[1] if noted_state else 'su propia acta'
             if not father and not mother:
                 derived[n] = (state, source)

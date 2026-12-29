@@ -82,12 +82,15 @@ La muestra mantiene el círculo completo, fondo oscuro y 15 generaciones, con la
 |---|---|
 | Verde, sólido | `GUARDADA`: ese vínculo de filiación está acreditado por un acta: original leído o copia íntegra verificada, identidad comprobada, filiación explícita y cita precisa (archivo, unidad y folio o vista). Un acta que solo nombra a un progenitor acredita solo ese vínculo. |
 | Azul claro | Hay un enlace en el árbol; su documentación no se ha evaluado. Ni dos progenitores enlazados, ni `Birth`, ni la presencia de citas, por sí solos, dan derecho a marcarlo en verde. |
-| Rojo, sólido | `PEDIDA`, `BLOQUEADA` o `CERRADA POR ACCESO`: hay un acto o una vía localizada, pero falta acceso al cuerpo del acta o falta recibir la copia. La leyenda separa los tres casos con su nombre y su recuento sin cambiar de color. |
+| Turquesa, sólido | `PEDIDA`: el acto o la vía está localizada y la solicitud ya salió, pero la copia no ha llegado. Va en turquesa y no en rojo porque no es un muro: es una gestión en curso, y el rojo queda reservado para lo que el archivo no deja leer. |
+| Rojo, sólido | `BLOQUEADA` o `CERRADA POR ACCESO`: hay un acto o una vía localizada, pero el archivo no da acceso al cuerpo del acta. La leyenda separa los dos casos con su nombre y su recuento sin cambiar de color. |
 | Amarillo vivo con rayas negras | `LIMITE DE ARCHIVO`: hay un límite de conservación o cobertura acreditado para ese ámbito exacto. La leyenda da un motivo breve revisado, no el texto de la nota privada. |
 | Magenta con puntos | `HIPOTESIS`: indicio identificado y cotejado para el vínculo y el ámbito de esa posición. El color no crea ni verifica una relación. |
 | Blanco | Sin evaluar. No afirma que la rama esté abierta, cerrada o agotada. |
 | Gris con rayas finas | El hueco de siempre: no consta el progenitor. No es un estado de la tabla y no se pinta desde `--states`. |
 | Ámbar, sólido | Solo lo nuevo de hoy (`--new`). No es un estado de la tabla: si una posición lleva estado, manda el estado. |
+
+El turquesa de `PEDIDA` es una decisión de Marco del 28/12/2026, confirmada en su abanico: separa de un vistazo lo que ya se ha pedido de lo que sigue cerrado. `BLOQUEADA` y `CERRADA POR ACCESO` siguen en rojo.
 
 El verde no significa «generación completa». Para afirmar que un tramo está documentado habría que definir sus límites y acreditar por separado todos los vínculos pertinentes.
 
