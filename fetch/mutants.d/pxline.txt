@@ -1,0 +1,5 @@
+# pxline: una fila suelta no es un renglon, una pagina en blanco no tiene lineas, y una pagina apretada se dice
+gwt_fetch/pxline.py | if y - start >= MIN_BAND: | if True: | una mota de una fila cuenta como renglon
+gwt_fetch/pxline.py | return "reads" if measured["band"] >= min_x else "tight" | return "reads" | toda pagina se declara legible
+gwt_fetch/pxline.py | cut = _cut(rows) | cut = 0 | el papel y la tinta se cuentan igual
+gwt_fetch/pxline.py | if not max(rows): | if False: | una pagina en blanco se mide como si tuviera renglones

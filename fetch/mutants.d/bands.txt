@@ -7,4 +7,17 @@ gwt_fetch/bands.py | if fold(text) not in PARISH_MARKS: | if False: | the first 
 gwt_fetch/bands.py | if len(plain) == 1: | if plain: | one of several unmarked numbers is taken for the folio
 gwt_fetch/bands.py | if marked: | if False: | a number the band marks as a folio is treated as an unmarked one
 gwt_fetch/bands.py | if not any(row[1] for row in rows): | if False: | a band that read nothing exits as if it had
-gwt_fetch/bands.py | if args.tsv: | if False: | a saved TSV is ignored and the image is asked for again
+gwt_fetch/bands.py |     if args.tsv: |     if False: | a saved TSV is ignored and the image is asked for again
+gwt_fetch/bands.py | band = parse_band(args.band or (FOOTER if args.footer else HEADER)) | band = parse_band(args.band or HEADER) | --footer reads the header strip instead of the foot of the page
+gwt_fetch/bands.py | kept = [word for word in got if word[1] >= min_conf] | kept = got | a word the engine was unsure of is read as part of the note
+gwt_fetch/bands.py | out.append((line, "", 0, 0.0, len(got))) | out.append((line, "", 0, 0.0, 0)) | a line of words the engine was unsure of is not counted as left out
+gwt_fetch/bands.py | if not read_rows: | if False: | a footer that read nothing exits as if it had read something
+gwt_fetch/bands.py | SAME = 0.06  # mean grey difference, over 255, under which two strips are the same header | SAME = 255.0  # mean grey difference, over 255, under which two strips are the same header | two headers that differ are called the same strip
+gwt_fetch/bands.py | if best is None or got < best[1]: | if best is None or got > best[1]: | the shift that fits worst is taken for the alignment
+gwt_fetch/bands.py | total += abs(one[x, y] - two[x, y + shift]) | total += abs(one[x, y] - two[x, y]) | the drift between two views is ignored and both are compared row to row
+gwt_fetch/bands.py | if verdict == "different": | if False: | two different headers exit as if they were the same
+gwt_fetch/bands.py | if args.shift < 0: | if False: | a negative drift is accepted
+gwt_fetch/bands.py | for pattern in (COMPACT, SPACED): | for pattern in (COMPACT,): | a spaced shelfmark on a cover is not read
+gwt_fetch/bands.py |                     found.groupdict().get("piece"), found.groupdict().get("roll"), found.group(0)) |                     found.groupdict().get("piece"), None, found.group(0)) | the roll number of a shelfmark like 5 Mi 225 R3 is dropped
+gwt_fetch/bands.py |     if found is None: |     if False: | a cover with no shelfmark exits as if it carried one
+gwt_fetch/cli.py | s.add_argument("--psm", type=int, default=4, metavar="N", | s.add_argument("--psm", type=int, default=11, metavar="N", | a printed cover is read with the mode that returns nothing on one

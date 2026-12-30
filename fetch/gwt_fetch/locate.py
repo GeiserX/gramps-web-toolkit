@@ -46,7 +46,11 @@ def matches(tsv: str, words, offset=(0, 0)):
                        int(row["width"]), int(row["height"]), row["conf"], how)
 
 
-def ocr(image: Path, lang: str, box=None) -> str:
+def ocr(image: Path, lang: str, box=None, psm: int = 11) -> str:
+    """Tesseract's words for an image, or for a box of it, with a page-segmentation mode.
+
+    The default, 11, is sparse text: it finds a name or a year wherever it stands on a page. A printed cover is
+    not sparse, it is one column of a few lines, and there mode 4 reads it where a finer mode returns nothing."""
     exe = shutil.which("tesseract")
     if not exe:
         raise Unreadable("tesseract is not installed (apt install tesseract-ocr tesseract-ocr-fra)")
@@ -63,7 +67,7 @@ def ocr(image: Path, lang: str, box=None) -> str:
             buf = io.BytesIO()
             im.crop((x, y, x + w, y + h)).save(buf, "PNG")
         data, source = buf.getvalue(), "stdin"
-    done = subprocess.run([exe, source, "stdout", "-l", lang, "--psm", "11", "tsv"], input=data,
+    done = subprocess.run([exe, source, "stdout", "-l", lang, "--psm", str(psm), "tsv"], input=data,
                           capture_output=True, timeout=300)
     if done.returncode:
         raise Unreadable(done.stderr.decode(errors="replace").strip() or "tesseract failed")

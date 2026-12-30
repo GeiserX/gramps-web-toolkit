@@ -49,3 +49,14 @@ def test_the_ocr_subcommands_accept_json():
                  "ocr-years", "ocr-twice", "ocr-cost"):
         options = {option for action in subs[name]._actions for option in action.option_strings}
         assert "--json" in options, f"{name} lost --json"
+
+
+def test_no_subcommand_is_registered_twice():
+    """Un subcomando registrado dos veces aborta el parser, y ninguna prueba de su modulo lo ve.
+
+    Paso al juntar dos paquetes que anadian el mismo bloque: argparse se queda con el ultimo y el
+    primero desaparece sin decir nada. Se mira el fuente del parser, que es donde se ve."""
+    source = (HERE / "cli.py").read_text(encoding="utf-8")
+    names = re.findall(r'sub\.add_parser\("([^"]+)"', source)
+    twice = sorted({name for name in names if names.count(name) > 1})
+    assert not twice, f"registered twice: {', '.join(twice)}"

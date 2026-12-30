@@ -1,0 +1,20 @@
+# page_map: a column is a stretch of ink, and a corridor narrower than the gap is not a boundary
+gwt_fetch/page_map.py | INK = 128  # grey level under which a pixel counts as ink | INK = 0 | no pixel is ink, so a ruled page comes back as one column
+gwt_fetch/page_map.py | EMPTY = 0.01  # a column with less ink than this share of its pixels is a corridor between columns | EMPTY = 0.5 | a column half full of ink is called a corridor and the page is cut inside its text
+gwt_fetch/page_map.py | GAP = 8  # pixels: a corridor narrower than this is a space between words, not a column boundary | GAP = 1 | a gap between two words splits a column in two
+gwt_fetch/page_map.py | if merged and left - merged[-1][1] < gap: | if False: | the corridors the gap asks to ignore are kept, so one column comes back as two
+gwt_fetch/page_map.py | if len(found) < 2: | if False: | a page of prose exits as if it were a table
+gwt_fetch/page_map.py | if args.gap < 1: | if False: | a corridor of no pixels is accepted as a column boundary
+gwt_fetch/page_map.py | if not (0 <= top < bottom <= 1): | if not (0 <= top < bottom): | a band past the foot of the page is measured as if it were inside it
+gwt_fetch/page_map.py | if first[1] <= height * HEADER_SHARE and len(blocks) > 1: | if False: | a page with a header block comes back without one
+gwt_fetch/page_map.py | if head[1] <= width * MARGIN_SHARE: | if False: | a narrow strip of ink beside the body is not taken for a margin
+gwt_fetch/page_map.py | if right - left > width * STAMP_SHARE or bottom - top > height * STAMP_SHARE: | if False: | a block of ink as big as half the page is called a stamp
+gwt_fetch/page_map.py | MERGE_ROWS = 12  # rows of paper closer than this keep two lines in one block; a wider corridor separates parts | MERGE_ROWS = 0 | every line of the body is a part of the page of its own
+gwt_fetch/page_map.py | if merged and start - merged[-1][1] < gap: | if False: | two lines of one block are never joined, so the body is a single line
+gwt_fetch/page_map.py | if not parts["body"]: | if False: | a page with no ink at all exits as if it carried a body
+
+# orden de lectura: una tabla se lee cruzando y una prosa se lee columna a columna
+gwt_fetch/page_map.py | if aligned >= ALIGNED: | if True: | toda pagina se lee por filas, tambien dos columnas de prosa
+gwt_fetch/page_map.py | if aligned >= ALIGNED: | if False: | una tabla se lee como dos columnas de prosa
+gwt_fetch/page_map.py | share = len(first & second) / min(len(first), len(second)) | share = 1.0 | los ritmos de dos columnas no se comparan nunca
+gwt_fetch/page_map.py | aligned = min(aligned, share) | aligned = max(aligned, share) | un solo par de columnas que no cuadra no basta

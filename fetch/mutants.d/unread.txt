@@ -1,0 +1,2 @@
+gwt_fetch/unread.py | if flag == "refused": | if False: | a refused view is never counted as blank: nothing was served, so its size says nothing about the page
+gwt_fetch/unread.py | if n in read: | if False: | a view the reading log names is read whatever the folder holds

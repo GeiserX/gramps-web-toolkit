@@ -1,0 +1,5 @@
+# page_map: a page is read by its words, and a page the reading does not decide is undecided
+gwt_fetch/page_map.py | if leaders >= LEADERS_INDEX and numbered >= NUMBERED_INDEX: | if leaders >= LEADERS_INDEX: | a list of dotted entries is called an index without its numbers
+gwt_fetch/page_map.py | if got and len(got) <= TITLE_LINES and len(words) <= TITLE_WORDS: | if got and len(got) <= TITLE_LINES: | any short page is a title page, whatever it says
+gwt_fetch/page_map.py | if len(got) >= ACT_LINES: | if len(got) >= 1: | a page of three words is called an act
+gwt_fetch/page_map.py | if verdict == "undecided": | if False: | a page the reading does not decide exits as if it had been decided

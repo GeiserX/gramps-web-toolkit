@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, quality, refetch, replay, straighten, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, pxline, quality, refetch, replay, straighten, touraine, unread, variants, viewmap
+from . import boe, catalogo_fuentes, crop, coverage, digibib, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, straighten, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -232,6 +233,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--min-conf", type=float, default=70,
                    help="a word read below this is one the engine was not sure of (default 70)")
     s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("pxline", help="how many pixels a line of writing gets, before anyone reads it")
+    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s.add_argument("--min-x", type=float, default=pxline.MIN_X,
+                   help=f"height in pixels below which a line is too small to read with confidence "
+                        f"(default {pxline.MIN_X:g})")
+    s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")
     s.add_argument("url", help=".../catalogo_imagenes/grupo.do?path=N")
@@ -288,6 +295,14 @@ def parser() -> argparse.ArgumentParser:
                    help="x,y of the four corners of the page: top-left, top-right, bottom-right, bottom-left")
     s.add_argument("--width", type=int, help="width of the result in pixels (default: the size the corners give)")
     s.add_argument("--out", help="the PNG to write (default: <photo>_square.png beside it)")
+    s = sub.add_parser("folio", help="which folio a view holds, from the corner the series writes it in")
+    s.add_argument("--views", required=True, help="the views, e.g. 12-18 or 3-5,9")
+    s.add_argument("--corner", required=True, choices=sorted(folio.CORNERS),
+                   help="the corner the series writes the folio in: a right corner numbers a recto, a left one a verso")
+    s.add_argument("--first-view", type=int, default=1, help="the view the series starts at (default 1)")
+    s.add_argument("--first-folio", type=int, default=1, help="the folio of that first view (default 1)")
+    s.add_argument("--leaves", type=int, default=1, choices=[1, 2],
+                   help="views per leaf: 1 when each side was scanned, 2 when both sides share one view")
 
     s = sub.add_parser("mosaic", help="a region of a deep-zoom image from its image.xml and saved tiles, offline")
     s.add_argument("descriptor", help="the saved image.xml")
@@ -467,6 +482,19 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("total", type=int, help="number of views in the register")
     s.add_argument("--read", action="append", help="views read, e.g. 1-5,9,12-; may be repeated")
     s.add_argument("--dir", help="a download folder: files named NNNN_label count as that view")
+
+    s = sub.add_parser("unread", help="what a sweep left unread and why, in four reasons; offline",
+                       description="Count the views a sweep left unread apart by reason, and name them: refused (the "
+                                   "server did not serve the view), absent (declared and not in the folder), blank "
+                                   "(below the folder median) and not opened (a usable view the reading log never "
+                                   "names). A refused view is never counted as blank. Exit 0 nothing unread, 1 views "
+                                   "left unread, 2 error.")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--log", help="reading log TSV with a vista, view, imagen, image, file or fichero column")
+    s.add_argument("--read", action="append", help="views read, e.g. 1-5,9,12-; may be repeated")
+    s.add_argument("--total", type=int, help="views in the register, so a view declared and never downloaded counts")
+    s.add_argument("--threshold", type=float, default=0.55,
+                   help="ratio to folder median below which a view counts as blank (default 0.55, as viewmap)")
     s = sub.add_parser("notarial-plan", help="local notarial catalogue research candidates; offline",
                        description="Plan a candidate search chain from local JSON catalogue metadata. "
                                    "Years are inclusive; no contract or kinship is inferred. No network or file writes.")
@@ -492,8 +520,12 @@ def parser() -> argparse.ArgumentParser:
                                    "out empty with the reason in its note: this is a screen, never a certified "
                                    "reading. Exit 0 something read, 1 nothing read, 2 error.")
     s.add_argument("image", metavar="IMG")
-    s.add_argument("--band", default="0,0,1,0.16",
-                   help="x,y,w,h as fractions of the view (default 0,0,1,0.16: the top sixth)")
+    s.add_argument("--band", help="x,y,w,h as fractions of the view (default 0,0,1,0.16 for the header, "
+                                  "0,0.84,1,0.16 with --footer)")
+    s.add_argument("--footer", action="store_true",
+                   help="read the bottom strip (a marginal note or an amendment) instead of the header")
+    s.add_argument("--min-conf", type=float, metavar="C",
+                   help="with --footer: leave out a word Tesseract is less sure of than this (default 40)")
     s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
     s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
     s.add_argument("--json", action="store_true")
@@ -528,6 +560,86 @@ def parser() -> argparse.ArgumentParser:
                                    "follows, 1 some do not, 2 error.")
     s.add_argument("file", help="the log: one row per view, the folio in the last column")
     s.add_argument("--allow", action="append", metavar="N", help="a leaf known to be missing; repeatable")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("columns", help="the columns of a tabulated page, as boxes on the page (needs Pillow)",
+                       description="Find the columns of a padrón, an index or a census as the stretches of ink "
+                                   "between the vertical corridors where the page carries none, and print each "
+                                   "one's box and its ink. Reads no letter: which datum sits in a column is the "
+                                   "reader's to say. Exit 0 two or more columns, 1 one column, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--band", help="top,bottom as fractions of the height to look at (default the whole page)")
+    s.add_argument("--gap", type=int, default=8, help="pixels a corridor needs to separate two columns (default 8)")
+    s.add_argument("--order", action="store_true",
+                   help="say how the page is read: row by row across, or one column down and then the next")
+    s.add_argument("--direction", choices=("ltr", "rtl"), default="ltr",
+                   help="the way the columns follow each other, which the reader says and the ink does not (default ltr)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("page-map", help="the header, body, margin and stamp of a page, as boxes (needs Pillow)",
+                       description="Say where the parts of a page are, so the header is cut for the year, the "
+                                   "body for the act and the margin for the note, instead of guessing a fraction "
+                                   "of the sheet for each one. A part the page does not carry comes back as none, "
+                                   "and no letter is read. Exit 0 a body found, 1 no body, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("page-kind", help="whether a page is an index, a title page or an act (needs tesseract)",
+                       description="Say which kind of page this is, so an index or a title page is skipped instead "
+                                   "of read: an index is dotted leaders with numbers at the end of the rows, a title "
+                                   "page is a few lines, an act is many lines of running text. Anything else is "
+                                   "undecided, which is an answer. Exit 0 decided, 1 undecided, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
+    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("band-align", help="whether two consecutive views carry the same header (needs Pillow)",
+                       description="Compare the header strip of two views, allowing for the few pixels a scanner "
+                                   "drifts between them, and say whether it is the same header, so the year, the "
+                                   "parish and the folio are read once and not on every view. Exit 0 the same, "
+                                   "1 different, 2 error.")
+    s.add_argument("first", metavar="IMG")
+    s.add_argument("second", metavar="IMG")
+    s.add_argument("--band", help="x,y,w,h as fractions of the view (default 0,0,1,0.16: the top sixth)")
+    s.add_argument("--shift", type=int, default=12, metavar="N",
+                   help="pixels of drift to allow between the two views (default 12)")
+    s.add_argument("--threshold", type=float, metavar="D",
+                   help="mean grey difference under which the headers are the same (default 0.06)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("shelfmark", help="the shelfmark a cover or a spine carries (needs tesseract)",
+                       description="Read a cover, a title page or a spine and take the series, the number, the "
+                                   "piece and the roll out of the line that carries the shelfmark. A cover with no "
+                                   "such line comes back empty with the reason. Exit 0 a shelfmark, 1 none, "
+                                   "2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
+    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
+    s.add_argument("--psm", type=int, default=4, metavar="N",
+                   help="Tesseract page-segmentation mode (default 4: a printed cover is one column of a few "
+                        "lines, and mode 6 reads nothing on one)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("view-order", help="the views a log gives out of order by their acts' dates",
+                       description="Put the views of a log in the order of their acts and name the ones whose number "
+                                   "disagrees: a register bound out of order runs one way in its numbers and the "
+                                   "other in its dates, so a reader who follows the numbering reads it backwards. "
+                                   "Exit 0 the numbering follows the acts, 1 it does not, 2 error.")
+    s.add_argument("log", help="the log: one row per view, the act date in its last column")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("holes", help="the holes a folder has: the numbers it skips and the dates a log jumps",
+                       description="Look for the holes a sweep left without a declared count: the view numbers a "
+                                   "folder skips between the first and the last it holds, and the jumps between the "
+                                   "act dates of a log. Nothing is claimed outside the range the folder or the log "
+                                   "covers. Exit 0 no hole, 1 some hole, 2 error.")
+    s.add_argument("--dir", help="the folder the sweep wrote, for the numbers it skips")
+    s.add_argument("--dates", help="a log with the act date in its last column, for the jumps it makes")
+    s.add_argument("--months", type=int, default=3, metavar="N",
+                   help="a jump between two acts wider than this many months is a hole (default 3)")
+    s.add_argument("--json", action="store_true")
+
+    s = sub.add_parser("series", help="the years a series declares against the years its acts cover",
+                       description="Put the years the acts of a log cover against the years the book declares, so the "
+                                   "search that follows knows which years it still has to find. A year with no act is "
+                                   "a year not read yet, not a lacuna: only the catalogue can declare a lacuna. "
+                                   "Exit 0 every year covered, 1 some year empty, 2 error.")
+    s.add_argument("--years", required=True, help="the series as the catalogue writes it, e.g. 1835-1844")
+    s.add_argument("--dates", required=True, help="a log with the act date in its last column")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("duplicates", help="the views of a folder that repeat one already in it",
                        description="Find the views that are the same page twice, which is what a roll of film "
@@ -656,6 +768,33 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "replay":
         from . import replay
         return replay.run(args, None)
+    if args.cmd == "columns":
+        from . import page_map
+        return page_map.run(args)
+    if args.cmd == "page-map":
+        from . import page_map
+        return page_map.run_map(args)
+    if args.cmd == "page-kind":
+        from . import page_map
+        return page_map.run_kind(args)
+    if args.cmd == "band-align":
+        from . import bands
+        return bands.run_align(args)
+    if args.cmd == "shelfmark":
+        from . import bands
+        return bands.run_shelfmark(args)
+    if args.cmd == "holes":
+        from . import gaps
+        return gaps.run_holes(args)
+    if args.cmd == "view-order":
+        from . import gaps
+        return gaps.run_order(args)
+    if args.cmd == "holes":
+        from . import gaps
+        return gaps.run_holes(args)
+    if args.cmd == "series":
+        from . import gaps
+        return gaps.run_series(args)
     if args.cmd == "reading-log":
         from . import audit
         return audit.run_reading_log(args)
@@ -719,7 +858,7 @@ def main(argv=None, bucket=None) -> int:
         return ocr_unsure.run(args, None)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "spread": mosaic, "stitch": mosaic, "square": straighten}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "pxline": pxline, "spread": mosaic, "square": straighten, "unread": unread, "stitch": mosaic, "folio": folio}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue
@@ -733,14 +872,14 @@ def main(argv=None, bucket=None) -> int:
     try:
         if args.cmd == "square":
             return straighten.square(args)
-        if args.cmd in ("viewmap", "quality", "enhance", "straighten"):
+        if args.cmd in ("viewmap", "quality", "enhance", "straighten", "pxline"):
             return mod.run(args, None)
         if args.cmd == "refetch":
             from .net import Client
             # the command spaces its own requests with --wait, so the client gets no delay of its own:
             # the same wait in both places is a wait applied twice between two requests
             return mod.run(args, Client(delay=0.0))
-        if args.cmd in ("coverage", "notarial-plan", "index-locate"):
+        if args.cmd in ("coverage", "unread", "notarial-plan", "index-locate"):
             return mod.run(args, None)
         from .net import Client
         client = Client(delay=args.delay, stop_on_refusal=True) if args.stop_on_refusal else Client(delay=args.delay)

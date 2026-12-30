@@ -1,0 +1,5 @@
+# folio: el folio sale de la esquina declarada y de si la primera vista es recto o verso
+gwt_fetch/folio.py | step = offset if first_is_recto else offset + 1 | step = offset | la primera vista verso se cuenta como recto
+gwt_fetch/folio.py | return first_folio + step // 2 | return first_folio + step | cada vista avanza un folio con una cara por vista
+gwt_fetch/folio.py | if leaves == 2:  # una vista, dos caras: la primera vista es el recto de su hoja | if False:  # una vista, dos caras: la primera vista es el recto de su hoja | dos caras por vista se cuentan como una
+gwt_fetch/folio.py | if last < first: | if False: | un rango al reves se acepta

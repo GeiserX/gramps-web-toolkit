@@ -1,0 +1,4 @@
+# gaps: every year the series declares is listed, and a year with no act is not a lacuna
+gwt_fetch/gaps.py | return [(year, seen.get(year, 0)) for year in range(first, last + 1)] | return [(year, seen.get(year, 0)) for year in range(first, last)] | the last year of the series is left out of the coverage
+gwt_fetch/gaps.py | if not 1 <= first <= last <= 9999: | if not 1 <= first <= 9999: | a series that runs backwards is accepted
+gwt_fetch/gaps.py | if empty: | if False: | a series with a year unread exits as if it were complete

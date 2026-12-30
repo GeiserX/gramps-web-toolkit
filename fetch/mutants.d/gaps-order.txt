@@ -1,0 +1,4 @@
+# gaps: the acts put the views in order, and the number that disagrees is named
+gwt_fetch/gaps.py | if number_b < number_a: | if False: | a book bound out of order is reported as if it were in order
+gwt_fetch/gaps.py | ordered = sorted(parsed, key=lambda row: row[1]) | ordered = parsed | the views are checked in the order the log gives them, not in the order of their acts
+gwt_fetch/gaps.py | if problems: | if False: | a register read backwards exits as if it were in order

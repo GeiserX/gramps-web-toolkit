@@ -1,0 +1,5 @@
+# gaps: a numbering hole is a skip, a date hole is a jump, and neither is silence
+gwt_fetch/gaps.py | return [(one + 1, two - 1) for one, two in zip(got, got[1:]) if two - one > 1] | return [(one + 1, two - 1) for one, two in zip(got, got[1:]) if two - one > 0] | two consecutive view numbers are reported as a hole
+gwt_fetch/gaps.py | if months_apart > months: | if months_apart > 0: | every month between two acts is a hole
+gwt_fetch/gaps.py | if found: | if False: | a folder with a hole exits as if it were complete
+gwt_fetch/gaps.py | if not args.dir and not args.dates: | if False: | a run with nothing to look at is accepted

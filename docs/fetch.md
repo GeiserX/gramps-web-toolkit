@@ -342,8 +342,12 @@ gwt-fetch band page.jpg --tsv saved.tsv        # a TSV saved earlier: runs nothi
 
 The rules are narrow on purpose. A year is a four-digit number inside 1400-2099, so a shelfmark or a house number in the same strip is not one, and two different years are reported as two rather than hidden behind the one the engine was surest of. A parish is taken only after the word that says it is one (`parroquia`, `parroisse`, `paroisse`, `iglesia`, `eglise`, `villa`, `lugar`, `concejo`...), so a line of the act that falls inside the strip is not read as a parish. A folio is a number the strip marks as one (`fol. 12`, `fº 12v`, with the side letter kept); an unmarked number is taken only when it is the only one there, because on a header a bare number can be the year of the act below, the page of the volume or a shelfmark.
 
+**The foot of the page.** `--footer` reads the bottom sixth instead (`0,0.84,1,0.16`), where a marginal note, an amendment or a correction is written, and prints it line by line: `line`, `text` (the words of the line joined), `words`, `conf` and `dropped`. A word Tesseract is less sure of than `--min-conf` (default 40) is left out of the text and counted in `dropped`, so a note is shown and never invented; a line it read nothing of still gets its row, with the count, and the run exits 1 when no line said anything a reader could use.
+
 `--band` is `x,y,w,h` as fractions of the view and has to sit inside it; `--lang` is Tesseract's language (default `fra`). `--tsv` reads a Tesseract TSV saved earlier and runs nothing, which is how the tests read a strip without the engine. **Tesseract is made for print:** on a printed header or a clear hand the strip is the cheapest way to place a view, on a running hand it returns little, and an empty field is not a page without a year. Exit 0 something read, 1 nothing read, 2 error. Needs Tesseract and Pillow.
 
+
+**The same header twice.** Consecutive views of one register repeat the same printed header, and a sweep that reads it on every view pays for the same words a hundred times. `gwt-fetch band-align one.png two.png` compares the two strips, allows for the few pixels a scanner drifts between them (`--shift`, default 12) and prints `verdict`, `shift` and `difference`: `same` means the year, the parish and the folio are the ones already read, `different` means this one has to be read. The difference is the mean grey distance over the part the two strips share, and `--threshold` (default 0.06) is where `same` ends. Exit 0 the same, 1 different, 2 error. Needs Pillow.
 ## `folio-number`: a handwritten folio number, read twice and voted
 
 A folio written by hand in a corner is the datum a citation cannot get wrong: a misread digit sends the next reader to another leaf. One pass of an engine over a hand gives a number with no way to tell whether it is the number, so the same box is read by two page-segmentation modes and the two readings vote.
@@ -1398,3 +1402,180 @@ imprimir sus identificadores. Mantén los cortes reales en privado.
 ## `fs-crop`: only the document, not the viewer
 
 `gwt-fetch fs-crop --js` prints a read-only snippet for the signed-in tab. Save what it returns as `layout.json`, take a screenshot at device pixels, then `gwt-fetch fs-crop shot.png --layout layout.json --out acta.png`. It refuses when a panel, dialog or overlay covers the canvas, when the screenshot was resized, or below `--min-width`. The cut is pixel for pixel; it does not download the server's full-resolution image, so zoom before the screenshot.
+
+## `pxline`: how many pixels a line of writing gets
+
+`quality` says whether a page can be read; `pxline` says how big the writing is, which is the other half of the same question. A page can be sharp and still unreadable, because the scan was made for the page and not for the hand: at twenty pixels to a line the strokes are two or three pixels wide and a reader guesses at them.
+
+```
+gwt-fetch pxline --folder /tmp/reg
+gwt-fetch pxline --folder /tmp/reg --min-x 18 --json
+```
+
+| Column | What it is |
+|---|---|
+| `lines` | The bands of ink the page has, top to bottom: each one is a line of writing. |
+| `pitch` | The median distance from one line to the next, in pixels. |
+| `band` | The median height of a line of ink: the pixels a reader actually gets per line. |
+| `verdict` | `reads` when `band` reaches `--min-x`, `tight` when it does not, `no lines` on a blank page, `unreadable` on a file that is not an image. |
+
+The bands and the distance between them are the ones `quality` already measures; `pxline` adds the height of a line and the verdict, so there is one implementation of "where are the lines" in the toolkit and not two.
+
+Every number is in the pixels the file was saved in, not in the 900 px copy the measurement is taken on: the copy is measured and the answers are scaled back, because "pixels per line" is a question about the page a reader gets.
+
+`--min-x` is the height below which a reader starts guessing. The default, 15 pixels, is a default and not a law: a series with a known hand sets its own, and the run prints how many views fell below it. Offline; needs Pillow.
+
+## `unread`: what a sweep left unread and why
+
+A sweep's report names the acts it found, which reads as if it had seen the whole register. `unread` closes that gap: it counts the views left unread apart by reason and names them, so the last line of a report says what it did not read. It is offline: it reads the folder's files, the flags `viewmap` gives them, and a reading log, and it never opens the network.
+
+```
+gwt-fetch unread --dir /tmp/reg --log acts.tsv --total 240
+gwt-fetch unread --dir /tmp/reg --read 1-100,150
+```
+
+- Four reasons, one per view, in the order they ask to be acted on: `refused` (the server did not serve the view), `absent` (declared by the source and not in the folder, counted only with `--total`), `blank` (below the folder median, so confirm it before calling it read) and `not opened` (a usable view the reading log never names).
+- A refused view is never counted as blank: nothing was served, so its size says nothing about the page.
+- A view the log names is read whatever the folder holds, because the log is the record of the reading.
+- `--log` reads a TSV whose view column is `vista`, `view`, `imagen`, `image`, `file` or `fichero`, in any case; a value may be the number or a file name that starts with it. A log with no view column is an error, never an empty reading.
+- `--read` takes views and ranges as `coverage` does; a range open at its end needs `--total`.
+- `--threshold` is the ratio to the folder median below which a view counts as blank (default 0.55, as `viewmap`).
+- Exit 0 when nothing was left unread, 1 when something was, 2 for a missing folder, a bad total, a log without a view column or a folder and log that hold nothing. Treat file names as private, as with `viewmap`.
+
+## `columns`: the columns of a tabulated page
+
+A padrón, an index or a census is ruled into columns, and a crop taken by eye lands on the wrong one. `columns` finds them offline, as the stretches of ink between the vertical corridors where the page carries none.
+
+```
+gwt-fetch columns padron.jpg
+gwt-fetch columns padron.jpg --band 0.1,0.9 --gap 12
+gwt-fetch columns padron.jpg --json
+```
+
+| Column | What it is |
+|---|---|
+| `left`, `right` | The box of the column in pixels of the original page. |
+| `width` | Its width, so a crop can be cut from it. |
+| `ink` | The share of the column's pixels that are ink: a column of names holds more than a column of years. |
+
+A column is a stretch of ink, and two stretches separated by a corridor narrower than `--gap` (default 8 pixels) are one column, because the space between two words is not a column boundary. `--band` is `top,bottom` as fractions of the page height, for a table that only fills part of the sheet. It reads no letter: which datum sits in a column is the reader's to say, and a page of prose comes back as one column with the reason on stderr. Exit 0 two or more columns, 1 one column, 2 error. Needs Pillow.
+
+**How the page is read.** `--order` says how the columns are taken, from the ink alone. A padrón, a census and an account book are tables: the rows of ink line up across the columns, one record to a row, and the page reads `row` by row, across. A page of prose set in two columns is not: each column has its own rhythm of lines, and the page reads `column`, one column down and then the next. The answer carries the share it was judged on, so a page near the boundary shows why it fell the way it did.
+
+The direction is the reader's to say, not the ink's: `--direction rtl` names a page whose columns follow right to left, and it changes nothing else, because a page set right to left reads the same way down each column and nothing in an empty-handed page says which way round it is. Exit 0 two or more columns, 1 one column, 2 error.
+
+## `page-map`: the header, the body, the margin and the stamp of a page
+
+A register page is not one thing: a header that names the year and the parish, a body that carries the act, a margin where a note or an amendment is written, and sometimes a stamp of the archive. `page-map` says where each one is, so each reader cuts its own box instead of guessing a fraction of the sheet.
+
+```
+gwt-fetch page-map page.jpg
+gwt-fetch page-map page.jpg --json
+```
+
+| Column | What it is |
+|---|---|
+| `box` | `header`, `body`, `margin` or `stamp`. |
+| `left`, `top`, `right`, `bottom` | The box in pixels of the original, ready for `crop --box`. A part the page does not carry is left empty. |
+
+The header is the top block of ink when it ends in the top third of the page and a corridor of paper wider than a line spacing separates it from what follows; the body is the largest block below it; the margin is a narrow strip of ink beside the body, narrower than a fifth of the width, with paper between them; the stamp is a small block of ink much denser than writing, smaller than a fifth of the page both ways. Lines closer than 12 rows are one block, because a line of text is not a part of the page. It reads no letter: which datum sits in a box is the reader's to say. Exit 0 a body found, 1 no body, 2 error. Needs Pillow.
+
+## `page-kind`: an index or a title page, so they are skipped and not read
+
+An index and a title page are the pages a sweep spends readings on and gets nothing back from. `page-kind` says which kind of page it is, from the words the reading returned.
+
+```
+gwt-fetch page-kind page.jpg
+gwt-fetch page-kind page.jpg --tsv saved.tsv
+```
+
+| Column | What it is |
+|---|---|
+| `verdict` | `index`, `title`, `act` or `undecided`. |
+| `why` | The counts the verdict rests on. |
+
+An index is dotted leaders with numbers at the end of the rows; a title page is a few lines and a few words; an act is many lines of running text. **Ink density is not a signal and is not used:** two density detectors were tried on a register whose tables are dotted lists and they gave identical values for known tables and for known acts, so a page like that is not told apart by how much ink it carries. A page of dotted entries without numbers is `undecided`, with the reason, and so is a short page of many words: a page the reading does not decide goes to a contact sheet (`sheet`) and an eye, not to a guess. Exit 0 decided, 1 undecided, 2 error. Needs Tesseract.
+
+## `shelfmark`: the call number a cover or a spine carries
+
+A citation needs the shelfmark of the whole unit before it can cite an act inside it, and that number is printed on the cover, the title page or the spine.
+
+```
+gwt-fetch shelfmark cover.jpg
+gwt-fetch shelfmark cover.jpg --tsv saved.tsv
+```
+
+| Column | What it is |
+|---|---|
+| `line` | The line of the reading the shelfmark came from. |
+| `series` | The series or sub-series as written: `E-dépôt`, `GG`, `4 E`, `5 Mi`, `6NUM8`. |
+| `number`, `piece`, `roll` | The numbers of the shelfmark, empty when the shape has none. |
+| `raw` | The text the reading gave, so the line can be checked against the cover. |
+
+Two shapes are read: the spaced one (`E-dépôt 209/3`, `GG 12`, `4 E 018/2`, `5 Mi 225 R3`) and the compact one (`6NUM8/281/002`). A cover that carries neither comes back empty with the reason and exit 1: a hand or a label in a corner is mostly unreadable to OCR, and a shelfmark is not guessed. `--tsv` reads a Tesseract TSV saved earlier and runs nothing; `--lang` is Tesseract's language (default `fra`). Exit 0 a shelfmark, 1 none, 2 error. Needs Tesseract.
+
+## `view-order`: the views a log gives out of order by their acts
+
+A register can be bound out of order: the numbers run one way and the acts another, so a reader who follows the numbering reads the book backwards.
+
+```
+gwt-fetch view-order /tmp/acts.tsv
+```
+
+| Column | What it is |
+|---|---|
+| `view` | The view whose number disagrees with the calendar. |
+| `date` | The date of its act. |
+| `problem` | Which number it comes after in the calendar and before in the book. |
+
+The rows are the log's own (one per view, the act date in the last column) and are put in the order of their dates; a view whose number comes before the one before it in the calendar is what a book bound out of order looks like. Exit 0 the numbering follows the acts, 1 it does not, 2 error.
+
+## `holes`: the numbers a folder skips and the dates a log jumps
+
+A declared count is not always there, and a numbering that skips is not always a gap in the reading: a folder can be complete against its own numbers and still have a hole in the middle.
+
+```
+gwt-fetch holes --dir /tmp/reg                        # the view numbers the folder skips
+gwt-fetch holes --dates /tmp/acts.tsv                 # the jumps between the act dates of a log
+gwt-fetch holes --dir /tmp/reg --dates /tmp/acts.tsv --months 6
+```
+
+| Column | What it is |
+|---|---|
+| `kind` | `numbering` or `dates`. |
+| `from`, `to` | The first and last number the folder skips, or the two acts a jump falls between. |
+| `detail` | How many views are skipped, or how many months the two acts are apart. |
+
+Nothing is claimed outside the range the folder or the log covers: a folder that starts at 12 is not missing 1 to 11, it is a sweep that began at 12, and the declared count (`reconcile`) is what says otherwise. A jump between two acts wider than `--months` (default 3) is a hole, because the dates are the acts' own and a register whose acts run to 1750 and pick up in 1752 has a hole whatever the file names do. A hole is a fact to write down, not to fill. Exit 0 no hole, 1 some hole, 2 error.
+
+## `series`: the years a series declares against the years its acts cover
+
+```
+gwt-fetch series --years 1835-1844 --dates /tmp/acts.tsv
+```
+
+| Column | What it is |
+|---|---|
+| `year` | Every year the series declares, in order. |
+| `acts` | How many acts of that year the log carries; zero is a year not read yet. |
+
+A year with no act is a year the sweep has not read, which is not the same as a year the book does not cover: the second is a lacuna the catalogue declares, and only the catalogue can say it. So a zero here sends the search back to that year, and never closes a negative on its own. `--years` is `1835-1844` or one year, `--dates` is a log with the act date in its last column. Exit 0 every year covered, 1 some year empty, 2 error.
+
+## `folio`: which folio a view holds
+
+A register is cited by folio, not by view number: the reader has the image, the citation needs the leaf. The series says where its number is written and how the leaves run, and the folio of any view follows from those two:
+
+```sh
+$ gwt-fetch folio --views 12-18 --corner top-right --first-view 1
+12	6
+13	6
+14	7
+...
+```
+
+- `--corner` is the corner the series writes the number in: a right corner (`top-right`, `bottom-right`) numbers a recto, a left corner (`top-left`, `bottom-left`) a verso.
+- With `--leaves 1` (each side of a leaf scanned as its own view) the folio advances one leaf every two views, and the first view is the recto or the verso of its leaf according to the corner. With `--leaves 2` (both sides in one view) every view is a whole leaf.
+- `--first-view` and `--first-folio` say where the series starts: the first view of the series and the folio it holds. A view before the series starts is refused.
+- The output is `view<TAB>folio`, one line per view, and `--views` takes ranges and lists (`12-18`, `3-5,9`).
+
+It is arithmetic from what the series declares, offline and without opening an image. It says which leaf a view is; it does not read the number written on the page.
