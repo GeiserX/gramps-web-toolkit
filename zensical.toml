@@ -32,6 +32,7 @@ nav = [
   { "Tree tools" = [
       { gwt-apply = "apply.md" },
       { gwt-check = "check.md" },
+      { gwt-update = "update.md" },
       { gwt-import-excel = "import-excel.md" },
       { gwt-leads = "leads.md" },
       { gwt-novelty = "novelty.md" },
