@@ -120,6 +120,38 @@ def pieces(args, size):
     return [half(size, args.half)]
 
 
+EDGE_INK = 0.05  # share of a cut edge that has to be ink for the cut to be called one that may lose text
+
+
+def edge_warning(image, box) -> list[str]:
+    """Which edges of the box are the image's own edges with ink running into them.
+
+    A crop that ends at the edge of the page can end inside the binding: the letters at that edge are cut, and no
+    tool can put back what the photo never caught. The warning says so; it never widens the box or invents the
+    missing part."""
+    from PIL import Image
+    x, y, w, h = box
+    grey = image.convert("L")
+    data = grey.load()
+    sides = []
+    if x <= 0:
+        sides.append(("left", [(0, yy) for yy in range(y, y + h)]))
+    if x + w >= grey.width:
+        sides.append(("right", [(grey.width - 1, yy) for yy in range(y, y + h)]))
+    if y <= 0:
+        sides.append(("top", [(xx, 0) for xx in range(x, x + w)]))
+    if y + h >= grey.height:
+        sides.append(("bottom", [(xx, grey.height - 1) for xx in range(x, x + w)]))
+    out = []
+    for name, line in sides:
+        if not line:
+            continue
+        dark = sum(1 for point in line if data[point] < 128)
+        if dark >= len(line) * EDGE_INK:
+            out.append(name)
+    return out
+
+
 def in_root(parent_url: str, box, size) -> str:
     """The URL of box (in a piece of `size` pixels) as one #xywh= fragment on the root image.
 
@@ -142,6 +174,23 @@ def manifest_rows(folder: Path) -> dict:
         return {}
     with open(path, newline="", encoding="utf-8") as f:
         return {row["file"]: row for row in csv.DictReader(f, delimiter="\t") if row.get("file")}
+def record_transform(folder: Path, stem: str, entry: dict) -> Path:
+    """What was done to make this piece, beside the pieces: the box, the rotation and the recipe.
+
+    A crop that was read and cited has to be reproducible from the file it came from; the manifest row says where
+    the pixels came from, and this says what was done to them."""
+    path = folder / TRANSFORMS
+    data = {}
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:  # un registro roto no impide cortar: se empieza otro, y el fichero lo dice
+            data = {}
+    data[stem] = entry
+    tmp = folder / f"{TRANSFORMS}.part"
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
 
 
 def _ours(folder: Path) -> bool:
@@ -154,6 +203,7 @@ def _ours(folder: Path) -> bool:
 
 
 RECIPE_KEYS = ("contrast", "flatten", "levels", "scale", "max", "rotate")
+TRANSFORMS = "transforms.json"  # the record of every piece cut in a folder
 VIEW_WIDTH = 1300  # the width a reader's viewer shows an image at, at most
 
 
@@ -285,6 +335,11 @@ def run(args, client=None) -> int:
                 label = f"crop {x},{y},{w},{h} of {src.name} sha256:{src_sha}{' ' + tag if tag else ''}"
                 box = (im.width - x - w, im.height - y - h, w, h) if turned else (x, y, w, h)  # in the saved file
                 url = in_root(row.get("image_url") or here, box, im.size)
+                edges = edge_warning(im, box)
+                if edges:
+                    print(f"gwt-fetch crop: {edges[0]} edge of {src.name} is the edge of the image and ink runs into "
+                          f"it: the text there may be cut by the binding, and the box is not widened to guess the "
+                          f"rest", file=sys.stderr)
                 print(f"aumento {view_width / w:.1f}x (recorte de {w} px a {view_width}): {stem}", file=sys.stderr)
                 if dry:
                     wide, tall = develop(im.crop((x, y, x + w, y + h)), how).size
@@ -294,6 +349,9 @@ def run(args, client=None) -> int:
                     continue
                 p = store.write(stem, [piece_bytes(im, (x, y, w, h), how)], "image/jpeg", label, url,
                                 row.get("manifest_url", ""))
+                record_transform(out, stem, {"file": p.name, "source": src.name, "source_sha256": src_sha,
+                                             "box": [x, y, w, h], "rotate": how.get("rotate", 0),
+                                             "recipe": {k: how[k] for k in RECIPE_KEYS if k in how}})
                 print(p)
     if dry:
         print(f"dry run: {len(args.images)} image(s) read, nothing written", file=sys.stderr)

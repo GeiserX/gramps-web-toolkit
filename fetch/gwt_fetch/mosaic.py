@@ -2,6 +2,8 @@
 
 Both are offline: they read files the reader saved and write one PNG. Nothing is requested from any site.
 """
+import hashlib
+import json
 import math
 import re
 import sys
@@ -11,6 +13,8 @@ MAX_TILES = 400  # a region, never a whole film, unless --tiles-budget says othe
 TILES_BUDGET = 1200  # what --tiles-budget may raise the cap to
 MIN_OVERLAP = 20  # rows two screenshots must share for the offset to be found
 MAX_DIFF = 4.0  # mean grey difference above which two screenshots do not overlap
+MAX_ZOOM = 2.0  # how far two screenshots of one act may be from the same zoom
+RESCALED_DIFF = 10.0  # mean grey difference allowed when one screenshot had to be rescaled: resampling blurs it
 FOLD_SEARCH = 40  # columns searched for the fold of two halves, at most
 
 
@@ -116,6 +120,33 @@ def _save(image, path: Path, dry: bool = False):
     print(path)
 
 
+def wants_meta(args) -> bool:
+    """Whether this run leaves the record of its join beside the PNG; `--no-meta` says no."""
+    return not getattr(args, "no_meta", False)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def join_meta(out: Path, size: tuple[int, int], meta: dict) -> Path:
+    """The record of a join, beside the file it made: what went in, in what order, and the sha of what came out.
+
+    A page assembled from tiles or from two halves is evidence only if it can be produced again from the same
+    pieces: this says which pieces, in which order, with which overlap, and the checksum of the result."""
+    path = out.with_suffix(".json")
+    body = {"output": {"file": out.name, "width": size[0], "height": size[1], "sha256": _sha256(out)}, **meta}
+    with open(path, "x", encoding="utf-8") as fh:
+        json.dump(body, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    print(f"meta {path}")
+    return path
+
+
 def mosaic(args) -> int:
     try:
         d = descriptor(Path(args.descriptor).read_text(encoding="utf-8-sig"))
@@ -165,12 +196,19 @@ def mosaic(args) -> int:
             left, top = overlap if c else 0, overlap if r else 0
             body = im.crop((left, top, min(im.width, left + ts), min(im.height, top + ts)))
             canvas.paste(body, (c * ts - x0, r * ts - y0))
-    _save(canvas, Path(args.out), getattr(args, "dry_run", False))
+    out = Path(args.out)
+    _save(canvas, out, getattr(args, "dry_run", False))
+    if wants_meta(args) and not getattr(args, "dry_run", False):
+        join_meta(out, canvas.size, {"tool": "gwt-fetch mosaic", "level": level, "box": [x0, y0, x1, y1], "tile_size": ts,
+                        "overlap": overlap,
+                        "tiles": [{"col": c, "row": r, "file": f"{level}/{names[(c, r)]}",
+                                   "sha256": _sha256(paths[(c, r)])} for c, r in tiles]})
     return 0
 
 
-def find_offset(first, second) -> int:
+def find_offset(first, second, tolerance: float = MAX_DIFF) -> int:
     """The row of `first` where `second` begins: the one place where the shared rows match, or an error saying why not."""
+
     from PIL import Image, ImageChops, ImageStat
     width = min(first.width, 300)
     a = first.convert("L").resize((width, first.height), Image.BILINEAR)
@@ -194,12 +232,14 @@ def find_offset(first, second) -> int:
                          f"second begins)")
     best, offset = min(scores)
     rivals = [score for score, row in scores if abs(row - offset) > 2]
-    if best <= MAX_DIFF and (not rivals or min(rivals) > best * 1.5 + 1):
+    # el margen que se aplica: 4.0 para dos capturas a un solo zoom, 10.0 cuando una se ha remuestreado, porque el
+    # remuestreo la difumina; el emparejamiento tiene que seguir siendo unico en los dos casos
+    if best <= tolerance and (not rivals or min(rivals) > best * 1.5 + 1):
         return offset
-    if best > MAX_DIFF:
+    if best > tolerance:
         raise SystemExit(f"gwt-fetch stitch: the best shared band differs by {best:.1f} grey levels, over the "
-                         f"{MAX_DIFF} a join allows, so these are not two views of one act; give --offset N (the row "
-                         f"of the first screenshot where the second begins)")
+                         f"{tolerance:.1f} a join allows, so these are not two views of one act; give --offset N (the "
+                         f"row of the first screenshot where the second begins)")
     rival = min(rivals)
     row = [r for score, r in scores if score == rival and abs(r - offset) > 2][0]
     raise SystemExit(f"gwt-fetch stitch: two bands match about as well ({best:.1f} at row {offset}, {rival:.1f} "
@@ -218,16 +258,29 @@ def stitch(args) -> int:
             first, second = one.convert("RGB"), two.convert("RGB")
     except OSError as exc:
         raise SystemExit(f"gwt-fetch stitch: {exc}") from None
+    rescaled = False
     if first.width != second.width:
-        raise SystemExit("gwt-fetch stitch: the two screenshots must have the same width")
-    offset = find_offset(first, second) if args.offset is None else args.offset
+        rescaled = True
+        ratio = first.width / second.width
+        if not 1 / MAX_ZOOM <= ratio <= MAX_ZOOM:
+            raise SystemExit(f"gwt-fetch stitch: the screenshots are {first.width} and {second.width} px wide, "
+                             f"more than {MAX_ZOOM:g} times apart: these are not two views of one act at one zoom")
+        height = max(1, round(second.height * ratio))
+        print(f"gwt-fetch stitch: the second screenshot is {second.width} px wide, not {first.width}: "
+              f"rescaled to {first.width}x{height}", file=sys.stderr)
+        second = second.resize((first.width, height), Image.LANCZOS)
+    offset = find_offset(first, second, RESCALED_DIFF if rescaled else MAX_DIFF) if args.offset is None else args.offset
     if not 0 < offset <= first.height:
         raise SystemExit(f"gwt-fetch stitch: --offset is between 1 and {first.height}")
     out = Image.new("RGB", (first.width, max(first.height, offset + second.height)), "white")
     out.paste(first, (0, 0))
     out.paste(second, (0, offset))
-    _save(out, Path(args.out or Path(args.first).parent) / f"stitch_{ark}.png",
-          getattr(args, "dry_run", False))
+    target = Path(args.out or Path(args.first).parent) / f"stitch_{ark}.png"
+    _save(out, target, getattr(args, "dry_run", False))
+    if wants_meta(args) and not getattr(args, "dry_run", False):
+        join_meta(target, out.size, {"tool": "gwt-fetch stitch", "offset": offset,
+                           "inputs": [{"file": Path(name).name, "sha256": _sha256(Path(name))}
+                                      for name in (args.first, args.second)]})
     print(f"offset {offset}")
     return 0
 

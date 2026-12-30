@@ -1,0 +1,5 @@
+# stitch: dos capturas a distinto zoom se unen llevando la segunda al ancho de la primera
+gwt_fetch/mosaic.py | if first.width != second.width: | if False: | dos zooms distintos se pegan sin escalar
+gwt_fetch/mosaic.py | if not 1 / MAX_ZOOM <= ratio <= MAX_ZOOM: | if False: | dos capturas de actas distintas se fuerzan a una union
+gwt_fetch/mosaic.py | second = second.resize((first.width, height), Image.LANCZOS) | pass | la segunda captura no se lleva al ancho de la primera
+gwt_fetch/mosaic.py | if best <= tolerance and (not rivals or min(rivals) > best * 1.5 + 1): | if False: | el margen no se aplica: una captura remuestreada no se une

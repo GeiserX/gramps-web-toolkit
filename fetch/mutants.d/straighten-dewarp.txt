@@ -1,0 +1,4 @@
+# straighten --dewarp: la curvatura del pliegue se mide, se suaviza y se deshace; una pagina recta no se toca
+gwt_fetch/straighten.py | if not any(shifts):  # a straight page is the page itself, not a copy of it: nothing is resampled | if False:  # a straight page is the page itself, not a copy of it: nothing is resampled | una pagina recta se copia y se remuestrea igual
+gwt_fetch/straighten.py | return SHIFT_PENALTY * abs(now - was) / ROW_STEP | return 0.0 | el pliegue puede saltar de una banda a la siguiente
+gwt_fetch/straighten.py | return [path[min(bands - 1, x * bands // max(1, width))] for x in range(width)] | return [0] * width | las columnas no se mueven

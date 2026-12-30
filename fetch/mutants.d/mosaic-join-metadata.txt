@@ -1,0 +1,4 @@
+# mosaic/stitch: el registro de la union se escribe, con sus teselas en orden y el sha de lo que salio
+gwt_fetch/mosaic.py | return not getattr(args, "no_meta", False) | return True | la union no deja registro
+gwt_fetch/mosaic.py | "sha256": _sha256(out)}, **meta} | "sha256": ""}, **meta} | el registro no lleva el sha de la union
+gwt_fetch/mosaic.py | for c, r in tiles]}) | for c, r in reversed(tiles)]}) | las teselas se registran en otro orden

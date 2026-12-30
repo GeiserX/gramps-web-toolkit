@@ -164,6 +164,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--apply", action="store_true", help="write the copies; without it, a dry run")
     s.add_argument("--no-deskew", action="store_true", help="leave the page as it is, only frame and fold")
     s.add_argument("--no-frame", action="store_true", help="do not cut a scanner frame")
+    s.add_argument("--dewarp", action="store_true",
+                   help="take out the fold curvature of an open book: each column is moved back up to line its rows of ink up")
     s.add_argument("--no-split", action="store_true", help="do not look for a fold")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
@@ -216,6 +218,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--iiif-only", action="store_true", help="only records whose provider serves IIIF")
     s.add_argument("--rows", type=int, default=20)
 
+    s = sub.add_parser("square", help="square a photo of a page to the rectangle the page is (needs Pillow)")
+    s.add_argument("image", help="the photo, with the page somewhere inside it")
+    s.add_argument("--corners", required=True,
+                   help="x,y of the four corners of the page: top-left, top-right, bottom-right, bottom-left")
+    s.add_argument("--width", type=int, help="width of the result in pixels (default: the size the corners give)")
+    s.add_argument("--out", help="the PNG to write (default: <photo>_square.png beside it)")
+
     s = sub.add_parser("mosaic", help="a region of a deep-zoom image from its image.xml and saved tiles, offline")
     s.add_argument("descriptor", help="the saved image.xml")
     s.add_argument("--region", required=True, help="x,y,w,h in pixels of the full image")
@@ -230,6 +239,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--blend", action="store_true",
                    help="cross-fade the overlap strip instead of pasting it, when the seam shows (changes pixels)")
     s.add_argument("--dry-run", action="store_true", help="say what it would write and write nothing")
+    s.add_argument("--no-meta", action="store_true",
+                   help="do not write the record of the join (tiles, order, shas) beside the PNG")
 
     s = sub.add_parser("stitch", help="join two screenshots of one act, naming the file by its ARK (needs Pillow)")
     s.add_argument("first", help="the upper screenshot")
@@ -238,6 +249,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--offset", type=int, help="row of the first where the second begins (default: found)")
     s.add_argument("--out", help="folder (default: beside the first)")
     s.add_argument("--dry-run", action="store_true", help="say what it would write and write nothing")
+    s.add_argument("--no-meta", action="store_true",
+                   help="do not write the record of the join (inputs, offset, shas) beside the PNG")
 
     s = sub.add_parser("spread", help="join the two halves of an open book into one double page at the fold "
                                       "(needs Pillow)")
@@ -548,7 +561,7 @@ def main(argv=None, bucket=None) -> int:
         return variants.run(args)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "spread": mosaic, "stitch": mosaic}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "spread": mosaic, "stitch": mosaic, "square": straighten}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue
@@ -560,6 +573,8 @@ def main(argv=None, bucket=None) -> int:
     else:
         prefix = ""
     try:
+        if args.cmd == "square":
+            return straighten.square(args)
         if args.cmd in ("viewmap", "quality", "enhance", "straighten"):
             return mod.run(args, None)
         if args.cmd == "refetch":

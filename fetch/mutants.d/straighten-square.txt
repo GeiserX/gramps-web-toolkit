@@ -1,0 +1,5 @@
+# square: la foto se lleva al rectangulo de la pagina, y las esquinas se comprueban antes de escribir
+gwt_fetch/straighten.py | if outside: | if False: | una esquina fuera de la foto se acepta
+gwt_fetch/straighten.py | if not (all(turn > 0 for turn in turns) or all(turn < 0 for turn in turns)): | if False: | cuatro esquinas en cruz se toman por una pagina
+gwt_fetch/straighten.py | if target.exists(): | if False: | la foto cuadrada se escribe encima de lo que habia
+gwt_fetch/straighten.py | width = round((math.hypot(x1 - x0, y1 - y0) + math.hypot(x2 - x3, y2 - y3)) / 2) | width = round(math.hypot(x1 - x0, y1 - y0)) | el ancho se queda con un solo lado

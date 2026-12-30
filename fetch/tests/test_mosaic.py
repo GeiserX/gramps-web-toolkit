@@ -209,6 +209,46 @@ def test_blank_paper_says_it_is_blank_paper():
         mosaic.find_offset(blank, blank)
 
 
+def test_a_mosaic_leaves_the_record_of_what_it_joined(tmp_path):
+    """El registro de la union: nivel, caja, y las teselas en su orden con su sha; el sha del PNG es el del fichero."""
+    import hashlib, json
+    from PIL import Image
+    base = _tiles(tmp_path)
+    made = _run_mosaic(base, "page.png")
+    meta = json.loads((base / "page.json").read_text())
+    assert meta["tool"] == "gwt-fetch mosaic"
+    assert meta["level"] == 7 and meta["box"] == [0, 0, 100, 60] and meta["tile_size"] == 40 and meta["overlap"] == 8
+    assert [(t["col"], t["row"]) for t in meta["tiles"]] == [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]
+    assert meta["tiles"][0]["file"] == "7/0_0.jpg"
+    assert meta["tiles"][0]["sha256"] == hashlib.sha256((base / "tiles" / "7" / "0_0.jpg").read_bytes()).hexdigest()
+    assert meta["output"]["sha256"] == hashlib.sha256((base / "page.png").read_bytes()).hexdigest()
+    assert (meta["output"]["width"], meta["output"]["height"]) == made.size
+
+
+def test_a_stitch_leaves_its_offset_and_both_shas(tmp_path):
+    import hashlib, json
+    from PIL import Image
+    page = Image.effect_noise((200, 500), 60).convert("RGB")
+    page.crop((0, 0, 200, 300)).save(tmp_path / "a.png")
+    page.crop((0, 180, 200, 480)).save(tmp_path / "b.png")
+    assert run("stitch", tmp_path / "a.png", tmp_path / "b.png", "--ark", "DEMO") == 0
+    meta = json.loads((tmp_path / "stitch_DEMO.json").read_text())
+    assert meta["offset"] == 180
+    assert [i["file"] for i in meta["inputs"]] == ["a.png", "b.png"]
+    assert meta["inputs"][0]["sha256"] == hashlib.sha256((tmp_path / "a.png").read_bytes()).hexdigest()
+    assert meta["output"]["sha256"] == hashlib.sha256((tmp_path / "stitch_DEMO.png").read_bytes()).hexdigest()
+
+
+def test_no_meta_writes_no_record(tmp_path):
+    from PIL import Image
+    page = Image.effect_noise((200, 500), 60).convert("RGB")
+    page.crop((0, 0, 200, 300)).save(tmp_path / "a.png")
+    page.crop((0, 180, 200, 480)).save(tmp_path / "b.png")
+    assert run("stitch", tmp_path / "a.png", tmp_path / "b.png", "--ark", "DEMO", "--no-meta") == 0
+    assert not (tmp_path / "stitch_DEMO.json").exists()
+
+
+
 def _halves(tmp_path, page, left_box, right_box):
     from PIL import Image
     page.crop(left_box).save(tmp_path / "left.png")
@@ -246,4 +286,32 @@ def test_halves_of_two_heights_and_a_fold_wider_than_them_are_refused(tmp_path):
     page.crop((140, 0, 300, 200)).save(tmp_path / "right.png")
     with pytest.raises(SystemExit, match="--fold is from 0 to 159"):
         run("spread", tmp_path / "left.png", tmp_path / "right.png", "--fold", "400", "--out", tmp_path / "s.png")
+
+
+def test_two_screenshots_at_different_zooms_are_joined(tmp_path, capsys):
+    """Dos capturas hechas a distinto zoom: la segunda se lleva al ancho de la primera y la union sale igual."""
+    from PIL import Image, ImageDraw
+    page = Image.new("RGB", (200, 500), "white")
+    d = ImageDraw.Draw(page)
+    import random
+    random.seed(11)
+    y = 6
+    while y < 494:  # lineas de largo y de hueco irregular: una pagina de verdad aguanta el remuestreo
+        d.line([(8, y), (8 + random.randint(40, 180), y)], fill=(20, 20, 20), width=2)
+        y += random.randint(7, 15)
+    page.crop((0, 0, 200, 300)).save(tmp_path / "a.png")
+    page.crop((0, 180, 200, 480)).resize((150, 225), Image.LANCZOS).save(tmp_path / "b.png")
+    assert run("stitch", tmp_path / "a.png", tmp_path / "b.png", "--ark", "DEMO") == 0
+    assert "rescaled to 200x300" in capsys.readouterr().err
+    with Image.open(tmp_path / "stitch_DEMO.png") as got:
+        assert got.size == (200, 480)
+
+
+def test_two_screenshots_far_from_one_zoom_are_refused(tmp_path):
+    from PIL import Image
+    page = Image.effect_noise((200, 500), 60).convert("RGB")
+    page.crop((0, 0, 200, 300)).save(tmp_path / "a.png")
+    page.crop((0, 180, 200, 480)).resize((60, 90), Image.LANCZOS).save(tmp_path / "b.png")
+    with pytest.raises(SystemExit, match="more than 2 times apart"):
+        run("stitch", tmp_path / "a.png", tmp_path / "b.png", "--ark", "DEMO")
 

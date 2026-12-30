@@ -1,0 +1,4 @@
+# crop: un recorte que acaba en el borde de la imagen con tinta avisa de que el texto puede estar cortado
+gwt_fetch/crop.py | if dark >= len(line) * EDGE_INK: | if False: | un borde con tinta no avisa
+gwt_fetch/crop.py | if x <= 0: | if False: | el borde izquierdo no se mira
+gwt_fetch/crop.py | if edges: | if False: | el aviso se calcula y no se dice

@@ -14,6 +14,7 @@ Python 3.11 or newer with `requests` for downloads. The offline `coverage`, `vie
 ```
 gwt-fetch iiif URL [--pages 1-5,9] [--labels REGEX] [--native] [--region X,Y,W,H] [--out DIR] [--list]
 gwt-fetch iiif --image-base URL/info.json [--pages 1-20] [--out DIR] [--list]
+gwt-fetch square PHOTO --corners x,y,x,y,x,y,x,y [--width N] [--out FILE.png]   # a photo of a page, squared
 gwt-fetch crop IMG [...] (--box x,y,w,h [--from-size WxH] | --grid 2x3 [--overlap 10%] | --half left|right | --frac X,Y,W,H [--of-half left|right]) [--max 1600] [--out DIR]
 gwt-fetch spread LEFT RIGHT [--fold N] [--out FILE.png]   # the two halves of one opening, joined at the fold
 gwt-fetch digibib URL [--pages ...] [--out DIR] [--list]
@@ -490,9 +491,20 @@ gwt-fetch straighten --folder /tmp/reg --apply --out /tmp/level
 | `angle` | The skew `quality` measures, in degrees, applied to the copy. |
 | `frame` | The page box inside a scanner's black frame, or `none`. A frame row has to be dark all the way across, so a line of text is never mistaken for one. |
 | `fold` | The x of the fold of a double page, or empty. The fold is the brightest, emptiest column around the middle, and it has to stand at least 20 grey levels above the window's middle column: a single page has no such column, so it says nothing rather than cutting a page in two. |
+| `dewarp` | With `--dewarp`, how far the columns had to move, in pixels, to take the curvature of an open book out: the largest shift the page needed, or `0` for a page that is already straight. |
 | `out` | The name of the copy. With a fold, `<stem>_left.png` and `<stem>_right.png` are written too. |
 
 Nothing is overwritten, and the command refuses rather than risk it: `--out` pointing at the folder itself is refused (the copies would land on the originals, and a straightened page cannot replace the view it came from), and so is any name that already exists in the output folder. The copies go to `straight/` (or `--out`) and each keeps the name of its original. `--no-deskew`, `--no-frame` and `--no-split` turn each part off; without `--apply` it writes nothing. Needs Pillow.
+
+### `--dewarp`: the curve of an open book
+
+A book does not lie flat: the text near the gutter sits lower than the text at the edges, so a line of ink that is straight at the edge bends towards the fold, and a reader's crop taken by the eye cuts a line in two. `--dewarp` measures the page in 24 bands of columns, compares each band's rows of ink with the sharpest band's, and moves every column back up by the shift that lines its rows up again. The shifts are chosen together, with a penalty on jumps between neighbouring bands, because the lines of a register repeat every few pixels and one band alone cannot tell a real shift from a whole period; a band where no shift beats standing still stays where it is, and a page that needs no shift comes back as the same file, not a resampled copy. The `dewarp` column says the largest shift the page needed, and the summary line counts the views with a curved fold.
+
+```sh
+gwt-fetch straighten --folder /tmp/reg --dewarp --apply
+```
+
+It is for an open book read whole; a single page from a flatbed is straight and the run says `0`.
 
 ## `quality`: whether a saved view can be read at all
 
@@ -616,6 +628,20 @@ For 1800–1806, `chain` orders CAT-A (1800–1802), CAT-B (1802–1803), CAT-C 
 
 Every chain entry has `status: "candidate"`, its clipped `search_period` (or `null`), the original `metadata`, supplied references and a `next_step`. Ordering is chronological, then office and ID, with unknown dates last; it is a search itinerary, not a claim that one office succeeded another. Consult the supplied references and record literal evidence yourself. Catalogue coverage never establishes that a contract was found, or supports marriage or parentage. There is no person matching, inferred relationship or queue/tree write. Exit 0 means a valid plan, including gaps or no candidates; input errors exit 2.
 
+## `square`: a photo of a page, squared to the page
+
+A page photographed by hand is a quadrilateral: the phone is not level with the book, so the text runs uphill and the crop a reader takes by eye is crooked. `square` takes the four corners of the page in the photo and maps them to the corners of the rectangle the page is:
+
+```sh
+$ gwt-fetch square /tmp/reg/foto.jpg --corners 40,30,300,60,280,400,20,380 --out /tmp/reg/0007.png
+/tmp/reg/0007.png
+261x346
+```
+
+The corners are named in the order a reader names them: top-left, top-right, bottom-right, bottom-left. They are checked before anything is written: eight whole numbers, every corner inside the photo, and the four going round the page in one direction (a cross order is refused, naming the order it wants). The rectangle is the mean of the two top and bottom edges by the mean of the two sides, because in a perspective view neither of the two is the page's own edge and the error of one compensates the other; `--width` sets it by hand and keeps the proportion. The photo is resampled bicubically, and a name that already exists is never written over.
+
+The corners are measured, not found: this squares what a reader has already identified as the page. Needs Pillow.
+
 ## `crop`: cut a saved page into pieces
 
 A register page is often too big to read in one look, and a double page holds two. `crop` cuts a saved image and writes each piece as a JPEG beside it:
@@ -634,9 +660,14 @@ $ gwt-fetch crop /tmp/reg/0012_f12.jpg --grid 2x3 --overlap 10%
 ...
 ```
 
+Every piece is also recorded in `transforms.json` in the same folder: its `box` in the original's pixels, the `rotate` applied, the `recipe` used (contrast, levels, flatten, scale) and the sha256 of the source, keyed by the piece's name. The manifest row says where the pixels came from; the record says what was done to them, so a cited crop can be made again. A second cut adds to the record instead of replacing it, and a broken record is started again rather than stopping the cut.
+
 Pieces are named `<original>_box-x-y-w-h.jpg`, `<original>_grid2x3-r1c2.jpg` or `<original>_left.jpg`. Each gets a row in the same folder's `manifest.tsv`, with the same columns as a download: `label` is `crop x,y,w,h of <original> sha256:<original's sha256>`, `image_url` is the original's URL from its own row (or its file name) with `#xywh=x,y,w,h` in the original's pixels, and `manifest_url` is the original's. Cropping a piece again keeps one `#xywh=` on the original: the new box is moved and scaled (after `--max`) into the original's pixels. Like a download, a piece is never overwritten, and re-running skips finished ones. If that folder's `manifest.tsv` was written by another tool (other columns), `crop` refuses to add to it; `--out DIR` writes the pieces and their rows to another folder, and `image_url` then names the original by its path from there.
 
 `crop` needs Pillow: `pipx install 'gramps-web-toolkit[crop]'`, or `pip install Pillow` beside a clone. Without it, `crop` prints how to install it and exits 2.
+
+A cut that ends at the edge of the image with ink running into it is named: `the left edge of 0001.jpg is the edge of the image and ink runs into it: the text there may be cut by the binding, and the box is not widened to guess the rest`. A page photographed inside its binding loses the first letters of a line, and no crop can put back what the photo never caught; the run says which edge, and the box stays the size it was asked for.
+
 
 ### Both halves, a unit's recipe and the magnification
 

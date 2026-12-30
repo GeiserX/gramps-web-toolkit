@@ -1,0 +1,4 @@
+# crop: cada recorte deja el registro de la transformacion al lado, y el segundo recorte no borra el primero
+gwt_fetch/crop.py | if path.is_file(): | if False: | el registro se reescribe y se pierde lo anterior
+gwt_fetch/crop.py | data[stem] = entry | pass | la transformacion no se registra
+gwt_fetch/crop.py | "rotate": how.get("rotate", 0), | "rotate": 0, | la rotacion aplicada no queda en el registro

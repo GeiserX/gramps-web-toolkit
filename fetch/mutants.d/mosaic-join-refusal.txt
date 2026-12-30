@@ -1,5 +1,5 @@
 # mosaic/stitch: una union que no cuadra se rechaza diciendo el numero que la rechaza
 gwt_fetch/mosaic.py | if min(a.height, b.height) < MIN_OVERLAP: | if False: | dos capturas que no llegan a 20 filas se intentan unir igual
-gwt_fetch/mosaic.py | if best > MAX_DIFF: | if False: | una banda que no cuadra se toma por la union
+gwt_fetch/mosaic.py | if best > tolerance: | if False: | una banda que no cuadra se toma por la union
 gwt_fetch/mosaic.py | row = [r for score, r in scores if score == rival and abs(r - offset) > 2][0] | row = offset | la segunda banda que cuadra igual no se nombra en su fila
 gwt_fetch/mosaic.py | if not scores: | if False: | papel en blanco se lee como una union

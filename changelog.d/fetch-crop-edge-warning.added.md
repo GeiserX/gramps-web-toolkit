@@ -1,0 +1,1 @@
+- `gwt-fetch crop` names a cut that ends at the edge of the image with ink running into it: the text there may be cut by the binding, and the box is not widened to guess the rest. A page photographed inside its binding loses the first letters of a line, and no crop can put back what the photo never caught; the run says which edge and leaves the box the size it was asked for.
