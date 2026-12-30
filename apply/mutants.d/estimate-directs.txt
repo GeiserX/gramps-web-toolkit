@@ -1,0 +1,1 @@
+gwt_apply/estimates.py | if entry.get("cls") != "estimated": | if False: | only a rule-bounded year becomes an estimate

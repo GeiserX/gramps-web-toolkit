@@ -5567,3 +5567,31 @@ def test_apply_refuses_a_list_that_would_leave_an_act_attached_to_nothing(fake, 
     assert main([str(changes), "--snapshot", str(snap), "--apply", "--allow-loose", "the reader wants it loose"]) == 0
     said = capsys.readouterr()
     assert "the reader wants it loose" in said.out + said.err  # el motivo queda impreso con la pasada
+
+
+def test_estimate_directs_writes_the_estimate_of_a_direct_the_list_loads(fake, tmp_path, env, capsys):
+    # la carga de un directo sin acta propia escribe su estimacion en la misma pasada, marcada como estimacion
+    ev = fake.add("events", {"handle": "evb", "type": "Birth", "date": {"dateval": [0, 0, 1900, False], "modifier": 0,
+                                                                       "quality": 0, "calendar": 0, "text": "", "year": 1900}})
+    anna = fake.store["people"]["anna"]
+    anna["event_ref_list"] = [{"ref": ev["handle"], "role": "Primary"}]
+    anna["birth_ref_index"] = 0
+    snap = tmp_path / "tree.json.gz"
+    assert main(["--save-snapshot", str(snap)]) == 0
+    changes = tmp_path / "load.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in [
+        {"op": "add_person", "key": "p-father", "ruling": R, "first_name": "Mateo", "surname": "Jalmor Zorvel", "gender": "M"},
+        {"op": "add_family", "key": "f-parents", "ruling": R, "father": "key:p-father", "type": "Married"},
+        {"op": "link_child", "key": "l-anna", "ruling": R, "family": "key:f-parents", "child": "I0001"},
+    ]) + "\n")
+    assert main([str(changes), "--snapshot", str(snap), "--apply", "--estimate-directs", "I0001"]) == 0
+    out = capsys.readouterr().out
+    assert "estimated date(s) added" in out, out
+    father = next(p for p in fake.store["people"].values()
+                  if p["primary_name"]["first_name"] == "Mateo")
+    births = [fake.store["events"][r["ref"]] for r in father["event_ref_list"] if r["role"] == "Primary"]
+    assert births and births[0]["type"] == "Birth"
+    assert births[0]["date"]["quality"] == 1  # estimada, no una fecha leida
+    assert births[0]["date"]["dateval"][0] == 0 and births[0]["date"]["dateval"][1] == 0  # ni dia ni mes
+    note = fake.store["notes"][births[0]["note_list"][0]]["text"]["string"]
+    assert note.startswith("FECHA ESTIMADA:") and "regla" in note

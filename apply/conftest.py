@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
-_CHECK = Path(__file__).resolve().parent.parent / "check"
-if str(_CHECK) not in sys.path:
-    sys.path.insert(0, str(_CHECK))
+_ROOT = Path(__file__).resolve().parent.parent
+for _dir in ("check", "report"):  # both ship with the wheel: the loose gate and the estimates read them
+    _path = str(_ROOT / _dir)
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 
 @pytest.fixture(autouse=True)
