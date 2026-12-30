@@ -1,0 +1,5 @@
+gwt_check/checks.py | if not person.get("parent_family_list"): | if False: | a tip without parents is offered as a candidate
+gwt_check/checks.py | if not person.get("family_list"): | if False: | a tip without a spouse is offered as a candidate
+gwt_check/checks.py | if (kin if missing == "parents" else wed) and re.search(rf"\b{re.escape(name)}\b", text)] | if re.search(rf"\b{re.escape(name)}\b", text)] | a birth act is not a spouse candidate
+gwt_check/checks.py | texts = (("page", str(page)), ("note", _citation_note_text(notes, citation))) | texts = (("page", str(page)),) | a marker in the note counts as a marker
+gwt_check/checks.py | r"no atribuid|sin atribuir|atribuci[oó]n pendiente| | r"sin atribuir|atribuci[oó]n pendiente| | «no atribuido» in a page is read as a marker

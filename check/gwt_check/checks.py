@@ -56,6 +56,8 @@ CHECKS = {
     "orphan-note": "note nothing refers to",
     "orphan-media": "media object nothing refers to",
     "orphan-repository": "repository no source lists",
+    "orphan-citation-candidate": "an act attached to nobody names a person of the tree who lacks the parents or the spouse the act gives; read it, never a link",
+    "citation-marked-unattributed": "a citation whose own page or note says it is unattributed, pending, a candidate or an indication",
     "dangling-ref": "reference to an object that does not exist",
     "place-not-place": "a place field that holds something other than a place",
     "citation-no-source": "citation without a source",
@@ -499,6 +501,109 @@ def _event_owners(T: dict) -> set[str]:
         for o in T[t].values():
             owners.update(r.get("ref") for r in o.get("event_ref_list", []))
     return owners
+
+
+_CANDIDATE_FILIATION = re.compile(r"\b(?:hijo|hija|filho|filha|fille|enfant)\s+de\s+[^.;,]{3,60}", re.IGNORECASE)
+# a couple named in the act: «viuda de», «casado con», «esposa de», «mujer de»
+_CANDIDATE_SPOUSE = re.compile(r"\b(?:viud[oa]|casad[oa]|espos[oa]|marido|mujer)\b[^.;,]{0,20}\b(?:de|con)\b",
+                               re.IGNORECASE)
+
+
+def _citation_note_text(notes: dict, citation: dict) -> str:
+    """The text of every note a citation carries. A note's text is a styled string in a dump and a plain string in
+    some exports, and neither shape is a reason to skip the act."""
+    parts = []
+    for entry in citation.get("note_list") or []:
+        handle = entry.get("ref") if isinstance(entry, dict) else entry
+        note = notes.get(handle) or {}
+        text = note.get("text")
+        if isinstance(text, dict):
+            text = text.get("string")
+        if text:
+            parts.append(str(text))
+    return " ".join(parts)
+
+
+def _person_name(person: dict) -> str:
+    name = person.get("primary_name") or {}
+    first = name.get("first_name") or ""
+    surnames = " ".join((s.get("surname") or "") for s in name.get("surname_list") or [])
+    return norm(f"{first} {surnames}")
+
+
+def orphan_citation_candidates(T: dict, out: Findings, referenced: dict[str, set]) -> None:
+    """An act saved and attached to nobody, whose own note says whose child or spouse somebody is, and a person of
+    the tree with that name who lacks exactly that: the reading exists and the tree lacks what it says. It is a
+    candidate, never a link. A name and a filiation phrase are a reason to read the act again, not a proof of who
+    it belongs to, and the reader is the one who decides."""
+    notes = T["notes"]
+    tips = []
+    for handle, person in T["people"].items():
+        name = _person_name(person)
+        if len(name.split()) < 2:  # one word is not a name to look for
+            continue
+        pid = person.get("gramps_id") or handle
+        if not person.get("parent_family_list"):
+            tips.append((pid, name, "parents"))
+        if not person.get("family_list"):
+            tips.append((pid, name, "spouse"))
+    if not tips:
+        return
+    for handle, citation in T["citations"].items():
+        if handle in referenced["citations"]:
+            continue
+        raw = _citation_note_text(notes, citation)
+        # the phrases are read as written: norm() drops «de», which is what tells a child from a father
+        kin, wed = bool(_CANDIDATE_FILIATION.search(raw)), bool(_CANDIDATE_SPOUSE.search(raw))
+        if not (kin or wed):
+            continue
+        text = norm(raw)
+        hits = [f"{pid} ({name}) lacks {missing}" for pid, name, missing in tips
+                if (kin if missing == "parents" else wed) and re.search(rf"\b{re.escape(name)}\b", text)]
+        if hits:
+            out.add("orphan-citation-candidate", citation.get("gramps_id") or handle,
+                    "names " + "; ".join(hits) + ": read it, never link it on the name alone")
+
+
+# the writer's own words for «nobody has decided yet»: two families, because one says the act waits and the
+# other only says it may be the one. Both are read, and counted apart so the first ones are never buried
+_UNATTRIBUTED_STRONG = re.compile(r"no atribuid|sin atribuir|atribuci[oó]n pendiente|pendiente de atribuir|"
+                                  r"sin asignar", re.IGNORECASE)
+_UNATTRIBUTED_WEAK = re.compile(r"candidat|indicio", re.IGNORECASE)
+
+
+def citation_marked_unattributed(T: dict, out: Findings, info: dict) -> None:
+    """A citation whose own page or note says it is unattributed, pending, a candidate or an indication: whoever
+    saved it wrote down that nobody had decided yet, and the act then waits forever. It is flagged whether or not
+    something already points at it, because the marker is the note to the next reader, not a property of the link."""
+    notes = T["notes"]
+    counts = {"says nobody decided": 0, "says candidate or indication": 0}
+    for handle, citation in T["citations"].items():
+        page = citation.get("page") or ""
+        if isinstance(page, dict):
+            page = page.get("string") or ""
+        texts = (("page", str(page)), ("note", _citation_note_text(notes, citation)))
+        strong = [w for w, text in texts if _UNATTRIBUTED_STRONG.search(text)]
+        weak = [w for w, text in texts if _UNATTRIBUTED_WEAK.search(text)]
+        if not (strong or weak):
+            continue
+        counts["says nobody decided" if strong else "says candidate or indication"] += 1
+        said = " and its ".join(strong or weak)
+        out.add("citation-marked-unattributed", citation.get("gramps_id") or handle,
+                f"its {said} " + ("says nobody decided yet" if strong else "says candidate or indication"))
+    if counts["says nobody decided"] or counts["says candidate or indication"]:
+        info["citations marked unattributed or pending"] = counts
+
+
+def unattributed_info(out: Findings, info: dict) -> None:
+    """The counter the coordinator reads: how many acts are saved and attached to nobody, how many of them already
+    say nobody decided, and how many name a person of the tree who lacks exactly the kin the act gives. Counted,
+    not a finding: the findings above carry the IDs."""
+    count = lambda name: sum(1 for o in out.items if o["check"] == name)
+    orphans, cand = count("orphan-citation"), count("orphan-citation-candidate")
+    if orphans or cand:
+        info["unattributed acts"] = (f"{orphans} citations attached to nobody, {cand} naming a person who lacks the "
+                                    f"parents or spouse the act gives")
 
 
 def orphan_checks(T: dict, out: Findings, referenced: dict[str, set]) -> None:
@@ -1267,6 +1372,9 @@ def run_checks(tree: Tree, scope: set[tuple[str, str]] | None = None,
     in_scope = (lambda t, h: True) if scope is None else (lambda t, h: (t, h) in scope)
     referenced = collect_references(tree, out)
     orphan_checks(T, out, referenced)
+    orphan_citation_candidates(T, out, referenced)
+    citation_marked_unattributed(T, out, info)
+    unattributed_info(out, info)
     repository_info(T, info)
     dup_media_checks(T, out, in_scope)
     dup_repository_checks(T, out)

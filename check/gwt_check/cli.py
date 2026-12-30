@@ -178,6 +178,13 @@ def print_report(report: dict, limit: int) -> None:
         print(f"dup-person-fuzzy pairs skipped, father and mother differ by name: "
               f"{len(info['dup-person-fuzzy skipped, parents differ by name'])} (listed with --json)")
     media.print_media_info(info)
+    if "citations marked unattributed or pending" in info:
+        c = info["citations marked unattributed or pending"]
+        print(f"citations marked unattributed or pending: {c['says nobody decided']} saying nobody decided yet, "
+              f"{c['says candidate or indication']} a candidate or an indication (read them; a marker is the note "
+              f"to the next reader)")
+    if "unattributed acts" in info:
+        print(f"unattributed acts: {info['unattributed acts']} (read them; never link on the name alone)")
     if "sources without repository" in info:
         print(f"sources without repository: {info['sources without repository']} (list them with gwt-check repos --unlinked)")
     if "diff" in report:

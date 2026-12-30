@@ -284,12 +284,31 @@ gwt-check repos dump.json.gz --json                   # repositories with their 
 
 `--classify` stands alone and only reports. It sorts the sources with no repository by what their own title, author and publication info say: sources that name a repository the tree has (by its name as whole words or by its web host; a letter or a request to an archive can name it without being kept there, so read each one before linking), institutions named that are not a repository of the tree (grouped, so one new repository can serve many sources; the opening words are in one table, `INSTITUTION_WORDS` in `gwt_check/repos.py`), and sources that name no institution. An institution's name runs from its opening word to the first comma, colon, semicolon, bracket or dash, and a web address never counts as one. Nothing is written; link with `link_repository` in [`gwt-apply`](apply.md).
 
+## Acts saved and attached to nobody
+
+Every run prints two counters, whatever else it finds:
+
+```
+citations marked unattributed or pending: 35 saying nobody decided yet, 371 a candidate or an indication
+unattributed acts: 104 citations attached to nobody, 21 naming a person who lacks the parents or spouse the act gives
+```
+
+They are counted, not findings, and they are printed in the normal output so nobody has to remember to ask. The
+first line reads the writer's own markers on each citation's `page` and notes; the second counts the citations
+nothing refers to and, of those, the ones whose note names a person of the tree with the kin the act gives, which
+`orphan-citation-candidate` lists by ID. None of it links anything: read the act and decide.
+
+A run with `--known` writes a baseline of the findings it accepted; after that only new ones come out as `FAIL`,
+so a batch that adds a new orphan citation, note or media object fails instead of passing quietly.
+
 ## The checks
 
 | Check | Fires on |
 |---|---|
 | `orphan-event` | An event that no person or family lists |
 | `orphan-citation`, `orphan-note`, `orphan-media`, `orphan-repository` | A citation, note, media object or repository nothing refers to |
+| `orphan-citation-candidate` | A citation nothing refers to whose own note gives a filiation (`hijo de`, `hija de`, …) or a couple (`viuda de`, `casado con`, …) and names a person of the tree who lacks exactly that: the act would fill the hole. A candidate to read, never a link: a name and a phrase are not proof of who the act belongs to |
+| `citation-marked-unattributed` | A citation whose own `page` or note says it is unattributed, pending, a candidate or an indication (`no atribuid`, `sin atribuir`, `atribución pendiente`, `candidat`, `indicio`). It is flagged whether or not something already points at it: the marker is the writer's note to the next reader |
 | `dangling-ref` | A handle that points at nothing, in any list or sub-reference: `child_ref`, `event_ref`, names, attributes, `media_ref`, `placeref`, `reporef`, tags, a citation's source, a family's father or mother |
 | `place-not-place` | A `place` field that holds a handle of another type, or of nothing |
 | `citation-no-source` | A citation with an empty source |

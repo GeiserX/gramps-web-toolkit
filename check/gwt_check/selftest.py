@@ -157,6 +157,24 @@ def p_orphan_citation(d):
                                 attribute_list=[], media_list=[], note_list=[]))
 
 
+def p_orphan_citation_candidate(d):
+    """A tip with no parents, and an act nobody points at whose note says whose child somebody is."""
+    _new_person(d, "I9010", "Beltrán", "Jalmor Xelma")
+    d["citations"].append(_base("C0096", source_handle="hS0001", page="folio 6", confidence=2, date=_date(),
+                                attribute_list=[], media_list=[], note_list=["hN0096"]))
+    d["notes"].append(_base("N0096", type="General", format=0,
+                            text={"_class": "StyledText", "tags": [],
+                                  "string": "bautismo: hija de Beltrán Jalmor Xelma y Rosa Velmex Quelva, "
+                                            "Lucía Jalmor Jalvex"}))
+
+
+def p_citation_marked_unattributed(d):
+    """The act's own page says nobody decided yet; the marker is the note to the next reader."""
+    d["citations"].append(_base("C0095", source_handle="hS0001", page="No atribuido a ninguna ficha o familia",
+                                confidence=2, date=_date(), attribute_list=[], media_list=[], note_list=[]))
+    _get(d, "people", "I0002")["citation_list"].append("hC0095")
+
+
 def p_orphan_note(d):
     d["notes"].append({**copy.deepcopy(d["notes"][0]), "handle": "hN0099", "gramps_id": "N0099"})
 
@@ -651,6 +669,8 @@ PLANTS = [
     (p_orphan_event, "orphan-event", "E0102", False),
     (p_orphan_citation, "orphan-citation", "C0099", False),
     (p_orphan_note, "orphan-note", "N0099", False),
+    (p_orphan_citation_candidate, "orphan-citation-candidate", "C0096", False),
+    (p_citation_marked_unattributed, "citation-marked-unattributed", "C0095", False),
     (p_orphan_media, "orphan-media", "O0099", False),
     (p_orphan_repository, "orphan-repository", "R0099", False),
     (p_source_no_repository, "info:sources without repository", "S0099", False),
