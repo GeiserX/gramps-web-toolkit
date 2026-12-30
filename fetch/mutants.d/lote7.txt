@@ -1,5 +1,5 @@
 gwt_fetch/mosaic.py | d["level"] = math.ceil(math.log2(max(d["width"], d["height"]))) | d["level"] = math.ceil(math.log2(min(d["width"], d["height"]))) | the native level comes from the longest side
-gwt_fetch/mosaic.py | left, top = ov if c else 0, ov if r else 0 | left, top = 0, 0 | the tile overlap is trimmed
+gwt_fetch/mosaic.py | left, top = overlap if c else 0, overlap if r else 0 | left, top = 0, 0 | the tile overlap is trimmed
 gwt_fetch/mosaic.py |     if missing: |     if False: | a missing tile is named, never left black
 gwt_fetch/mosaic.py |         if ImageStat.Stat(top).stddev[0] < 5: |         if False: | blank paper is not an overlap
 gwt_fetch/mosaic.py |         if best <= MAX_DIFF and (not rivals or min(rivals) > best * 1.5 + 1): |         if True: | screenshots that do not overlap are not joined

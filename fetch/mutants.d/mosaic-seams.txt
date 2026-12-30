@@ -1,0 +1,6 @@
+# mosaic: el solape se comprueba, la costura se mezcla solo si se pide, y el presupuesto se respeta
+gwt_fetch/mosaic.py | if candidate_score < best_score: | if False: | el solape detectado es siempre el declarado
+gwt_fetch/mosaic.py | alpha = alpha_y if ramp_x <= 0 or x >= ramp_x else min(alpha_y, (x + 1) / (ramp_x + 1)) | alpha = 1.0 | la mezcla no mezcla nada
+gwt_fetch/mosaic.py | if len(cols) * len(rows) > budget: | if False: | el presupuesto de teselas no se comprueba
+gwt_fetch/mosaic.py | if getattr(args, "blend", False): | if True: | el pegado exacto por defecto se pierde
+gwt_fetch/mosaic.py | budget = min(max(MAX_TILES, getattr(args, "tiles_budget", MAX_TILES)), TILES_BUDGET) | budget = TILES_BUDGET | el tope por defecto pasa a 1200 sin pedirlo

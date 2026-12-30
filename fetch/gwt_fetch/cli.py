@@ -195,6 +195,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--level", type=int, help="zoom level (default: the native one the descriptor implies)")
     s.add_argument("--tiles", help="folder with LEVEL/COL_ROW.jpg files; without it, the tiles needed are listed")
     s.add_argument("--out", help="the PNG to write")
+    s.add_argument("--tiles-budget", type=int, default=mosaic.MAX_TILES,
+                   help=f"how many tiles one region may need (default {mosaic.MAX_TILES}, at most "
+                        f"{mosaic.TILES_BUDGET}): a region, never a whole film")
+    s.add_argument("--detect-overlap", action="store_true",
+                   help="compare a pair of neighbouring tiles and use the overlap they really share")
+    s.add_argument("--blend", action="store_true",
+                   help="cross-fade the overlap strip instead of pasting it, when the seam shows (changes pixels)")
 
     s = sub.add_parser("stitch", help="join two screenshots of one act, naming the file by its ARK (needs Pillow)")
     s.add_argument("first", help="the upper screenshot")

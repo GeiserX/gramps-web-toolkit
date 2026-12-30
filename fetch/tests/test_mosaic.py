@@ -78,3 +78,106 @@ def test_a_blank_margin_does_not_mislead_the_offset():
     page.paste(255, (0, 180, 200, 210))
     page.paste(255, (0, 270, 200, 300))
     assert mosaic.find_offset(page.crop((0, 0, 200, 300)), page.crop((0, 180, 200, 480))) == 180
+
+
+def _tiles(tmp_path, *, width=100, height=60, tile=40, overlap=8, dull_second=False):
+    """Invented tiles in the convention the paste already uses: tile (c, r) shows source starting at c*tile-overlap."""
+    from PIL import Image, ImageDraw
+    src = Image.new("RGB", (width, height), (250, 250, 250))
+    d = ImageDraw.Draw(src)
+    for i in range(0, width, 6):
+        d.line([(i, 0), (i, height)], fill=(20, 20, 20), width=1)
+    folder = tmp_path / "tiles" / "7"
+    folder.mkdir(parents=True)
+    for r in range(0, (height + tile - 1) // tile):
+        for c in range(0, (width + tile - 1) // tile):
+            left, top = c * tile - overlap, r * tile - overlap
+            body = Image.new("RGB", (tile, tile), (250, 250, 250))
+            piece = src.crop((max(0, left), max(0, top), max(0, left) + tile, max(0, top) + tile))
+            body.paste(piece, (0, 0))
+            if dull_second and c == 1:
+                body = body.point(lambda v: int(v * 0.75))  # el servidor devuelve la segunda copia mas oscura
+            body.save(folder / f"{c}_{r}.jpg", quality=95)
+    (tmp_path / "image.xml").write_text(
+        f'<IMAGE Width="{width}" Height="{height}" TileSize="{tile}" Overlap="{overlap}" Format="jpg"/>',
+        encoding="utf-8")
+    return tmp_path
+
+
+def _run_mosaic(base, out, **flags):
+    from gwt_fetch import mosaic
+    args = type("A", (), {"descriptor": str(base / "image.xml"), "region": f"0,0,100,60", "level": 7,
+                          "tiles": str(base / "tiles"), "out": str(base / out), "tiles_budget": 1200,
+                          "detect_overlap": False, "blend": False, **flags})()
+    assert mosaic.mosaic(args) == 0
+    from PIL import Image
+    return Image.open(base / out).convert("RGB")
+
+
+def test_a_page_comes_back_whole_from_its_tiles(tmp_path):
+    base = _tiles(tmp_path)
+    made = _run_mosaic(base, "page.png")
+    assert made.size == (100, 60)
+    # sin costura: la columna de la union es papel, no una linea negra
+    assert made.getpixel((39, 30))[0] > 200 and made.getpixel((40, 30))[0] > 200
+
+
+def test_blend_spreads_the_step_a_duller_second_copy_leaves(tmp_path):
+    """Papel liso: la unica diferencia entre las dos copias es el tono, asi que el escalon de la costura se mide solo."""
+    from PIL import Image
+    from gwt_fetch import mosaic
+    folder = tmp_path / "tiles" / "7"
+    folder.mkdir(parents=True)
+    Image.new("RGB", (40, 40), (250, 250, 250)).save(folder / "0_0.jpg", quality=100)
+    Image.new("RGB", (40, 40), (185, 185, 185)).save(folder / "1_0.jpg", quality=100)  # la segunda copia, mas oscura
+    (tmp_path / "image.xml").write_text(
+        '<IMAGE Width="72" Height="40" TileSize="40" Overlap="8" Format="jpg"/>', encoding="utf-8")
+
+    def run(blend, out):
+        args = type("A", (), {"descriptor": str(tmp_path / "image.xml"), "region": "0,0,72,40", "level": 7,
+                              "tiles": str(tmp_path / "tiles"), "out": str(tmp_path / out), "tiles_budget": 1200,
+                              "detect_overlap": False, "blend": blend})()
+        assert mosaic.mosaic(args) == 0
+        return Image.open(tmp_path / out).convert("RGB")
+
+    def biggest_jump(image, x_from=26, x_to=52):
+        level = [sum(image.getpixel((x, y))[0] for y in range(image.height)) / image.height for x in range(x_from, x_to)]
+        return max(abs(level[i] - level[i - 1]) for i in range(1, len(level)))
+
+    pasted = run(False, "pasted.png")
+    blended = run(True, "blended.png")
+    assert biggest_jump(pasted) > 40    # el corte deja el escalon entero en el borde de la tesela
+    assert biggest_jump(blended) < 20   # la rampa lo reparte por toda la banda de solape
+
+
+def test_detect_overlap_finds_the_shift_the_descriptor_does_not_know():
+    from PIL import Image, ImageDraw
+    from gwt_fetch import mosaic
+    src = Image.new("RGB", (200, 40), "white")
+    d = ImageDraw.Draw(src)
+    for i in range(0, 200, 5):
+        d.line([(i, 0), (i, 40)], fill=(0, 0, 0), width=2)
+    left = src.crop((0, 0, 40, 40))
+    assert mosaic.detect_overlap(left, src.crop((34, 0, 74, 40)), 8) == 6   # el solape real
+    assert mosaic.detect_overlap(left, src.crop((32, 0, 72, 40)), 8) == 8   # el declarado, cuando cuadra
+
+
+def test_a_region_over_the_budget_is_refused_naming_the_flag():
+    from gwt_fetch import mosaic
+    d = {"width": 4000, "height": 4000, "tile": 40, "overlap": 0, "format": "jpg", "level": 12}
+    with pytest.raises(SystemExit) as exc:
+        mosaic.plan(d, "0,0,4000,4000", 12, 400)
+    assert "tiles-budget" in str(exc.value)
+    assert mosaic.plan(d, "0,0,400,400", 12, 400)
+
+
+def test_the_cli_keeps_the_400_tile_cap_unless_the_flag_raises_it(tmp_path):
+    """El tope de seguridad es 400 por defecto; --tiles-budget lo sube, y nunca por encima de 1200."""
+    from gwt_fetch import cli
+    (tmp_path / "image.xml").write_text(
+        '<IMAGE Width="4000" Height="400" TileSize="40" Overlap="0" Format="jpg"/>', encoding="utf-8")
+    big = "0,0,4000,200"  # 100 columnas x 5 filas: 500 teselas
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["mosaic", str(tmp_path / "image.xml"), "--region", big])
+    assert "tiles-budget" in str(exc.value)
+    assert cli.main(["mosaic", str(tmp_path / "image.xml"), "--region", big, "--tiles-budget", "1200"]) == 0

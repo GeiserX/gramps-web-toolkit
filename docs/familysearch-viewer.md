@@ -71,6 +71,8 @@ viewer or an authorized archive route instead.
 
 - The image's `image.xml` gives `Width`, `Height`, `TileSize` and `Overlap`. The deepest real level is `ceil(log2(max(Width, Height)))`: a page between 2049 and 4096 pixels stops at level 12. Levels above it do not exist; asking for them returns broken tiles (user-reported for level 14 on a level-12 image). That is the legibility limit: more zoom is interpolation.
 - `gwt-fetch mosaic image.xml --region x,y,w,h` lists the tiles of a region at that level; with the tiles saved as `DIR/LEVEL/COL_ROW.jpg`, `--tiles DIR --out region.png` assembles them. It is offline: it saves nothing from the site, and the rules above say what may be saved.
+- The paste is pixel for pixel by default. Two flags are for the pages where the tiles are not consistent. `--detect-overlap` compares a pair of neighbouring tiles and uses the overlap they really share instead of the one `image.xml` declares, saying in the run when the two differ: servers round the tile grid at the edges, and a strip pasted by fixed arithmetic lands the seam a few pixels off, which reads as doubled letters. `--blend` cross-fades the overlap strip instead of pasting it, so a seam that shows as a line disappears; it changes those pixels, so it is off unless asked for.
+- `--tiles-budget N` raises the 400-tile cap of one region, to at most 1200; the cap is 400 unless you ask for more, and the refusal names the flag and the number it refused.
 - An act taller than the screen: take two overlapping screenshots and `gwt-fetch stitch top.png bottom.png --ark <ARK>`. It finds the overlap, or asks for `--offset` when it is not unique, and names the file by the ARK. Crop away any fixed toolbar first.
 
 ## Browser-tab JavaScript note

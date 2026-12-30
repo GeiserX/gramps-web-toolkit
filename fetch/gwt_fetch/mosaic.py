@@ -4,9 +4,11 @@ Both are offline: they read files the reader saved and write one PNG. Nothing is
 """
 import math
 import re
+import sys
 from pathlib import Path
 
-MAX_TILES = 400  # a region, never a whole film
+MAX_TILES = 400  # a region, never a whole film, unless --tiles-budget says otherwise
+TILES_BUDGET = 1200  # what --tiles-budget may raise the cap to
 MIN_OVERLAP = 20  # rows two screenshots must share for the offset to be found
 MAX_DIFF = 4.0  # mean grey difference above which two screenshots do not overlap
 
@@ -27,7 +29,7 @@ def descriptor(text: str) -> dict:
     return d
 
 
-def plan(d: dict, region: str, level=None):
+def plan(d: dict, region: str, level=None, budget: int = MAX_TILES):
     """(level, box in that level's pixels, [(column, row)]) for a region given in full-size pixels."""
     m = re.fullmatch(r"\s*(\d+),(\d+),(\d+),(\d+)\s*", region or "")
     if not m:
@@ -42,9 +44,64 @@ def plan(d: dict, region: str, level=None):
     x0, y0, x1, y1 = x // scale, y // scale, math.ceil((x + w) / scale), math.ceil((y + h) / scale)
     cols = range(x0 // d["tile"], (x1 - 1) // d["tile"] + 1)
     rows = range(y0 // d["tile"], (y1 - 1) // d["tile"] + 1)
-    if len(cols) * len(rows) > MAX_TILES:
-        raise SystemExit(f"gwt-fetch mosaic: {len(cols) * len(rows)} tiles; narrow the region (at most {MAX_TILES})")
+    if len(cols) * len(rows) > budget:
+        raise SystemExit(f"gwt-fetch mosaic: {len(cols) * len(rows)} tiles; narrow the region or raise "
+                         f"--tiles-budget (at most {budget})")
     return level, (x0, y0, x1, y1), [(c, r) for r in rows for c in cols]
+
+
+def blend_into(canvas, body, dest, ramp_x: int = 0, ramp_y: int = 0) -> None:
+    """Paste `body` at `dest`, cross-fading its first `ramp_x` columns and `ramp_y` rows into what is already there.
+
+    A tile carries the overlap the server wrote on it, so the strip it shares with its neighbour holds the same
+    paper twice, once from each side of the seam. Cutting there leaves a line where the two copies meet; a ramp
+    from the old copy to the new one spreads the join over the strip and the eye does not find it."""
+    dx, dy = dest
+    width, height = body.size
+    if ramp_x <= 0 and ramp_y <= 0:
+        canvas.paste(body, dest)
+        return
+    old = canvas.crop((dx, dy, dx + width, dy + height)).load()
+    src = body.load()
+    out = canvas.crop((dx, dy, dx + width, dy + height))
+    dst = out.load()
+    for y in range(height):
+        alpha_y = 1.0 if ramp_y <= 0 or y >= ramp_y else (y + 1) / (ramp_y + 1)
+        for x in range(width):
+            alpha = alpha_y if ramp_x <= 0 or x >= ramp_x else min(alpha_y, (x + 1) / (ramp_x + 1))
+            if alpha >= 1.0:
+                dst[x, y] = src[x, y]
+            else:
+                dst[x, y] = tuple(round(alpha * a + (1 - alpha) * b) for a, b in zip(src[x, y], old[x, y]))
+    canvas.paste(out, dest)
+
+
+def detect_overlap(left_tile, right_tile, declared: int, search: int = 4) -> int:
+    """The overlap two neighbouring tiles really share, looked for around the declared one.
+
+    Servers round the tile grid differently at the edges, and fixed arithmetic then pastes a strip that does not
+    belong there: the seam lands a few pixels off and the page reads doubled. The declared overlap is used unless
+    another one, within `search` pixels, matches the shared columns better."""
+    from PIL import ImageChops, ImageStat
+    a = left_tile.convert("L")
+    b = right_tile.convert("L")
+    height = min(a.height, b.height)
+
+    def score(overlap: int) -> float:
+        if overlap <= 0 or overlap > min(a.width, b.width):
+            return float("inf")
+        strip_a = a.crop((a.width - overlap, 0, a.width, height))
+        strip_b = b.crop((0, 0, overlap, height))
+        if ImageStat.Stat(strip_a).stddev[0] < 5:  # blank paper matches anywhere
+            return float("inf")
+        return ImageStat.Stat(ImageChops.difference(strip_a, strip_b)).mean[0]
+
+    best_overlap, best_score = declared, score(declared)
+    for candidate in range(max(1, declared - search), declared + search + 1):
+        candidate_score = score(candidate)
+        if candidate_score < best_score:
+            best_overlap, best_score = candidate, candidate_score
+    return best_overlap
 
 
 def _save(image, path: Path):
@@ -60,7 +117,8 @@ def mosaic(args) -> int:
         d = descriptor(Path(args.descriptor).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise SystemExit(f"gwt-fetch mosaic: {args.descriptor}: {exc}") from None
-    level, (x0, y0, x1, y1), tiles = plan(d, args.region, args.level)
+    budget = min(max(MAX_TILES, getattr(args, "tiles_budget", MAX_TILES)), TILES_BUDGET)
+    level, (x0, y0, x1, y1), tiles = plan(d, args.region, args.level, budget)
     names = {(c, r): f"{c}_{r}.{d['format']}" for c, r in tiles}
     if not args.tiles:
         print(f"native level {d['level']}; level {level}: {len(tiles)} tiles")
@@ -76,9 +134,31 @@ def mosaic(args) -> int:
         raise SystemExit("gwt-fetch mosaic: missing tiles: " + " ".join(missing))
     canvas = Image.new("RGB", (x1 - x0, y1 - y0), "black")
     ts, ov = d["tile"], d["overlap"]
+    overlap = ov
+    if getattr(args, "detect_overlap", False):
+        for (c, r), path in sorted(paths.items()):
+            neighbour = paths.get((c - 1, r)) if c else None
+            if neighbour is None or not neighbour.is_file():
+                continue
+            with Image.open(neighbour) as a, Image.open(path) as b:
+                overlap = detect_overlap(a, b, ov)
+            if overlap != ov:
+                print(f"gwt-fetch mosaic: the tiles share {overlap} px, not the {ov} the descriptor declares",
+                      file=sys.stderr)
+            break
     for (c, r), path in paths.items():
         with Image.open(path) as im:
-            left, top = ov if c else 0, ov if r else 0
+            if getattr(args, "blend", False):
+                # la tesela entera, colocada donde de verdad empieza: su banda de solape cae sobre la vecina. En la
+                # primera columna o fila esa banda queda fuera del lienzo, y se recorta en vez de salirse.
+                dx = c * ts - (overlap if c else 0) - x0  # la primera de cada fila o columna trae el borde entero
+                dy = r * ts - (overlap if r else 0) - y0
+                cut_x, cut_y = max(0, -dx), max(0, -dy)
+                body = im.crop((cut_x, cut_y, min(im.width, cut_x + ts), min(im.height, cut_y + ts)))
+                blend_into(canvas, body, (max(0, dx), max(0, dy)),
+                           overlap if c else 0, overlap if r else 0)
+                continue
+            left, top = overlap if c else 0, overlap if r else 0
             body = im.crop((left, top, min(im.width, left + ts), min(im.height, top + ts)))
             canvas.paste(body, (c * ts - x0, r * ts - y0))
     _save(canvas, Path(args.out))
