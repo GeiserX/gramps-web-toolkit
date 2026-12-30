@@ -181,7 +181,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", help="the checkout to update (default: the one this tool runs from)")
     ap.add_argument("--branch", default="main", help="branch to follow (default: main)")
     ap.add_argument("--check", action="store_true",
-                    help="only say where this checkout stands against the stamped main; never fetches, never writes")
+                    help="only say where this checkout stands against the stamped main; never writes (with --fetch "
+                         "it fetches first and compares with origin/<branch>)")
     ap.add_argument("--fetch", action="store_true",
                     help="with --check, fetch first and compare with origin/<branch> instead of the stamp")
     ap.add_argument("--stamp", action="store_true", help="after updating, write the commit to the shared file")
