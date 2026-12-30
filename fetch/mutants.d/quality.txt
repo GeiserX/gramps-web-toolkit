@@ -1,0 +1,4 @@
+# quality: los numeros se miden, y blando o desvaido se dice
+gwt_fetch/quality.py | if sharp < blur_threshold or (median_sharp and sharp < median_sharp * SOFT_AGAINST_THE_FOLDER): | if False: | ninguna vista se marca blanda
+gwt_fetch/quality.py | return round(max(0, paper - ink) / 255, 3) | return 1.0 | el contraste tinta-papel siempre sale perfecto
+gwt_fetch/quality.py | if score > best_score: | if False: | la inclinacion se queda en cero

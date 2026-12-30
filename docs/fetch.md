@@ -342,6 +342,27 @@ gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewm
 - The TSV and stdout may contain private file names. Use the command locally, keep its output private, and use a trusted folder. Treat names as text when importing into a spreadsheet; do not evaluate them as formulas. Without `--write` no file is created. With it, `viewmap.tsv` is owner-only (0600) and a destination link is refused. Exit 2 on a missing folder or a read/write error; diagnostics omit local paths. The CLI writes UTF-8 bytes to stdout regardless of the terminal encoding, identical to the saved report. If stdout itself fails after `--write` saved the report, the local report remains saved and the CLI reports the output error.
 - The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.
 
+## `quality`: whether a saved view can be read at all
+
+`viewmap` says which views are probably blank. `quality` answers the other question, the one that comes before: is there anything in this file a reader could read, and how good is it. It measures every view in a folder, offline, and prints one row per file.
+
+```
+gwt-fetch quality --folder /tmp/reg
+gwt-fetch quality --folder /tmp/reg --json
+gwt-fetch quality --folder /tmp/reg --out quality.tsv
+```
+
+| Column | What it is |
+|---|---|
+| `sharpness` | Variance of the Laplacian: the higher, the more edge there is to read. A view that came back soft, rescaled or out of focus sits far below its own folder. |
+| `ink_contrast` | Paper minus ink over the full grey range, taken from the page's own 95th and 5th percentiles, so one speck does not decide it. `1.000` is black on white; `0.200` is a faded entry on grey paper. |
+| `skew` | The rotation, in degrees, that makes the rows of ink line up best. Measured in half-degree steps within three degrees. |
+| `flag` | `soft`, `faint`, both, or empty. A file that is not an image at all (a refusal body saved as `.jpg`) is `unreadable` and is left out of the folder median. |
+
+Softness is asked twice, against `--blur-threshold` (default 120) and against half the folder's own median, because a register scanned at a lower resolution is soft as a whole and that is not a fault of one view. The stderr line carries the counts and the median the comparison used.
+
+The command reads local files only: it never opens the network, and an `unreadable` view is reported, never measured as if it were blank. Treat file names as private, as with `viewmap`. Needs Pillow. Exit 2 on a missing folder or a write error.
+
 ## `coverage`: which views of a register a sweep read
 
 Some portals show every view as a double page, and the views are consecutive. A sweep that opens only the odd views, or the first of each pair, reads half of the register and raises no error. `coverage` is offline: it reads numbers, never a page.
