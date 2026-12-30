@@ -18,6 +18,7 @@ As a CLI:
 
     gwt-fscache get <url> [-H 'Name: value'] [-o FILE] [--refresh] [--offline]
     gwt-fscache stats
+    gwt-fscache purge --older-than DAYS [--apply] [--json]
 
 The CLI sends no credential of its own and reads no token. The cache dir comes from $GWT_FSCACHE_DIR
 (default ~/.cache/gwt-fscache). Standard library only.
@@ -178,6 +179,71 @@ class FSCache:
                     size += os.path.getsize(os.path.join(d, name))
         return {'entries': n, 'bytes': size}
 
+    def entries(self):
+        """Every entry on disk, one dict per stored answer: key, url, when it was fetched, its bytes.
+
+        An entry is a metadata file and its body. A pair that is missing one of the two can never be served
+        (lookup rejects it), so it is reported too, with `fetched` None and `orphan` True: the purge removes
+        an orphan by the age of the file it does have."""
+        for d, _, files in os.walk(self.root):
+            keys = sorted({name[:-5] for name in files if name.endswith(('.json', '.body'))})
+            for key in keys:
+                meta_path, body_path = os.path.join(d, key + '.json'), os.path.join(d, key + '.body')
+                meta = {}
+                try:
+                    with open(meta_path, encoding='utf-8') as f:
+                        meta = json.load(f)
+                except (OSError, ValueError):
+                    meta = {}
+                if not isinstance(meta, dict):
+                    meta = {}
+                fetched = meta.get('fetched')
+                url = meta.get('url')
+                orphan = not (os.path.exists(meta_path) and os.path.exists(body_path))
+                when = fetched if type(fetched) in (int, float) and math.isfinite(fetched) else None
+                if when is None and orphan:  # no date in a damaged pair: the file's own age is the date
+                    try:
+                        when = os.path.getmtime(body_path if os.path.exists(body_path) else meta_path)
+                    except OSError:
+                        when = None
+                size = 0
+                for path in (body_path, meta_path):
+                    try:
+                        size += os.path.getsize(path)
+                    except OSError:
+                        pass
+                yield {'key': key, 'url': url if isinstance(url, str) else '', 'fetched': when,
+                       'bytes': size, 'orphan': orphan}
+
+    def purge(self, older_than_days, apply=False):
+        """Drop the entries fetched more than `older_than_days` days ago; a dry run unless `apply`.
+
+        One row per entry: what it is, how old it is, what it weighs, and what the purge did with it. An entry
+        with no date at all is kept: a purge that cannot say how old a thing is does not delete it."""
+        limit = older_than_days * DAY
+        now = self.clock()
+        rows = []
+        for entry in self.entries():
+            age = None if entry['fetched'] is None else (now - entry['fetched']) / DAY
+            row = {'key': entry['key'], 'url': entry['url'], 'age_days': '' if age is None else '%.1f' % age,
+                   'bytes': entry['bytes'], 'outcome': ''}
+            if age is None:
+                row['outcome'] = 'kept: no date to judge it by'
+            elif age * DAY < limit:
+                row['outcome'] = 'kept: not old enough'
+            elif not apply:
+                row['outcome'] = 'would remove (dry run)'
+            else:
+                row['outcome'] = 'removed: its pair was incomplete' if entry['orphan'] else 'removed'
+            if apply and row['outcome'].startswith('removed'):
+                for path in self._paths(entry['key'])[1:]:
+                    try:
+                        os.remove(path)
+                    except FileNotFoundError:
+                        pass
+            rows.append(row)
+        return rows
+
 
 def urllib_fetch(method, url, headers, data):
     """Plain stdlib fetcher. HTTP errors come back as their status, never raised."""
@@ -204,10 +270,29 @@ def main(argv=None, fetcher=urllib_fetch):
     g.add_argument('--refresh', action='store_true', help='skip the cache and fetch again')
     g.add_argument('--offline', action='store_true', help='cache only; exit 4 on a miss')
     sub.add_parser('stats', help='entries and bytes on disk')
+    u = sub.add_parser('purge', help='drop the entries older than a number of days; a dry run unless --apply')
+    u.add_argument('--older-than', type=float, required=True, metavar='DAYS',
+                   help='remove the entries fetched more than this many days ago')
+    u.add_argument('--apply', action='store_true', help='remove them; without it, the run only declares them')
+    u.add_argument('--json', action='store_true', help='one JSON array on stdout')
     args = p.parse_args(argv)
     cache = FSCache(args.dir)
     if args.cmd == 'stats':
         print(json.dumps(cache.stats()))
+        return 0
+    if args.cmd == 'purge':
+        rows = cache.purge(args.older_than, apply=args.apply)
+        if args.json:
+            print(json.dumps(rows))
+        else:
+            print('\t'.join(['key', 'url', 'age_days', 'bytes', 'outcome']))
+            for row in rows:
+                print('\t'.join(str(row[c]) for c in ('key', 'url', 'age_days', 'bytes', 'outcome')))
+        gone = [row for row in rows if row['outcome'].startswith('removed')]
+        freed = sum(row['bytes'] for row in gone)
+        verb = 'removed' if args.apply else 'would remove'
+        print('gwt-fscache purge: %d entries, %d %s (%d bytes), %d kept; older than %g days'
+              % (len(rows), len(gone), verb, freed, len(rows) - len(gone), args.older_than), file=sys.stderr)
         return 0
 
     if urllib.parse.urlsplit(args.url).scheme not in ('http', 'https'):

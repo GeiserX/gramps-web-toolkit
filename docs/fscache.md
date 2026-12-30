@@ -65,11 +65,36 @@ fscache/gwt-fscache get -H 'Accept: image/jpeg' -o page.jpg 'https://api.example
 fscache/gwt-fscache get --offline <url>     # cache only; exit 4 on a miss (useful while blocked)
 fscache/gwt-fscache get --refresh <url>     # ignore the cache, fetch, store again
 fscache/gwt-fscache stats
+fscache/gwt-fscache purge --older-than 90            # declares what it would remove; nothing is deleted
+fscache/gwt-fscache purge --older-than 90 --apply    # removes it
+fscache/gwt-fscache purge --older-than 90 --json
 ```
 
 The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout.
 
 stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. Anything that is not an `http:` or `https:` URL (a typo, `file:`, `ftp:`) is refused with exit 2 and one line on stderr, before the cache or the network is touched. The CLI sends no credential of its own: it reads no token variable or file.
+
+## Purging by age
+
+Records and images never expire, so a cache that has read a large film keeps every page for ever. `purge` is the way to give the disk back, and it declares before it deletes:
+
+```sh
+fscache/gwt-fscache purge --older-than 90            # dry run: one row per entry, nothing removed
+fscache/gwt-fscache purge --older-than 90 --apply    # the same rows, and the old entries are removed
+```
+
+| Column | What it is |
+|---|---|
+| `key` | The cache key, the name of the entry's two files. |
+| `url` | The URL the answer was stored for, so the purge can be read before it runs. |
+| `age_days` | How long ago it was fetched, or empty when the entry carries no fetch time. |
+| `bytes` | What the entry weighs: its body and its metadata. |
+| `outcome` | `would remove (dry run)`, `removed`, `removed: its pair was incomplete`, `kept: not old enough`, or `kept: no date to judge it by`. |
+
+- **Nothing is removed without `--apply`.** The dry run reads the metadata and prints the same rows the real run would act on, so a lane can show what it is about to delete.
+- **An entry with no date is kept.** A purge that cannot say how old a thing is does not delete it: a damaged metadata file is reported, not guessed at.
+- **A body without its metadata, or a metadata without its body, is removed by the age of the file it does have.** Such a pair can never be served (a lookup rejects it), but a body written a second ago whose metadata is still to come is not rubbish: the file's own age keeps it.
+- stderr sums the run: how many entries, how many were removed (or would be) and how many bytes that frees.
 
 ## Traps
 

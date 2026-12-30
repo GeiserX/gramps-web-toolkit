@@ -1,0 +1,4 @@
+# purge: sin --apply no se borra nada, una entrada sin fecha no se borra, y una pareja incompleta se va por la edad del fichero que tiene
+gwt_fscache.py | elif not apply: | elif False: | el modo seco borra entradas
+gwt_fscache.py | if age is None: | if False: | una entrada sin fecha se borra por vieja
+gwt_fscache.py | when = os.path.getmtime(body_path if os.path.exists(body_path) else meta_path) | when = 0.0 | una pareja incompleta no tiene edad y se borra siempre
