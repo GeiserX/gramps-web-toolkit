@@ -1084,3 +1084,46 @@ class PortalViewOffset(unittest.TestCase):
             code = Q.main(['--missing', miss, '--books', sheet, '--log', log, '--ready', '--revisado', reviewed])
         self.assertEqual(code, 0)
         self.assertIn('is not a number', err.getvalue())
+
+
+def test_a_couple_column_names_the_person(tmp_path):
+    # el carril escribe la persona como pareja, o como uno de sus dos lados: las tres valen como nombre
+    for header in ('persona_o_pareja', 'esposo', 'esposa'):
+        path = tmp_path / f'{header}.tsv'
+        path.write_text(f'{header}\tsosa\tacta\tparroquia\nAna x Luis\t1\tmatrimonio\tZorvalo\n', encoding='utf-8')
+        rows, sin_ark = Q.read_filas(str(path))
+        assert rows[0]['persona'] == 'Ana x Luis' and rows[0]['acta'] == 'matrimonio', header
+        assert sin_ark == 1, header
+
+
+def test_the_sheet_reads_the_names_a_lane_writes(tmp_path):
+    # volumen, parroquia, desde y hasta son la misma hoja que book, place, first_year y last_year
+    path = tmp_path / 'books.tsv'
+    path.write_text('volumen\tparroquia\tdesde\thasta\ttotal\nDEMO-209/3\tZorvalo\t1700\t1720\t120\n', encoding='utf-8')
+    books = Q.read_books(str(path))
+    assert books[0]['book'] == 'DEMO-209/3' and books[0]['place'] == 'Zorvalo'
+    assert books[0]['first_year'] == 1700 and books[0]['last_year'] == 1720 and books[0]['total'] == 120
+
+
+def test_an_explicit_name_wins_over_a_spouse_column(tmp_path):
+    # persona y esposo en el mismo fichero: manda la persona, no la última columna que se lea
+    path = tmp_path / 'filas.tsv'
+    path.write_text('persona\tesposo\tacta\nAna x Luis\tLuis\tmatrimonio\n', encoding='utf-8')
+    rows, _ = Q.read_filas(str(path))
+    assert rows[0]['persona'] == 'Ana x Luis'
+
+
+def test_two_sides_of_a_couple_and_no_name_column_are_refused(tmp_path):
+    # esposo y esposa sin columna de nombre: el fichero no dice de quién habla, y elegir una sería inventarlo
+    path = tmp_path / 'filas.tsv'
+    path.write_text('esposo\tesposa\tacta\nLuis\tAna\tmatrimonio\n', encoding='utf-8')
+    with pytest.raises(SystemExit) as caught:
+        Q.read_filas(str(path))
+    assert 'two sides of a couple' in str(caught.value) and 'persona' in str(caught.value)
+
+
+def test_a_single_side_of_a_couple_names_the_person(tmp_path):
+    path = tmp_path / 'filas.tsv'
+    path.write_text('esposa\tacta\nAna\tmatrimonio\n', encoding='utf-8')
+    rows, _ = Q.read_filas(str(path))
+    assert rows[0]['persona'] == 'Ana'

@@ -39,6 +39,13 @@ except ImportError:  # from a checkout: look for the sibling core, else note not
         usage = None
 
 COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest', 'reader')
+# The names a reading lane already writes for the same columns: a log it keeps by hand is a log
+# The header is folded first (accents and case), so a name with an accent is listed as it folds
+LOG_ALIASES = {'libro': 'book', 'volumen': 'book', 'tomo': 'book', 'vista': 'image', 'imagen': 'image',
+               'folio': 'image', 'anio': 'date', 'año': 'date', 'ano': 'date', 'fecha': 'date', 'notas': 'note', 'nota': 'note',
+               'visto': 'seen', 'vistas': 'seen', 'actas': 'acts', 'sacerdote': 'priest', 'lector': 'reader'}
+# What a table of acts has and a log of views does not: it says which file it was given
+ACTS_COLUMNS = {'esposo', 'esposa', 'padres_esposo', 'padres_esposa', 'veredicto', 'novio', 'novia'}
 
 
 DATE = re.compile(r'(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?')
@@ -109,6 +116,12 @@ def read_log(path):
     if not lines:
         return []
     head = lines[0].split('\t')
+    folded = [fold_text(c).replace(' ', '_') for c in head]
+    if ACTS_COLUMNS & set(folded):
+        raise SystemExit(f'{path}: this is a table of acts, not a log of views: a log row says which image was '
+                         f'read ({", ".join(COLUMNS[:4])}), and a table of acts says what one act contains. Write the '
+                         'views with gwt-books add and keep the acts table for gwt-sheet check')
+    head = [LOG_ALIASES.get(c, c) for c in folded]
     if not 4 <= len(head) <= len(COLUMNS) or head != list(COLUMNS[:len(head)]):  # an older log stops earlier
         raise SystemExit(f'{path}: not a gwt-books log: its first line has {len(head)} columns and a log of views '
                          f'starts with {", ".join(COLUMNS)} in that order (an older log may stop at {COLUMNS[3]} or '

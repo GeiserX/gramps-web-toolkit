@@ -23,6 +23,28 @@ class Relevo(unittest.TestCase):
     def add(self, image, date):
         self.run_books('add', '--book', 'DEMO-209/3', '--image', str(image), '--date', date)
 
+    def test_a_log_kept_with_the_names_a_lane_writes_is_read(self):
+        """Un registro que un lector lleva a mano dice libro, vista, año y notas: es el mismo registro."""
+        with open(self.log, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tvista\tanio\tnotas\nDEMO-209/3\t10\t1760-01\tprimer folio\n')
+        code, out = self.run_books('read-so-far', '--book', 'DEMO-209/3')
+        self.assertIn('last view read: image 10', out)
+
+    def test_a_year_column_with_an_accent_is_the_date(self):
+        """El registro dice año con tilde: el nombre se pliega antes de buscarlo, así que la tilde no lo esconde."""
+        with open(self.log, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tvista\taño\tnotas\nDEMO-209/3\t10\t1760-01\tprimer folio\n')
+        code, out = self.run_books('read-so-far', '--book', 'DEMO-209/3')
+        self.assertIn('last view read: image 10 (1760-01', out)
+
+    def test_a_table_of_acts_is_not_a_log_of_views(self):
+        """Una tabla de actas dice lo que contiene un acta, no qué imagen se leyó: se dice, no se adivina."""
+        with open(self.log, 'w', encoding='utf-8') as fh:
+            fh.write('vista\tanio\ttipo\tesposo\tesposa\tveredicto\nv0001\t1709\tboda\tAna\tLuis\tSI\n')
+        with self.assertRaises(SystemExit) as caught:
+            self.run_books('read-so-far', '--book', 'DEMO-209/3')
+        self.assertIn('this is a table of acts, not a log of views', str(caught.exception))
+
     def test_a_descending_book_is_navigated_backwards(self):
         self.add(10, '1760')
         self.add(50, '1720')

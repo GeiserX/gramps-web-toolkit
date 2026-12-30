@@ -78,6 +78,7 @@ def read_books(path):
     with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         lines = fh.read().splitlines()
     header = [fold(c).replace(' ', '_') for c in lines[0].split('\t')] if lines else []
+    header = [BOOK_ALIASES.get(c, c) for c in header]  # a lane's own names for the same columns
     pos = {name: header.index(name) for name in COLUMNS if name in header}
     for n, line in enumerate(lines[1:], 2):
         if not line.strip():
@@ -105,7 +106,20 @@ FILAS = ('persona', 'sosa', 'generacion', 'acta', 'parroquia', 'años', 'colecci
 FILA_ALIASES = {'nombre': 'persona', 'persona': 'persona', 'sosa': 'sosa', 'gen': 'generacion',
                 'generacion': 'generacion', 'acta': 'acta', 'parroquia': 'parroquia', 'anios': 'años',
                 'años': 'años', 'cote': 'coleccion', 'coleccion': 'coleccion', 'ark_vista1': 'visor',
-                'ark': 'visor', 'visor': 'visor'}
+                'ark': 'visor', 'visor': 'visor',
+                # the columns a reading lane already writes: the person is a couple, or one of its two sides
+                'persona_o_pareja': 'persona', 'pareja': 'persona', 'esposo': 'persona', 'esposa': 'persona',
+                'marido': 'persona', 'mujer': 'persona'}
+
+# The books sheet's own names first, then what a lane writes for the same thing
+BOOK_ALIASES = {'volumen': 'book', 'libro': 'book', 'tomo': 'book', 'parroquia': 'place', 'lugar': 'place',
+                'desde': 'first_year', 'hasta': 'last_year', 'from': 'first_year', 'to': 'last_year'}
+
+
+# The columns that name the person itself, and the ones that name one side of a couple: an explicit name wins, and
+# two sides with no name column is a file that does not say who it is about.
+NAME_COLUMNS = ('nombre', 'persona', 'persona_o_pareja', 'pareja')
+SPOUSE_COLUMNS = ('esposo', 'esposa', 'marido', 'mujer')
 
 
 def read_filas(path):
@@ -114,9 +128,19 @@ def read_filas(path):
     `ark_vista1`); a column it does not recognise is ignored. It returns the rows and how many come with no ark."""
     with open(path, encoding='utf-8-sig', newline='') as fh:
         head = [h.strip().lower() for h in fh.readline().rstrip('\n').split('\t')]
-        pos = {FILA_ALIASES[h]: i for i, h in enumerate(head) if h in FILA_ALIASES}
+        pos = {FILA_ALIASES[h]: i for i, h in enumerate(head) if h in FILA_ALIASES and FILA_ALIASES[h] != 'persona'}
+        named = [i for i, h in enumerate(head) if h in NAME_COLUMNS]
+        sides = [i for i, h in enumerate(head) if h in SPOUSE_COLUMNS]
+        if named:  # the person itself wins over one side of the couple, whatever the order of the columns
+            pos['persona'] = named[0]
+        elif len(sides) == 1:
+            pos['persona'] = sides[0]
+        elif len(sides) > 1:
+            raise SystemExit(f'{path}: {", ".join(head[i] for i in sides)} name two sides of a couple and there is '
+                             'no name column: give the person in one column (nombre, persona or persona_o_pareja)')
         if 'persona' not in pos:
-            raise SystemExit(f'{path}: want a header with a name column (nombre or persona)')
+            raise SystemExit(f'{path}: want a header with a name column (nombre, persona, persona_o_pareja, '
+                             'esposo or esposa)')
         rows, sin_ark = [], 0
         for line in fh:
             if not line.strip():
@@ -665,7 +689,9 @@ def run(args):
         for row in filas:
             print('\t'.join(row[name] or '-' for name in FILAS))
         if sin_ark:
-            print(f'gwt-book-queue: {sin_ark} row(s) without an ark: they cannot be opened as they are', file=sys.stderr)
+            print(f'gwt-book-queue: {sin_ark} row(s) without an ark: they cannot be opened as they are. Give the '
+                  'image to open in a column of its own (ark, ark_vista1 or visor); an ark written inside a note is '
+                  'not read', file=sys.stderr)
         return 0
     if not args.missing or not args.books:
         raise SystemExit('gwt-book-queue: want --missing and --books, or --filas')
