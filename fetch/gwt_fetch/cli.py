@@ -387,6 +387,15 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("index-locate", help="exact local index-to-image crosswalk; offline")
     s.add_argument("reference", help="local JSON: book, folio/face or page, source and checked date")
     s.add_argument("--mapping", help="optional exact local JSON mapping with explicit zero/one image base")
+    s = sub.add_parser("reconcile", help="the views a source declares against the files a folder holds; offline",
+                       description="Put the count a source declares (a number, or a saved answer that carries "
+                                   "counts.media) beside the views a folder holds, and name the views in between. A "
+                                   "file counts as a view when its name starts with four or more digits and an "
+                                   "underscore; the downloader's .part files and empty files are not views. Exit 0 "
+                                   "complete, 1 missing views, 2 error.")
+    s.add_argument("count", help="the declared number of views, or a saved JSON that carries counts.media")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--json", action="store_true")
     leads.add_parser(sub)
     catalogo_fuentes.add_parser(sub)
     return p
@@ -449,6 +458,9 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "locate":
         from . import locate
         return locate.run(args)
+    if args.cmd == "reconcile":
+        from . import gaps
+        return gaps.run(args)
     if args.cmd == "iiif" and (args.count or args.probe) and not args.image_base:
         p.error("--count and --probe need --image-base")
     if args.cmd == "iiif" and args.count and args.probe:

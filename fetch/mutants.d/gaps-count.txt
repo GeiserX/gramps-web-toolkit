@@ -1,0 +1,6 @@
+# gaps: an empty file is not a view, the last declared view counts, and a gap is not silence
+gwt_fetch/gaps.py | if not match or path.suffix in TEMPORARY or not path.is_file() or path.stat().st_size == 0: | if not match or path.suffix in TEMPORARY or not path.is_file(): | an empty file counts as a view that was downloaded
+gwt_fetch/gaps.py | missing = [number for number in range(1, count + 1) if number not in got] | missing = [number for number in range(1, count) if number not in got] | the last view the source declares is never reported missing
+gwt_fetch/gaps.py | extra = sorted(number for number in got if number > count) | extra = sorted(number for number in got if number >= count) | the last view of the unit is called an extra one
+gwt_fetch/gaps.py | if missing: | if False: | a folder with views missing exits as if it were complete
+gwt_fetch/gaps.py | if not match or path.suffix in TEMPORARY or not path.is_file() or path.stat().st_size == 0: | if not match or not path.is_file() or path.stat().st_size == 0: | a half-downloaded .part file counts as a view
