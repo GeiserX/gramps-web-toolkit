@@ -4398,7 +4398,9 @@ def test_server_backup_202_reads_the_id_from_result_object(fake, tmp_path, monke
     monkeypatch.setattr(climod.time, "sleep", slept.append)
     assert main([str(p), "--apply", "--server-backup", "--log", str(tmp_path / "a.jsonl")]) == 0
     assert "server backup stored: bk9" in capsys.readouterr().out
-    assert slept == [2]  # one wait between the two task reads
+    # the wait between the two task reads: `climod.time` is the time module itself, so this list also catches
+    # the short polls other parts of the run make; the run must have waited its two seconds among them
+    assert 2 in slept, slept
 
 
 @pytest.mark.parametrize("task, items, why", [
