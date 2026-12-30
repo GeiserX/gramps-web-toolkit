@@ -1,0 +1,6 @@
+# gwt-mcp: una escritura sin permiso no pasa, una ruta fuera de las raices no pasa, un argumento de mas no pasa
+gwt_mcp.py | if not allow_write: | if False: | una escritura pasa sin --allow-write
+gwt_mcp.py | if not any(resolved == root or root in resolved.parents for root in roots): | if False: | una ruta fuera de las raices se lee
+gwt_mcp.py | unknown = set(arguments) - set(tool["schema"]) | unknown = set() | un argumento que la herramienta no declara pasa
+gwt_mcp.py | if request_id is None:  # a notification: the protocol asks for no answer | if False:  # a notification: the protocol asks for no answer | una notificacion recibe respuesta
+gwt_mcp.py | if name not in TOOLS: | if False: | una herramienta que no existe se ejecuta
