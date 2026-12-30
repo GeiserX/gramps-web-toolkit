@@ -167,25 +167,41 @@ def mosaic(args) -> int:
 
 
 def find_offset(first, second) -> int:
-    """The row of `first` where `second` begins: the one place where the shared rows match, or an error."""
+    """The row of `first` where `second` begins: the one place where the shared rows match, or an error saying why not."""
     from PIL import Image, ImageChops, ImageStat
     width = min(first.width, 300)
     a = first.convert("L").resize((width, first.height), Image.BILINEAR)
     b = second.convert("L").resize((width, second.height), Image.BILINEAR)
+    if min(a.height, b.height) < MIN_OVERLAP:
+        raise SystemExit(f"gwt-fetch stitch: the screenshots are {a.height} and {b.height} rows tall, and a join "
+                         f"needs {MIN_OVERLAP} shared rows; give --offset N (the row of the first screenshot where "
+                         f"the second begins)")
     scores = []
+    blank = 0
     for off in range(max(0, a.height - b.height), a.height - MIN_OVERLAP + 1):
         shared = a.height - off
         top, bottom = a.crop((0, off, width, a.height)), b.crop((0, 0, width, shared))
         if ImageStat.Stat(top).stddev[0] < 5:  # blank paper matches anywhere
+            blank += 1
             continue
         scores.append((ImageStat.Stat(ImageChops.difference(top, bottom)).mean[0], off))
-    if scores:
-        best, offset = min(scores)
-        rivals = [s for s, o in scores if abs(o - offset) > 2]
-        if best <= MAX_DIFF and (not rivals or min(rivals) > best * 1.5 + 1):
-            return offset
-    raise SystemExit("gwt-fetch stitch: no single overlap found; give --offset N (the row of the first "
-                     "screenshot where the second begins)")
+    if not scores:
+        raise SystemExit(f"gwt-fetch stitch: every band the two screenshots can share is blank paper, which matches "
+                         f"anywhere ({blank} rows tried); give --offset N (the row of the first screenshot where the "
+                         f"second begins)")
+    best, offset = min(scores)
+    rivals = [score for score, row in scores if abs(row - offset) > 2]
+    if best <= MAX_DIFF and (not rivals or min(rivals) > best * 1.5 + 1):
+        return offset
+    if best > MAX_DIFF:
+        raise SystemExit(f"gwt-fetch stitch: the best shared band differs by {best:.1f} grey levels, over the "
+                         f"{MAX_DIFF} a join allows, so these are not two views of one act; give --offset N (the row "
+                         f"of the first screenshot where the second begins)")
+    rival = min(rivals)
+    row = [r for score, r in scores if score == rival and abs(r - offset) > 2][0]
+    raise SystemExit(f"gwt-fetch stitch: two bands match about as well ({best:.1f} at row {offset}, {rival:.1f} "
+                     f"at row {row}), so the join is not unique; give --offset N (the row of the first screenshot "
+                     f"where the second begins)")
 
 
 def stitch(args) -> int:
