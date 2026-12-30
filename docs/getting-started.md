@@ -72,7 +72,7 @@ Every request to Gramps Web carries a User-Agent, as the Gramps Web maintainer a
 gramps-web-toolkit/<version> (gwt-apply; +https://github.com/GeiserX/gramps-web-toolkit)
 ```
 
-`gwt-check` sends the same with `gwt-check`. A server admin can tell the toolkit apart from the web app and from other scripts in the logs. The version is `0+checkout` when a tool runs from a clone without being installed.
+`gwt-check` sends the same with `gwt-check`. A server admin can tell the toolkit apart from the web app and from other scripts in the logs. The version is `0+checkout` when a tool runs from a clone without being installed, and it carries the commit it is on (`0+checkout+g1a2b3c4`), so an agent can say which version it is running.
 
 ## First run
 

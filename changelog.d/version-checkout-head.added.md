@@ -1,0 +1,1 @@
+- A tool running from a source checkout now reports the commit it is on (`0+checkout+g1a2b3c4`) instead of a bare `0+checkout`, so an agent or a server can say which version it runs; a copy without a git directory still says only `0+checkout`.
