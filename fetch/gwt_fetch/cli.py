@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, crop, coverage, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, straighten, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, crop, coverage, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, replay, straighten, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -373,6 +373,14 @@ def parser() -> argparse.ArgumentParser:
                    help="one escaped Python regex with case-insensitive (?i); fold input accents with "
                         "gwt_fetch.names.fold (NFKD, lowercase, remove combining marks) before matching")
 
+    s = sub.add_parser("replay", help="cut a folder's pieces again from their sources and compare the bytes; offline",
+                       description="Replay the crops a folder's manifest.tsv records: read the source, the box and the "
+                                   "recipe from the row, cut the piece again, and say whether the same bytes come back. It "
+                                   "also checks that the source still holds the pixels it held and that the piece on disk is "
+                                   "the one the row recorded. A piece cut from another piece is not replayed. Exit 0 every "
+                                   "piece the same, 1 anything else, 2 error.")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+
     s = sub.add_parser("coverage", help="which views of a register a sweep read and which it missed; offline")
     s.add_argument("total", type=int, help="number of views in the register")
     s.add_argument("--read", action="append", help="views read, e.g. 1-5,9,12-; may be repeated")
@@ -516,6 +524,9 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "reconcile":
         from . import gaps
         return gaps.run(args)
+    if args.cmd == "replay":
+        from . import replay
+        return replay.run(args, None)
     if args.cmd == "iiif" and (args.count or args.probe) and not args.image_base:
         p.error("--count and --probe need --image-base")
     if args.cmd == "iiif" and args.count and args.probe:

@@ -214,6 +214,18 @@ def develop(piece, how):
     return piece
 
 
+def piece_bytes(im, box, how) -> bytes:
+    """The bytes of one piece: the recipe applied to the box of im, saved as the JPEG a row records.
+
+    `replay` cuts a piece again through this same function, so a piece and its replay cannot differ by the
+    way each of them was written.
+    """
+    buf = io.BytesIO()
+    x, y, w, h = box
+    develop(im.crop((x, y, x + w, y + h)), how).save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
 def run(args, client=None) -> int:
     try:
         from PIL import Image
@@ -265,9 +277,7 @@ def run(args, client=None) -> int:
                 print(f"aumento {view_width / w:.1f}x (recorte de {w} px a {view_width}): {stem}", file=sys.stderr)
                 if store.done(stem, label, url, row.get("manifest_url", "")):
                     continue
-                piece = develop(im.crop((x, y, x + w, y + h)), how)
-                buf = io.BytesIO()
-                piece.save(buf, "JPEG", quality=92)
-                p = store.write(stem, [buf.getvalue()], "image/jpeg", label, url, row.get("manifest_url", ""))
+                p = store.write(stem, [piece_bytes(im, (x, y, w, h), how)], "image/jpeg", label, url,
+                                row.get("manifest_url", ""))
                 print(p)
     return 0

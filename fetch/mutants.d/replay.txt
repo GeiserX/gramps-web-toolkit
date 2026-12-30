@@ -1,0 +1,2 @@
+gwt_fetch/replay.py | if sha256_file(source) != row["source_sha"]: | if False: | a source that no longer holds the pixels the row recorded is never replayed as if it did
+gwt_fetch/replay.py | if row["sha256"] and sha256_file(piece) != row["sha256"]: | if False: | a piece that is not the one the row recorded is named, not replayed

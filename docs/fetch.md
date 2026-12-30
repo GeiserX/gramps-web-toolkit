@@ -549,6 +549,19 @@ gwt-fetch coverage 240 --dir /tmp/reg              # files named NNNN_label.jpg 
 - It prints how many views were read, which ranges are missing, and a warning when every missing view is even (or odd) and every other one was read.
 - Exit 0 when every view was read, 1 when some are missing, 2 for a bad number, a view outside `1-total`, a backwards range or no `--read`/`--dir`.
 - `--dir` counts only non-empty files whose name starts with four or more digits and an underscore, leaving out the downloader's `.part` files. It does not check that a file is a complete image.
+## `replay`: a folder's pieces cut again from their sources
+
+A crop row records everything needed to make the piece again: the source file, the box in its pixels, the recipe in the piece's name and the checksum of both. That is what makes a cited crop auditable, so `replay` does it: it takes each crop row of a folder's `manifest.tsv`, reads the source, the box and the recipe from the row, cuts the piece again, and says whether the same bytes come back. Offline; needs Pillow.
+
+```
+gwt-fetch replay --dir /tmp/reg
+```
+
+- Each piece gets one line: `same bytes`, `same pixels, different bytes` (the same picture written by another encoder), `different pixels`, `piece changed` (the file is not the piece the row recorded), `source changed` (the source no longer holds the pixels the row recorded, or the box now reaches past it), `no source`, or `not replayable`.
+- A piece cut from another piece is not replayed: its box is recorded in the root image's pixels, and the box of its parent in its own. Saying so is the honest answer.
+- The last line counts the pieces replayed byte for byte.
+- Exit 0 when every replayable piece came back byte for byte, 1 when one did not, 2 for a missing folder, a folder with no crop row or no Pillow.
+
 
 ## `notarial-plan`: local catalogue research chain
 
