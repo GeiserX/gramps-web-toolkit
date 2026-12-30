@@ -1,0 +1,1 @@
+CI cancels the runs still queued for a branch's previous head, so a lane's next commit no longer waits behind its own superseded runs; a push to main and the nightly run are never cancelled, because they are the record a merge is checked against.

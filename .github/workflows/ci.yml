@@ -11,6 +11,14 @@ on:
 permissions:
   contents: read
 
+# A new commit on a branch makes the runs still queued for its previous head pointless: they hold a
+# runner for a tree nobody will merge. Cancelling them per head branch is what keeps the queue for
+# work that can still land. A push to main and the nightly run are never cancelled: they are the
+# record a merge is checked against, and they do not compete with a lane's next push.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   python:
     runs-on: ubuntu-latest
