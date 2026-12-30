@@ -8,6 +8,7 @@ import argparse, collections
 import datetime
 import json
 import os
+import re
 import sys
 import unicodedata
 import gwt_books as B
@@ -106,6 +107,8 @@ FILAS = ('persona', 'sosa', 'generacion', 'acta', 'parroquia', 'años', 'colecci
 FILA_ALIASES = {'nombre': 'persona', 'persona': 'persona', 'sosa': 'sosa', 'gen': 'generacion',
                 'generacion': 'generacion', 'acta': 'acta', 'parroquia': 'parroquia', 'anios': 'años',
                 'años': 'años', 'cote': 'coleccion', 'coleccion': 'coleccion', 'ark_vista1': 'visor',
+                # the window of years as the lanes name it
+                'tramo': 'años', 'anos': 'años', 'periodo': 'años', 'year_range': 'años',
                 'ark': 'visor', 'visor': 'visor',
                 # the columns a reading lane already writes: the person is a couple, or one of its two sides
                 'persona_o_pareja': 'persona', 'pareja': 'persona', 'esposo': 'persona', 'esposa': 'persona',
@@ -353,16 +356,54 @@ def queue_rows(missing, books, log, copies=None):
             continue
         chosen, _ = drop_copies(candidates(books, person), copies)
         for book in chosen:
-            if book['kind'] == 'image':
-                image, why = next_image(log, book, year)
-            else:  # an index or a transcription is searched by name: no image to open
-                image, why = None, 'search the name here first'
+            image, why = folio_target(log, book, year)
             rows.append(dict(kind=book['kind'], person=person['person'], generation=person['generation'], missing='+'.join(applicable_missing(book, person)),
                              priority=person['priority'], year=year, book=book['book'], image=image, why=why,
                              fecha=provenance(person['hint'].get('rule')),
                              porque=RULE_TEXT.get(person['hint'].get('rule'), '-'),
                              lugar=person['hint'].get('place') or ''))
     return rows, no_year
+
+
+def year_window(text):
+    """The window of years a reading lane writes in its own column: `1710-1715`, `1710`, `c. 1710`, `1710/15`.
+    The first year is where the book is looked up and the last one only says how wide the window is, so a row with
+    no four-digit year is a row with no window and is not guessed."""
+    years = [int(y) for y in re.findall(r'\b(1[5-9]\d\d|20\d\d)\b', text or '')]
+    if not years:
+        return None
+    return years[0], years[-1]
+
+
+def rows_from_filas(filas, books, log, copies=None):
+    """The folios to open for a reading lane's own table. The lane brings the person, the parish and the window of
+    years; the sheet says which book covers that window in that parish; the log says where the reading of that book
+    stopped. A row with no window, and a window no book covers, come back apart and are named, never queued blind."""
+    copies = copies or {}
+    mark_coverage(books, log)
+    rows, no_year, no_book, no_parish = [], [], [], []
+    for fila in filas:
+        window = year_window(fila.get('años') or '')
+        if not window:
+            no_year.append(fila['persona'])
+            continue
+        year, place = window[0], fila.get('parroquia') or ''
+        if not place.strip():  # sin parroquia no hay libro que elegir, y adivinarlo abre el libro de otro
+            no_parish.append(fila['persona'])
+            continue
+        chosen, _ = drop_copies([b for b in books if covers(b, year)
+                                 and place_verdict(b['place'], place)[0] == 'accept'], copies)
+        if not chosen:
+            no_book.append((fila['persona'], year, place))
+            continue
+        for book in chosen:
+            image, why = folio_target(log, book, year)
+            rows.append(dict(kind=book['kind'], person=fila['persona'],
+                             generation=fila.get('generacion') or None,
+                             missing=fila.get('acta') or '-', priority=0, year=year, book=book['book'],
+                             image=image, why=why, fecha=provenance(''),
+                             porque="la ventana del carril (%s)" % (fila.get('años') or ''), lugar=place))
+    return rows, no_year, no_book, no_parish
 
 
 def folio_rows(rows):
@@ -676,43 +717,118 @@ def apply_portadas(books, portadas, exigir=False, incompletas=None):
     return kept, sin, contradicen
 
 
-def run(args):
-    warning = _stale_line()
-    if warning:
-        print(warning, file=sys.stderr)
-    if isinstance(getattr(args, 'filas', None), str):
-        filas, sin_ark = read_filas(args.filas)
-        if args.json:
-            print(json.dumps(dict(rows=filas, without_view=sin_ark), ensure_ascii=False, indent=2))
-            return 0
-        print('\t'.join(FILAS))
-        for row in filas:
-            print('\t'.join(row[name] or '-' for name in FILAS))
-        if sin_ark:
-            print(f'gwt-book-queue: {sin_ark} row(s) without an ark: they cannot be opened as they are. Give the '
-                  'image to open in a column of its own (ark, ark_vista1 or visor); an ark written inside a note is '
-                  'not read', file=sys.stderr)
-        return 0
-    if not args.missing or not args.books:
-        raise SystemExit('gwt-book-queue: want --missing and --books, or --filas')
-    with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        missing = json.load(fh)
+def folio_target(log, book, year):
+    """The view to open for a book and a year, and why: an index or a transcription is searched by name, so it has
+    no image to open."""
+    if book['kind'] == 'image':
+        return next_image(log, book, year)
+    return None, 'search the name here first'
+
+
+def ready_from_rows(rows, books, log, arks=None, desde_ultima=False, exigir_relevo=False):
+    """The `--ready` list for a set of queue rows, with the relay of a stopped route: the view where the reading
+    stopped is opened again instead of skipped. Shared by `--ready` and `--desde-filas`, so both hand out the same
+    folio for the same rows."""
+    last = last_views(log)
+    stopped = stopped_views(log)
+    resume = {book: view for book, (view, _note) in stopped.items()}
+    for row in rows:  # la vista donde se paro la lectura se retoma, no se salta a la siguiente
+        if row['book'] in resume:
+            row['image'] = resume[row['book']]
+            row['why'] = 'se retoma: ' + stopped[row['book']][1]
+    _, skipped = pending_folios(folio_rows(rows), last, resume)
+    ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log), resume=resume,
+                       arks=arks)
+    if exigir_relevo is True:
+        ready, sin_relevo = relay_gate(ready, last, last_notes(log))
+        if sin_relevo:
+            print(f'gwt-book-queue: {len(sin_relevo)} folio(s) held back, {NO_RELAY}', file=sys.stderr)
+    if skipped and not desde_ultima:
+        print(f'gwt-book-queue: {skipped} folio(s) already read stay out of the list; --desde-ultima shows them',
+              file=sys.stderr)
+    return ready
+
+
+def apply_limit(ready, limite):
+    """The next N folios. A limit below 1 is an input error and returns None."""
+    if isinstance(limite, int):
+        if limite < 1:
+            print('gwt-book-queue: --limite has to be 1 or more', file=sys.stderr)
+            return None
+        ready = ready[:limite]
+    return ready
+
+
+def run_desde_filas(args):
+    """`--desde-filas`: the folios to open, built from a reading lane's own table plus the books sheet, without the
+    JSON of `gwt report missing-acts`. The lane brings the person, the parish and the window of years; the sheet says
+    which book covers them; the log says where the reading stopped, so the folio to open is the next one and a route
+    that stopped is resumed instead of reopened. `--ready` keeps its output and its inputs unchanged."""
+    if not isinstance(getattr(args, 'books', None), str):
+        print('gwt-book-queue: --desde-filas needs --books: the lane brings the parish and the window of years, and '
+              'the sheet says which book covers them', file=sys.stderr)
+        return 2
+    refused = [flag for flag in ('json', 'por_persona', 'queue_jsonl', 'revisado')
+               if getattr(args, flag, False) is True or isinstance(getattr(args, flag, None), str)]
+    if refused:
+        names = ', '.join('--' + flag.replace('_', '-') for flag in refused)
+        print(f'gwt-book-queue: {names} do not apply with --desde-filas: it prints the ready list from a lane table '
+              'and the books sheet, so ask for --json, --por-persona, --queue-jsonl or --revisado with --ready',
+              file=sys.stderr)
+        return 2
+    filas, sin_ark = read_filas(args.filas)
     books = read_books(args.books)
+    books, code = books_with_portadas(books, args)
+    if code is not None:
+        return code
+    log = B.read_log(args.log or 'libros.tsv')
+    rows, no_year, no_book, no_parish = rows_from_filas(filas, books, log, book_copies(args.books))
+    ready = ready_from_rows(rows, books, log, arks=book_arks(args.books),
+                            desde_ultima=getattr(args, 'desde_ultima', False) is True,
+                            exigir_relevo=getattr(args, 'exigir_relevo', False))
+    ready = apply_limit(ready, getattr(args, 'limite', None))
+    if ready is None:
+        return 2
+    if sin_ark:
+        print(f'gwt-book-queue: {sin_ark} row(s) of the lane bring no ark: the view comes from the book and the log, '
+              'not from the row', file=sys.stderr)
+    if no_year:
+        print(f'gwt-book-queue: {len(no_year)} row(s) with no window of years, left out: '
+              f'{", ".join(no_year[:5])}', file=sys.stderr)
+    if no_parish:
+        print(f'gwt-book-queue: {len(no_parish)} row(s) with no parish, left out: the parish is what picks the book, '
+              f'and a row without one would open another parish\'s book: {", ".join(no_parish[:5])}', file=sys.stderr)
+    if no_book:
+        for name, year, place in no_book[:5]:
+            print(f'gwt-book-queue: no book covers {year} in {place or "(no parish)"}: {name} stays out',
+                  file=sys.stderr)
+        if len(no_book) > 5:
+            print(f'gwt-book-queue: {len(no_book) - 5} more row(s) with no book in the sheet', file=sys.stderr)
+    print('\t'.join(READY))
+    for row in ready:
+        print('\t'.join(str(row.get(k, '-')) for k in READY))
+    return 0
+
+
+def books_with_portadas(books, args):
+    """The sheet's books with the parish and the years their title page itself says, and the notes the run has
+    to make about them: a page that contradicts the sheet wins, and a book with no page keeps the label's
+    years unless `--exigir-portada` holds it back. Returns (books, exit code or None)."""
     exigir_portada = getattr(args, 'exigir_portada', False) is True
     portadas_path = getattr(args, 'portadas', None)
     if exigir_portada and not isinstance(portadas_path, str):
         print('gwt-book-queue: --exigir-portada needs --portadas STATE: the title page record lives in the gwt-sweep '
               'state', file=sys.stderr)
-        return 2
+        return books, 2
     if isinstance(portadas_path, str):
         try:
             portadas, incompletas = read_portadas(portadas_path)
         except OSError as exc:
             print(f'gwt-book-queue: {exc}', file=sys.stderr)
-            return 2
+            return books, 2
         except ValueError as exc:
             print(f'gwt-book-queue: {portadas_path}: {exc}', file=sys.stderr)
-            return 2
+            return books, 2
         if incompletas:
             names = ', '.join('%s (no %s)' % (b, '/'.join(m)) for b, m in list(incompletas.items())[:5])
             left_out = 'left out of the queue; ' if exigir_portada else ''
@@ -733,6 +849,40 @@ def run(args):
             else:
                 print(f'gwt-book-queue: {len(sin_portada)} book(s) with no title page recorded ({names}): their '
                       f'years are the catalogue label\'s', file=sys.stderr)
+    return books, None
+
+
+def run(args):
+    warning = _stale_line()
+    if warning:
+        print(warning, file=sys.stderr)
+    if getattr(args, 'desde_filas', False) is True:
+        if isinstance(getattr(args, 'filas', None), str):
+            return run_desde_filas(args)
+        print('gwt-book-queue: --desde-filas needs --filas FILE: the lane table is what says who and which parish',
+              file=sys.stderr)
+        return 2
+    if isinstance(getattr(args, 'filas', None), str):
+        filas, sin_ark = read_filas(args.filas)
+        if args.json:
+            print(json.dumps(dict(rows=filas, without_view=sin_ark), ensure_ascii=False, indent=2))
+            return 0
+        print('\t'.join(FILAS))
+        for row in filas:
+            print('\t'.join(row[name] or '-' for name in FILAS))
+        if sin_ark:
+            print(f'gwt-book-queue: {sin_ark} row(s) without an ark: they cannot be opened as they are. Give the '
+                  'image to open in a column of its own (ark, ark_vista1 or visor); an ark written inside a note is '
+                  'not read', file=sys.stderr)
+        return 0
+    if not args.missing or not args.books:
+        raise SystemExit('gwt-book-queue: want --missing and --books, or --filas')
+    with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        missing = json.load(fh)
+    books = read_books(args.books)
+    books, code = books_with_portadas(books, args)
+    if code is not None:
+        return code
     log = B.read_log(args.log or 'libros.tsv')
     rows, no_year = queue_rows(missing, books, log, book_copies(args.books))
     repeated = sorted(pid for pid, n in collections.Counter(
@@ -782,17 +932,8 @@ def run(args):
         last = last_views(log)
         stopped = stopped_views(log)
         resume = {book: view for book, (view, _note) in stopped.items()}
-        for row in rows:  # la vista donde se paro la lectura se retoma, no se salta a la siguiente
-            if row['book'] in resume:
-                row['image'] = resume[row['book']]
-                row['why'] = 'se retoma: ' + stopped[row['book']][1]
-        _, skipped = pending_folios(folio_rows(rows), last, resume)
-        ready = ready_rows(rows, books, last, solo_pendientes=not desde_ultima, notes=last_notes(log),
-                           resume=resume, arks=book_arks(args.books))
-        if getattr(args, 'exigir_relevo', False) is True:
-            ready, sin_relevo = relay_gate(ready, last, last_notes(log))
-            if sin_relevo:
-                print(f'gwt-book-queue: {len(sin_relevo)} folio(s) held back, {NO_RELAY}', file=sys.stderr)
+        ready = ready_from_rows(rows, books, log, arks=book_arks(args.books), desde_ultima=desde_ultima,
+                                exigir_relevo=getattr(args, 'exigir_relevo', False))
         if isinstance(getattr(args, 'revisado', None), str):
             with open(args.revisado, encoding='utf-8') as fh:  # skipcq: PTC-W6004
                 try:
@@ -832,14 +973,9 @@ def run(args):
             ready = [dict(row, persona=person, acta=acts.get((person, row['libro'])) or '-',
                           generacion=generation_label(generations.get(person)))
                      for person, row in per_person(ready)]
-        if isinstance(limite, int):
-            if limite < 1:
-                print('gwt-book-queue: --limite has to be 1 or more', file=sys.stderr)
-                return 2
-            ready = ready[:limite]
-        if skipped and not desde_ultima:
-            print(f'gwt-book-queue: {skipped} folio(s) already read stay out of the list; --desde-ultima shows them',
-                  file=sys.stderr)
+        ready = apply_limit(ready, limite)
+        if ready is None:
+            return 2
         header = READY + (('revisado',) if isinstance(getattr(args, 'revisado', None), str) else ())
         print('\t'.join(header))
         for row in ready:
@@ -908,6 +1044,11 @@ def main(argv=None):
     p.add_argument('--fuente', default='', help='with --queue-jsonl, the source a lane claims these folios for')
     p.add_argument('--por-persona', action='store_true', dest='por_persona',
                    help='with --ready, one line per person (their first folio to open) instead of one per folio')
+    p.add_argument('--desde-filas', action='store_true', dest='desde_filas',
+                   help='with --filas and --books, print the folios to open for the lane table: the book that covers '
+                        'its parish and window of years, and the view the log says comes next (a route that stopped '
+                        'is resumed, not reopened). It does not need the JSON of gwt report missing-acts, and it '
+                        'leaves --ready as it is')
     p.add_argument('--filas', help='a list of folios already prepared (nombre, sosa, gen, acta, parroquia, anios, '
                                    'cote, ark_vista1): printed as it comes, with its ark, and the rows without one are counted')
     return run(p.parse_args(argv))

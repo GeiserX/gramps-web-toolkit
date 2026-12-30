@@ -1,0 +1,7 @@
+gwt_book_queue.py |     return years[0], years[-1] |     return years[-1], years[0] | a lane's window of years is read backwards and the book is looked up in its last year
+gwt_book_queue.py |         window = year_window(fila.get('años') or '') |         window = None | a lane table with its window of years is queued as if it had none
+gwt_book_queue.py |         if not chosen: |         if False: | a window no book covers is queued blind instead of left out and named
+gwt_book_queue.py |     if not isinstance(getattr(args, 'books', None), str): |     if False: | --desde-filas without the books sheet carries on and queues nothing
+gwt_book_queue.py | year, place = window[0], fila.get('parroquia') or '' | year, place = window[0], '' | a lane's parish is dropped and a book of another parish covers its window
+gwt_book_queue.py | if not place.strip():  # sin parroquia no hay libro que elegir, y adivinarlo abre el libro de otro | if False:  # sin parroquia no hay libro que elegir, y adivinarlo abre el libro de otro | a lane row with no parish is queued against the first book of the sheet
+gwt_book_queue.py | if refused: | if False: | --json, --por-persona, --queue-jsonl and --revisado are accepted with --desde-filas and silently ignored

@@ -1127,3 +1127,159 @@ def test_a_single_side_of_a_couple_names_the_person(tmp_path):
     path.write_text('esposa\tacta\nAna\tmatrimonio\n', encoding='utf-8')
     rows, _ = Q.read_filas(str(path))
     assert rows[0]['persona'] == 'Ana'
+
+
+def _lane_files(tmp_path, filas, books_rows=None, log_lines=None):
+    lane = tmp_path / 'carril.tsv'
+    lane.write_text('carril\tpersona_o_pareja\tsosa\tparroquia\ttramo\testado\n' + ''.join(l + '\n' for l in filas),
+                    encoding='utf-8')
+    sheet = tmp_path / 'books.tsv'
+    sheet.write_text(HEADER + ''.join('\t'.join(r) + '\n' for r in (books_rows or [])), encoding='utf-8')
+    log = tmp_path / 'libros.tsv'
+    log.write_text(LOG_HEADER + ''.join(l + '\n' for l in (log_lines or [])), encoding='utf-8')
+    return lane, sheet, log
+
+
+def test_a_lane_table_and_a_sheet_give_the_folio_to_open(tmp_path, capsys):
+    # el carril trae persona, parroquia y tramo; la hoja dice que libro los cubre; el folio sale con su libro y su vista
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tA. Ruiz y M. Pons\t1\tVillazul\t1710-1715\tbuscada'],
+        [('Villazul casados', 'Villazul', '1709', '1723', '176')],
+        ['Villazul casados\t41\t1711-05-12\t\t', 'Villazul casados\t70\t1719-06-03\t\t'])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log),
+                   '--desde-ultima'])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines()[0] == '\t'.join(Q.READY)
+    cells = dict(zip(Q.READY, out.splitlines()[1].split('\t')))
+    assert cells['persona'] == 'A. Ruiz y M. Pons'
+    assert cells['coleccion'] == 'Villazul casados'
+    assert cells['vista'] != '-', 'el folio dice que vista abrir'
+    assert 'no ark' in err, 'la fila del carril no trae ark y el aviso lo dice'
+
+
+def test_a_window_no_book_covers_leaves_the_row_out_and_names_it(tmp_path, capsys):
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tB. Sanz y C. Mora\t2\tZorvalo\t1695-1700\tbuscada'],
+        [('Villazul casados', 'Villazul', '1709', '1723', '176')],
+        [])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines() == ['\t'.join(Q.READY)], 'sin libro no hay folio'
+    assert 'no book covers 1695 in Zorvalo' in err
+
+
+def test_a_row_with_no_window_of_years_is_left_out(tmp_path, capsys):
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tC. Villazul\t3\tVillazul\t-\tbuscada'],
+        [('Villazul casados', 'Villazul', '1709', '1723', '176')],
+        [])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines() == ['\t'.join(Q.READY)]
+    assert 'no window of years' in err
+
+
+def test_a_stopped_reading_is_resumed_where_it_stopped(tmp_path, capsys):
+    # parada: la siguiente lectura de ese libro empieza en la vista donde se paro, no en la que tocaria por fecha
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tD. Villazul y E. Zorvalo\t4\tVillazul\t1718-1722\tbuscada'],
+        [('Villazul casados', 'Villazul', '1709', '1723', '176')],
+        ['Villazul casados\t43\t1712-01-20\tparada: sigo en la 44\t'])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    cells = dict(zip(Q.READY, out.splitlines()[1].split('\t')))
+    assert cells['vista'] == '43', 'se retoma la vista donde se paro'
+    assert cells['retomar'].startswith('parada:')
+
+
+def test_without_relevo_the_gate_holds_the_folio_back(tmp_path, capsys):
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tD. Villazul y E. Zorvalo\t4\tVillazul\t1718-1722\tbuscada'],
+        [('Villazul casados', 'Villazul', '1709', '1723', '176')],
+        ['Villazul casados\t43\t1712-01-20\t\t', 'Villazul casados\t70\t1719-06-03\t\t'])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log),
+                   '--desde-ultima', '--exigir-relevo'])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines() == ['\t'.join(Q.READY)]
+    assert 'held back' in err
+
+
+def test_desde_filas_without_the_sheet_says_what_it_needs(tmp_path, capsys):
+    lane, _sheet, _log = _lane_files(tmp_path, ['N5\tA. Ruiz\t1\tVillazul\t1710-1715\tbuscada'])
+    code = Q.main(['--filas', str(lane), '--desde-filas'])
+    out, err = capsys.readouterr()
+    assert code == 2
+    assert out == ''
+    assert '--desde-filas needs --books' in err
+
+
+def test_desde_filas_without_the_lane_table_says_what_it_needs(capsys):
+    code = Q.main(['--desde-filas'])
+    out, err = capsys.readouterr()
+    assert code == 2
+    assert '--desde-filas needs --filas FILE' in err
+
+
+def test_the_plain_filas_output_is_unchanged(tmp_path, capsys):
+    # --filas solo sigue imprimiendo su tabla: --desde-filas no le cambia nada
+    lane, _sheet, _log = _lane_files(tmp_path, ['N5\tA. Ruiz\t1\tVillazul\t1710-1715\tbuscada'])
+    code = Q.main(['--filas', str(lane)])
+    out, _err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines()[0] == 'persona\tsosa\tgeneracion\tacta\tparroquia\taños\tcoleccion\tvisor'
+
+
+def test_a_lane_window_reads_the_years_it_writes():
+    assert Q.year_window('1710-1715') == (1710, 1715)
+    assert Q.year_window('c. 1778-1780') == (1778, 1780)
+    assert Q.year_window('1710/15')[0] == 1710, 'un tramo abreviado vale por su primer ano entero'
+    assert Q.year_window('-') is None
+    assert Q.year_window('sin fecha') is None
+
+def test_a_lane_row_with_no_parish_is_left_out_and_named(tmp_path, capsys):
+    # sin parroquia no hay libro que elegir: la fila queda fuera y se nombra, no se abre el libro de otra parroquia
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tE. Villazul\t5\t\t1710-1715\tbuscada'],
+        [('Villazul casados', 'Villazul', '1709', '1723', '176')],
+        ['Villazul casados\t41\t1711-05-12\t\t'])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines() == ['\t'.join(Q.READY)], 'sin parroquia no se ofrece ningun folio'
+    assert 'with no parish, left out' in err
+
+
+def test_a_book_of_unknown_place_does_not_serve_a_lane_row(tmp_path, capsys):
+    # un libro sin lugar no vale para una fila que si trae parroquia: podria ser de otra
+    lane, sheet, log = _lane_files(
+        tmp_path,
+        ['N5\tA. Ruiz\t1\tVillazul\t1710-1715\tbuscada'],
+        [('sin lugar', '', '1709', '1723', '176')],
+        [])
+    code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out.splitlines() == ['\t'.join(Q.READY)]
+    assert 'no book covers 1710 in Villazul' in err
+
+
+def test_the_flags_of_ready_are_refused_with_desde_filas(tmp_path, capsys):
+    lane, sheet, log = _lane_files(tmp_path, ['N5\tA. Ruiz\t1\tVillazul\t1710-1715\tbuscada'],
+                                   [('Villazul casados', 'Villazul', '1709', '1723', '176')], [])
+    for flag in ('--json', '--por-persona', '--queue-jsonl'):
+        code = Q.main(['--filas', str(lane), '--desde-filas', '--books', str(sheet), '--log', str(log), flag])
+        out, err = capsys.readouterr()
+        assert code == 2, flag
+        assert out == '', flag
+        assert 'do not apply with --desde-filas' in err
