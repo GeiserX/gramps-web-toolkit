@@ -406,6 +406,7 @@ Nothing is overwritten, and the command refuses rather than risk it: `--out` poi
 gwt-fetch quality --folder /tmp/reg
 gwt-fetch quality --folder /tmp/reg --json
 gwt-fetch quality --folder /tmp/reg --out quality.tsv
+gwt-fetch quality --report --folder /tmp/reg-1835 --folder /tmp/reg-1840 --folder /tmp/reg-1844
 ```
 
 | Column | What it is |
@@ -413,9 +414,32 @@ gwt-fetch quality --folder /tmp/reg --out quality.tsv
 | `sharpness` | Variance of the Laplacian: the higher, the more edge there is to read. A view that came back soft, rescaled or out of focus sits far below its own folder. |
 | `ink_contrast` | Paper minus ink over the full grey range, taken from the page's own 95th and 5th percentiles, so one speck does not decide it. `1.000` is black on white; `0.200` is a faded entry on grey paper. |
 | `skew` | The rotation, in degrees, that makes the rows of ink line up best. Measured in half-degree steps within three degrees. |
+| `px_per_line` | The distance between two lines of text, in the pixels the file was saved in: the rows of ink are grouped into bands, one per line, and the column is the median distance between two band centres. Empty when the page has fewer than two lines to measure. 9 px type is a page a reader can only guess at, 30 px is comfortable. |
 | `flag` | `soft`, `faint`, both, or empty. A file that is not an image at all (a refusal body saved as `.jpg`) is `unreadable` and is left out of the folder median. |
 
 Softness is asked twice, against `--blur-threshold` (default 120) and against half the folder's own median, because a register scanned at a lower resolution is soft as a whole and that is not a fault of one view. The stderr line carries the counts and the median the comparison used.
+
+### `--report`: one row per folder
+
+A lane with three hundred views to read does not want three hundred rows to decide with. `--report` measures the same folders and prints one row per folder, so the folders are compared before any of them is opened:
+
+```
+gwt-fetch quality --report --folder /tmp/reg-1835 --folder /tmp/reg-1840 --folder /tmp/reg-1844
+gwt-fetch quality --report --folder /tmp/reg --json
+gwt-fetch quality --report --folder /tmp/reg-a --folder /tmp/reg-b --out folders.tsv
+```
+
+| Column | What it is |
+|---|---|
+| `folder` | The folder's own name, not its path: the report is as private as the names inside it. |
+| `views` | How many files the folder holds, `unreadable` how many of them are not images at all. |
+| `px_per_line` | The median distance between two lines over the views that have one, empty when none of them does. |
+| `sharpness` | The folder's median sharpness, so a register scanned soft as a whole shows it in one number. |
+| `ink_contrast` | The folder's median paper-to-ink distance. |
+| `skew` | The worst skew in the folder, in degrees: the one page that needs levelling. |
+| `soft`, `faint` | How many readable views carry each flag. |
+
+The stderr line sums the report and names the tightest folder (`the tightest folder is 12.0 px per line, in reg-1844`), which is the one whose acts will be hardest to read. `--report` with no `--folder` measures the current directory, one row. Several `--folder` without `--report` is refused: one folder at a time, or `--report` for the comparison.
 
 The command reads local files only: it never opens the network, and an `unreadable` view is reported, never measured as if it were blank. Treat file names as private, as with `viewmap`. Needs Pillow. Exit 2 on a missing folder or a write error.
 

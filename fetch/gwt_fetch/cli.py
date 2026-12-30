@@ -130,8 +130,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--threshold", type=float, default=0.55, help="ratio to folder median below which a view is flagged suspect_blank (default 0.55)")
     s.add_argument("--write", action="store_true", help="also write viewmap.tsv into the folder")
 
-    s = sub.add_parser("quality", help="measure a downloaded folder: sharpness, ink contrast and skew per view (reads no network)")
-    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s = sub.add_parser("quality", help="measure a downloaded folder: sharpness, ink contrast, skew and pixels per line (reads no network)")
+    s.add_argument("--folder", action="append",
+                   help="folder with manifest.tsv and downloaded views; repeat it with --report, one row per folder")
+    s.add_argument("--report", action="store_true",
+                   help="one row per folder instead of one row per view, to compare folders before opening them")
     s.add_argument("--blur-threshold", type=float, default=quality.BLUR_THRESHOLD,
                    help=f"sharpness below which a view is called soft (default {quality.BLUR_THRESHOLD:g})")
     s.add_argument("--contrast-threshold", type=float, default=quality.CONTRAST_THRESHOLD,

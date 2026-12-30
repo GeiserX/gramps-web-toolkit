@@ -1,0 +1,5 @@
+# quality --report: the pixels per line come back to the saved file's own pixels, paper is not a line, and a page
+# with no line of text reports nothing
+gwt_fetch/quality.py | return round(pitch * scale, 1) if pitch else 0.0 | return round(pitch, 1) if pitch else 0.0 | px per line is published in the pixels of the 900 px copy, not of the file as saved
+gwt_fetch/quality.py | if value < floor: | if False: | paper rows count as ink, so every page collapses into one band and no pitch is measured
+gwt_fetch/quality.py | "px_per_line": f"{pitch:.1f}" if pitch else "", | "px_per_line": f"{pitch:.1f}", | a page with no line of text reports 0.0 px per line instead of nothing
