@@ -14,6 +14,8 @@ gramps-web-toolkit is a set of command-line tools for running AI research agents
 
 The toolkit works for genealogy in any country. One module, `spanish-poller`, is Spain-only: it watches the Spanish Ministry of Justice sede and the DEHú notification inbox.
 
+The toolkit also runs as a [Model Context Protocol](https://modelcontextprotocol.io) server: `gwt-mcp` serves a fixed list of its offline commands as typed tools, with every path confined to a root and the image commands refusing to write unless the server was started with `--allow-write`.
+
 ## Quick start
 
 The package needs Python 3.11 or newer:
@@ -37,6 +39,26 @@ The tree in `examples/` is a snapshot of 30 invented people. Nothing above write
 On a box without Python 3.11, most research tools are standard-library only and run straight from the clone, for example `python3 books/gwt-fsrestrict --registro fs.csv --pueblo Villanueva --tipo Bautismos --year 1750` (invented data). `gwt mh` needs the `mh` extra and a Chrome it reaches over CDP. `gwt-spanish-poller` needs Node 18+ and Playwright and is not in the package. [Getting started](https://halcondeoro.github.io/gramps-web-toolkit/getting-started/) connects the tools to your own tree.
 
 For an AI agent, `npx skills add HALCONDEORO/gramps-web-toolkit --skill gramps-web-toolkit` installs a skill that teaches it the safe order of steps and the traps.
+
+## The toolkit as an MCP server
+
+`gwt-mcp` serves the commands an agent needs before it reads an image as MCP tools: `quality` measures a folder of downloaded views, `enhance` brings faded ink back with one clean-up, `straighten` levels a page and splits a double page at the fold, `viewmap` marks the views a source refused or that look blank, and `folder_report` answers `quality` and `viewmap` about one folder in a single call. It speaks JSON-RPC over stdin and stdout and answers `initialize`, `tools/list` and `tools/call`, and nothing else: no tool builds a command line from the caller's words, and no tree write is on the list.
+
+```bash
+gwt-mcp --root /data/reg                  # serve on stdin/stdout, reading inside /data/reg
+gwt-mcp --root /data/reg --allow-write    # the same, and the image commands may write their copies
+gwt-mcp --list                            # the tool catalogue as JSON, no server
+```
+
+```json
+{
+  "mcpServers": {
+    "gramps-web-toolkit": { "command": "gwt-mcp", "args": ["--root", "/data/reg"] }
+  }
+}
+```
+
+Every path a caller gives has to resolve inside a `--root`, and `enhance` and `straighten` stay a dry run until the server was started with `--allow-write`. [The MCP page](docs/mcp.md) has the full contract.
 
 ## What is in the box
 
@@ -70,6 +92,7 @@ Reading aids, so an image is opened once (all offline):
 - `gwt-clues`: a running register of clues about a person or couple, with an alert at a threshold
 - `gwt-coverage`: a shared log of the book images already read
 - `gwt-surname-clusters`: offline literal alias suggestions from human-maintained surname clusters
+- `gwt-mcp`: the reading aids above as a Model Context Protocol server, so an agent calls them as tools instead of building command lines
 
 Ways round a record you cannot read (all offline):
 

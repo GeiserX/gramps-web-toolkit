@@ -22,6 +22,12 @@ def run(argv):
     main_module = sys.modules.get("__main__")
     spec = getattr(main_module, "__spec__", None)
     main_module.__spec__ = None
+    # The dispatcher writes a warning on stderr when the checkout it runs from is behind origin/main. That
+    # says something about the copy the tests happen to run in, not about the dispatcher, and a branch one
+    # commit behind main would otherwise fail every test that reads stderr. The warning keeps its own tests
+    # in test_stalecopy.py, so it is answered here and left alone.
+    stale = cli._stale_line
+    cli._stale_line = lambda: ""
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
@@ -29,6 +35,7 @@ def run(argv):
             except SystemExit as e:
                 code = e.code
     finally:
+        cli._stale_line = stale
         main_module.__spec__ = spec
     return code, out.getvalue(), err.getvalue()
 

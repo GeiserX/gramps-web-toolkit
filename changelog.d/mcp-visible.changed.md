@@ -1,0 +1,1 @@
+The README now shows the toolkit running as a Model Context Protocol server next to the command-line tools: `gwt-mcp` in the opening paragraphs, a section with the commands and the client configuration, and the server itself in the list of reading aids. The documentation menu names the page in English, as the rest of the menu.

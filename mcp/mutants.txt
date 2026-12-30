@@ -4,3 +4,8 @@ gwt_mcp.py | if not any(resolved == root or root in resolved.parents for root in
 gwt_mcp.py | unknown = set(arguments) - set(tool["schema"]) | unknown = set() | un argumento que la herramienta no declara pasa
 gwt_mcp.py | if request_id is None:  # a notification: the protocol asks for no answer | if False:  # a notification: the protocol asks for no answer | una notificacion recibe respuesta
 gwt_mcp.py | if name not in TOOLS: | if False: | una herramienta que no existe se ejecuta
+gwt_mcp.py | if not seconds or seconds <= 0: | if True: | una llamada atascada no se corta nunca
+gwt_mcp.py | _audit(name, ran) | pass | una llamada no deja rastro en el registro
+gwt_mcp.py | _audit_refusal(name, params.get("arguments") or {}, str(exc)) | pass | una llamada rechazada no deja rastro en el registro
+gwt_mcp.py | with _deadline(0 if writes else timeout): | with _deadline(timeout): | una escritura se corta a media copia
+gwt_mcp.py | "argv": lambda a: ["--folder", a["folder"]], | "argv": lambda a: ["--folder", a["folder"], "--json"], | viewmap vuelve a mandar un --json que no tiene

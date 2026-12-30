@@ -28,7 +28,7 @@ nav = [
       { "The autonomous research loop" = "agent-loop.md" },
       { "Agent quickstart" = "agent-quickstart.md" },
       { "Anotar la fricción" = "feedback.md" },
-      { "MCP: el toolkit como herramienta" = "mcp.md" },
+      { "The toolkit as an MCP server" = "mcp.md" },
     ] },
   { "Tree tools" = [
       { gwt-apply = "apply.md" },
