@@ -1,0 +1,1 @@
+- `gwt-books add --recorte PATH` records the crop of a view beside the log, and a reading whose note decides a civil status or a day and a month is refused (exit 2) without one: `--sin-recorte` saves it anyway and counts it on stderr.

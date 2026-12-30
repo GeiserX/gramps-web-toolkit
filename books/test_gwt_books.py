@@ -710,3 +710,92 @@ class TestDupActsParish:
                          'DEMO-LUMBRE\n', encoding='utf-8')
         assert gb.book_places(str(sheet)) == {'DEMO-5MI57': 'Almarzo'}
         assert gb.book_places('/no/existe/books.tsv') == {}
+
+
+def _add(tmp_path, *extra, note='viuda de Juan Perez', image='12'):
+    log = str(tmp_path / 'b.tsv')
+    return gb.main(['--log', log, 'add', '--book', 'DEMO-1', '--image', image, '--date', '1711-05',
+                    '--note', note, *extra]), log
+
+
+def test_a_reading_that_decides_a_civil_status_is_not_saved_without_its_crop(tmp_path, capsys):
+    # "viuda" decide el estado civil: sin recorte no se guarda, y el aviso dice que falta y como darlo
+    code, log = _add(tmp_path)
+    out, err = capsys.readouterr()
+    assert code == 2
+    assert not os.path.exists(log), 'sin recorte no se escribe ninguna fila'
+    assert 'decides estado civil (viuda)' in err
+    assert '--recorte PATH' in err and '--sin-recorte' in err
+
+
+def test_a_reading_that_decides_a_day_is_not_saved_without_its_crop(tmp_path, capsys):
+    code, log = _add(tmp_path, note='entierro el 11 de enero', image='13')
+    out, err = capsys.readouterr()
+    assert code == 2
+    assert 'a day and month' in err
+    assert not os.path.exists(log)
+
+
+def test_sin_recorte_saves_the_reading_and_says_so(tmp_path, capsys):
+    code, log = _add(tmp_path, '--sin-recorte')
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert 'noted: DEMO-1 image 12' in out
+    assert 'with no crop recorded' in err
+
+
+def test_a_crop_that_is_there_is_recorded_beside_the_log(tmp_path, capsys):
+    crop = tmp_path / 'crop-12.png'
+    crop.write_bytes(b'not really a png, but a file with bytes')
+    code, log = _add(tmp_path, '--recorte', str(crop))
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert 'noted: DEMO-1 image 12' in out
+    rows = open(str(tmp_path / 'recortes.tsv'), encoding='utf-8').read().splitlines()
+    assert rows[0] == 'book\timage\tpath\tdate'
+    assert rows[1].startswith('DEMO-1\t12\t') and str(crop) in rows[1]
+
+
+def test_a_crop_that_is_not_there_is_refused_and_nothing_is_written(tmp_path):
+    with pytest.raises(SystemExit):
+        _add(tmp_path, '--recorte', str(tmp_path / 'nope.png'))
+    assert not os.path.exists(str(tmp_path / 'b.tsv'))
+
+
+def test_a_note_that_decides_nothing_is_saved_as_before(tmp_path, capsys):
+    code, log = _add(tmp_path, note='bautismo de un nino', image='14')
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert 'noted: DEMO-1 image 14' in out
+    assert err == ''
+
+
+def test_what_a_note_decides_reads_the_words_of_both_languages():
+    assert gb.deciding_facts('femme veufve') == ['estado civil (veufve)']
+    assert gb.deciding_facts('casada con Pedro') == ['estado civil (casada)']
+    assert gb.deciding_facts('viuda de Juan Perez') == ['estado civil (viuda)']
+    assert 'a day and month' in gb.deciding_facts('11 de enero de 1711')
+    assert 'a day and month' in gb.deciding_facts('11/01/1711')
+    assert 'a day and month' in gb.deciding_facts('6 avril 1676'), 'el acta frances da el dia y el mes sin "de"'
+    assert 'a day and month' in gb.deciding_facts('le 12 janvier 1674')
+    assert 'a day and month' in gb.deciding_facts('sepulture le 4 mars 1674')
+    assert gb.deciding_facts('hijo de Juan y Maria') == [], 'dos nombres de pila no son un apellido'
+    assert gb.deciding_facts('bautismo') == []
+
+
+def test_filiation_is_not_a_civil_status():
+    # "fille de Jean" y "femme de Pierre" son filiacion: si saltaran, saltarian en cada bautismo frances
+    assert gb.deciding_facts('fille de Jean') == []
+    assert gb.deciding_facts('femme de Pierre') == []
+    assert gb.deciding_facts('garcon de la paroisse') == []
+
+
+def test_a_range_of_views_is_not_a_day():
+    # un log esta lleno de rangos de vistas: vue 12-14, vues 33-44, imagen 12-14 no son una fecha
+    assert gb.deciding_facts('vue 12-14') == []
+    assert gb.deciding_facts('vues 33-44') == []
+    assert gb.deciding_facts('imagen 12-14') == []
+    assert gb.deciding_facts('vistas 5-9 y 12-14') == []
+    assert gb.day_assertion('11 de enero') is True
+    assert gb.day_assertion('11-01') is True, 'sin palabra de vista, un par de numeros puede ser un dia'
+    assert gb.day_assertion('vue 12-14') is False

@@ -145,6 +145,8 @@ It also writes `aviso-<signatura>.md`, a draft notice in Spanish that states the
 
 ## A handover for a reader taking over a lane
 
+`gwt-books add --recorte PATH` records the crop of that view beside the log (`recortes.tsv`, next to it: book, image, path and the day). A note that decides a civil status (`viuda`, `casada`, `femme veufve`, `veuf`…) or a day and a month (`11 de enero`, `11/01`, and not a range of views such as `vue 12-14`) is not saved without one: the command refuses with exit 2 and names what the note decides, because a word read without going back to the crop is the reading that goes wrong (`fille` for `femme veufve`, 11 for 5). `--sin-recorte` saves it anyway and counts it on stderr, so the reading exists and the missing crop is on the record. A crop path that is not a file, or is empty, is refused: a crop that is not there is not a crop. `fille` and `femme` are not civil-status words here: `fille de Jean` and `femme de Pierre` are filiation, and a gate that fires on every French baptism is a gate the reader learns to skip.
+
 `gwt-books add --reader NAME` records who read a view, and `gwt-books relevo` answers for more than one book at once:
 
 ```sh
