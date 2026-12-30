@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento treinta y cinco fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento cincuenta y tres fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -20,6 +20,14 @@ funciona hoy va dicho en cada entrada, para no volver a comprobarlo.
 
 La ultima tanda es la ronda de friccion de la noche de los cinco lectores (entradas 107 a 119), ya deduplicada
 contra lo anterior: lo que repetia una entrada vieja se dice en la entrada nueva como pariente y no suma otra.
+
+La ultima tanda, entradas 141 a 145, son las fricciones de lectura de la noche del 29 al 30 de diciembre, tambien
+deduplicadas: el indice de matrimonios que da asiento y no folio, el indice encuadernado fuera de orden, el OCR por
+imagen como criba y no prueba, la lectura que no vuelve al recorte, y el tramo real de un libro que no es el del
+catalogo. Las entradas 146 a 150 son las del visor de FamilySearch de esa misma noche: el
+parametro `&i=` que no salta, el Image Index que acumula filas, el full-text que no sirve de barrido, la rejilla que
+no da arks y el corte de 115 s. Las 151 a 153 son las de AD41 por IIIF: la doble pagina con el pliegue en medio
+del texto, las hojas sueltas pegadas que parecen actas, y la numeracion de vistas que no sigue las fechas.
 
 Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
 enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
@@ -1524,3 +1532,159 @@ y para que nadie las busque en el codigo del toolkit.
 **Coste.** M
 
 **Abierta**.
+
+## 141. El numero que da un indice de matrimonios puede ser numero de asiento, no folio
+
+**Que pasa.** Se tomo por folio el numero que da el indice de matrimonios y se buscaron los margenes de la hoja, que lo que numeran son asientos, en el mismo libro. No esta confirmado que cuenta ese numero: el indice no lo dice, y los indices del mismo fondo no usan todos la misma convencion (unos dan folio, otros asiento).
+
+**Que haria falta.** Que la hoja de indices declare que cuenta cada numero (folio, asiento o imagen) y que la cola de folios no convierta un asiento en folio: si la hoja no lo dice, la cola pide el folio o abre por la imagen del asiento, y lo dice.
+
+**Como comprobarlo.** Una hoja de indices inventada con dos libros, uno que numera por folio y otro por asiento: la cola manda a la imagen correcta en los dos. La misma hoja sin la columna que lo declara: la cola no inventa un folio, lo dice.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 14, que ya resuelve el bloque de imagenes de cada letra.
+
+## 142. Un indice encuadernado fuera de orden se salta asientos en un barrido por letra
+
+**Que pasa.** El indice va por nombre de pila (la 14) y ademas las hojas estan encuadernadas desordenadas: la misma letra puede volver mas adelante. Un barrido por bloque de letra deja asientos fuera sin avisar, y el barrido se da por completo.
+
+**Que haria falta.** Que `gwt-books letter` registre mas de un bloque por letra y que la cola avise cuando un barrido por letra no cubre toda la extension del libro: una letra con dos bloques, o un tramo de imagenes sin letra conocida.
+
+**Como comprobarlo.** Un mapa de letras inventado donde la M aparece dos veces: el barrido devuelve los dos bloques. Con solo uno registrado y la segunda M dentro del tramo barrido, lo dice en vez de darlo por completo.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 14.
+
+## 143. El OCR por imagen criba los padres de un bautismo, y no es prueba
+
+**Que pasa.** El texto OCR de una vista (`ark` + `&view=fullText`) sirve para cribar rapido si un bautismo nombra a la pareja buscada antes de leer la tinta: se uso asi toda la noche. El riesgo es guardar una lectura OCR como prueba de filiacion.
+
+**Que haria falta.** Una orden que, dado un ark y una pareja, diga si el OCR de esa vista nombra a los dos, con las palabras que lo dicen, marcado siempre como pista y nunca como lectura: el estado de la punta sigue siendo `hipotesis` (la 67) hasta que hay tinta leida.
+
+**Como comprobarlo.** Un texto OCR inventado que nombra a la madre y no al padre: la orden dice que solo aparece uno y no la da por buena. El mismo texto con los dos: sale como pista, con la cautela escrita, y el acta sigue sin cita.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 88 (el localizador de palabras sobre la imagen, pendiente por #939) y de la 67 (el estado HIPOTESIS).
+
+## 144. Una lectura que no vuelve al recorte se equivoca en la palabra que decide
+
+**Que pasa.** Dos actas de la noche se leyeron mal por no volver al recorte: "fille" donde el acta dice "femme veufve" (cambia el estado civil y con el la identificacion de la persona) y un 5 de enero donde el acta dice 11. Las dos se habrian visto mirando el recorte nativo antes de guardar.
+
+**Que haria falta.** Que la nota de una lectura no se pueda guardar afirmando un estado civil, una relacion o una fecha sin su recorte: `gwt-books add` avisa cuando la nota dice esas cosas y no hay recorte anotado para esa vista, y `gwt-check` lo cuenta en la revision.
+
+**Como comprobarlo.** Una nota inventada que dice "viuda" sin recorte: avisa. La misma con recorte anotado: pasa. Una nota que solo dice "bautismo de un nino": no avisa, porque no afirma nada que decida.
+
+**Coste.** S
+
+**Abierta**.
+
+## 145. El tramo real de un libro no es el que suponiamos, y hay vistas fuera de orden
+
+**Que pasa.** En AD41 007/4 el libro empieza en 1693, no en 1696, que era nuestra suposicion: no consta que el catalogo dijera 1696. Hay ademas vistas fuera de orden dentro del tomo. Un barrido que se fia del tramo supuesto empieza tarde o busca en el ano equivocado, y el desorden hace que dos lectores crean haber avanzado cuando no.
+
+**Que haria falta.** Que lo supuesto se guarde como supuesto y que la portada leida mande sobre la suposicion: cuando la portada dice otro ano de inicio, la hoja del libro se corrige con la cita de la portada y se avisa; y que el registro de vistas pueda marcar una vista fuera de orden sin romper el relevo (la 138).
+
+**Como comprobarlo.** Una hoja inventada con un tramo supuesto de 1696-1700 y una portada leida que dice 1693: la hoja se corrige a 1693 con la cita de la portada y avisa. Un registro con las vistas 40, 41, 38: el relevo sigue diciendo cual fue la ultima leida y cual toca, sin dar el salto por bueno.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 6 y de la 133.
+
+## 146. El parametro `&i=` del ark no salta de imagen; solo el campo "Enter Image number"
+
+**Que pasa.** Cambiar `&i=` en la direccion del visor de FamilySearch no mueve la imagen: la vista se queda donde estaba o vuelve a la primera. Una tanda que se cree encaminada lee otra vez la misma hoja, y como la captura sale bien nadie lo nota. El unico salto que funciona es escribir el numero en el campo "Enter Image number" y confirmar.
+
+**Que haria falta.** Que la orden de tanda navegue por el campo del visor y no por el parametro, y que compruebe la imagen que el visor muestra antes de capturar: si el numero que da el visor no es el pedido, para esa via y lo dice, en vez de capturar lo que haya.
+
+**Como comprobarlo.** Un visor inventado con tres vues: pedir la 3 por parametro y comprobar que sigue en la 1 (lo de hoy); pedirla por el campo y comprobar que la 3 es la que se captura; con un visor que no cambia, la orden para y lo dice.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 73 (saber en que imagen empieza un libro dentro de un film).
+
+## 147. El panel Image Index acumula las filas de las imagenes anteriores
+
+**Que pasa.** El panel Image Index no se vacia al cambiar de imagen: sigue mostrando las filas de las vistas anteriores, y una criba por apellido ahi da un falso positivo que pertenece a otra hoja. La 49 ya avisa de que el indice automatico se cuela como dato; lo que faltaba por anotar es que se cuela con filas de otra imagen.
+
+**Que haria falta.** Que cada fila del panel se apunte con el numero de imagen al que pertenece y que una pista sacada del panel no valga sin ese numero: si el panel no lo da, se descarta la fila en vez de guardarla.
+
+**Como comprobarlo.** Un panel inventado que muestra tres filas de la imagen anterior y una de la actual: la criba solo devuelve la de la actual y cuenta las demas como descartadas. Sin numero de imagen, no devuelve ninguna.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 49.
+
+## 148. La busqueda full-text no sirve como barrido: 12 aciertos en 2.216 imagenes, sin la familia
+
+**Que pasa.** Se probo el full-text como barrido de un film entero: 12 aciertos en 2.216 imagenes y ninguno de la familia buscada. El OCR solo cubre parte de las vistas y su calidad varia, asi que el barrido no dice "no esta": dice "el OCR no lo vio". Leido como barrido, cierra una via que sigue abierta.
+
+**Que haria falta.** Que un barrido por full-text informe su cobertura antes que sus aciertos (imagenes con texto, imagenes sin el, que la 12 ya cuenta) y que un resultado vacio se lea como "sin cobertura", nunca como "no consta". La criba por vista suelta que pide la 143 es otra cosa: ahi el OCR se lee como pista de una hoja que se va a mirar.
+
+**Como comprobarlo.** Un barrido inventado de 100 imagenes con OCR en 30: el informe dice 30 con texto y 70 sin el, y no concluye nada sobre la familia. El mismo barrido con cobertura completa y cero aciertos: sigue diciendo "sin aciertos", no "no consta".
+
+**Coste.** S
+
+**Abierta**. Pariente de la 12, de la 31 (un 429 leido como "no hay resultados") y de la 143.
+
+## 149. View Grid no expone el ark de cada vista
+
+**Que pasa.** La rejilla de miniaturas (View Grid) no da el ark de cada imagen: para guardar una hay que abrirla y copiar la direccion. Una criba hecha por rejilla acaba en capturas sin ark, y sin ark la pista no se puede citar ni volver a abrir.
+
+**Que haria falta.** Que una pista sacada de la rejilla pueda llevar film, imagen y numero de vista en vez del ark, y que `gwt-clues` la acepte en esa forma y sepa reconstruir la direccion despues; una pista sin ark ni film+imagen no entra.
+
+**Como comprobarlo.** Una rejilla inventada de seis miniaturas sin ark: la pista se guarda con film e imagen, y una orden la vuelve a abrir. La misma pista sin film ni imagen: se rechaza con el motivo.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 73.
+
+## 150. El limite de 115 s por llamada obliga a tandas de unas 22 imagenes y no queda donde retomar
+
+**Que pasa.** El limite de 115 segundos por llamada de la herramienta (no del visor) deja una tanda util en unas 22 imagenes. El corte no se distingue de un fallo, y la tanda se rehace desde el principio porque nadie apunto en que imagen se quedo.
+
+**Que haria falta.** Que la orden de tanda lleve su presupuesto de tiempo, pare antes del corte, escriba la ultima imagen leida y retome ahi. La friccion de la noche ya anota el limite de 120 s por llamada con unas diez vistas por tanda: el presupuesto tiene que ser uno, no dos numeros que se contradicen.
+
+**Como comprobarlo.** Una tanda inventada de 40 imagenes con corte a los 115 s: para a las 22, deja escrita la ultima leida y la siguiente empieza por la 23. Sin corte, la tanda termina las 40 y el relevo queda igual.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 117 (lectura por lotes) y de la 138 (el relevo).
+
+## 151. Una vista de doble pagina con el pliegue en medio del texto pierde palabras al recortar por mitades
+
+**Que pasa.** La 113 avisa de la vue de una sola cara, que rompe el recorte por mitades. El caso contrario tambien ocurre: en AD41 007/3 la vista es doble pagina y el pliegue cae en medio del asiento, asi que el recorte por mitades corta palabras justo donde esta el dato. Nada en el manifest dice donde cae el pliegue ni si la vista es doble.
+
+**Que haria falta.** Que la hoja de la via declare el tipo de vista (sencilla, doble con el pliegue al centro, doble con el pliegue desplazado) y que el recorte use tres cajas cuando el pliegue no esta al 50%: izquierda, una banda del pliegue a resolucion nativa y derecha.
+
+**Como comprobarlo.** Una vista inventada de doble pagina con el pliegue al 46%: el recorte por mitades pierde una palabra del pliegue y el de tres cajas no. Sin tipo declarado, la orden pide mirar la vista antes de recortar en vez de recortar a ciegas.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 113 y de la 51.
+
+## 152. Hojas sueltas pegadas que parecen actas: dispensa y foy et hommage
+
+**Que pasa.** Dentro del libro hay hojas sueltas pegadas, una dispensa y un foy et hommage, que a primera vista se leen como partidas: mismo papel, misma letra, fecha del mismo tramo. Contadas como actas, inflan el libro y meten hechos que no son del registro.
+
+**Que haria falta.** Un tipo de hoja para lo que no es partida (dispensa, homenaje, carta suelta) que se marque en la hoja del libro, y que la cola de folios no cuente esa hoja como acta ni la reparta como folio; la hoja se conserva con su tipo y su cita.
+
+**Como comprobarlo.** Un libro inventado con cinco actas y una dispensa pegada: la cola da cinco folios y la dispensa sale aparte con su tipo. Sin marcar, la dispensa sale como folio y la revision lo dice.
+
+**Coste.** S
+
+**Abierta**.
+
+## 153. La numeracion de vistas no sigue el orden cronologico: un negativo se firma por actas leidas, no por tramo de vistas
+
+**Que pasa.** En 007/4 la numeracion de vistas no va con las fechas: la vista v0056, de julio a septiembre de 1696, aparece antes de la v0054 y la v0055 en un libro de 176 vistas. Cerrar un tramo de anos como "no consta" porque las vistas de ese tramo no lo traen es falso, porque el acta puede estar en otra vista del mismo libro.
+
+**Que haria falta.** La regla escrita y aplicada: un negativo se firma solo por actas leidas y fechadas, cada una con su vista, nunca por un tramo de vistas; y el mapa de anos de un libro se hace con las fechas de las actas leidas, no con la numeracion de las imagenes.
+
+**Como comprobarlo.** Un libro inventado cuyas vistas 1 a 50 son de 1700-1705 y las 51 a 60 de 1698: un cierre por tramo de vistas deja fuera 1698 y el cierre por actas leidas lo incluye. Sin actas leidas, no hay negativo que firmar.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 133 y de la 145.
