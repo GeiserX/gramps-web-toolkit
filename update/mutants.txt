@@ -2,5 +2,7 @@
 gwt_update.py | if not fetched: | if False: | un fetch fallido sigue como si hubiera traido main
 gwt_update.py | except subprocess.TimeoutExpired: | except ValueError: | un git colgado mata el proceso
 gwt_update.py | if n_ahead: | if False: | se rebobina encima de commits propios
-gwt_update.py | elif rel == "ahead": | elif False: | una lane por delante se lee como otra cosa
+gwt_update.py | is ahead of the stamped main {stamped[:8]}: this checkout has commits | is the stamped main {stamped[:8]}: this checkout has commits | una lane por delante de la marca se lee como si fuera la marca
 gwt_update.py | known_main = bool(upstream) and upstream == report["before"] | known_main = True | sin red se marca un commit que no se sabe main
+gwt_update.py | if args.fetch: | if False: | --check --fetch no mira origin
+gwt_update.py | if report.get("source") == "origin": | if False: | una comparacion con origin se lee como el sello

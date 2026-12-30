@@ -141,3 +141,32 @@ def test_offline_stamp_refuses_a_checkout_that_is_not_the_fetched_main(origin_an
     assert U.main(["--repo", str(clone), "--offline", "--stamp"]) == 0
     assert "nothing stamped" in capsys.readouterr().out
     assert U.read_stamp() is None
+
+
+def test_check_fetch_sees_main_move_without_any_stamp(origin_and_clone, capsys):
+    # el sello no cruza cajas: con --fetch la frescura se pregunta a origin, que es lo que todas las lanes tienen
+    seed, clone = origin_and_clone
+    new = commit(seed, "b.txt")
+    git(seed, "push", "-q", "origin", "main")
+    assert U.read_stamp() is None  # nadie ha marcado nada
+    assert U.main(["--repo", str(clone), "--check", "--fetch"]) == 0
+    out = capsys.readouterr().out
+    assert "is behind origin/main" in out and new[:8] in out and "run gwt-update" in out
+    assert U.main(["--repo", str(clone), "--check", "--fetch", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["source"] == "origin" and report["relation"] == "behind" and report["up_to_date"] is False
+
+
+def test_check_fetch_says_when_the_checkout_is_origin(origin_and_clone, capsys):
+    _, clone = origin_and_clone
+    assert U.main(["--repo", str(clone), "--check", "--fetch"]) == 0
+    assert "is origin/main as just fetched" in capsys.readouterr().out
+
+
+def test_check_fetch_offline_falls_back_to_the_stamp_and_says_so(origin_and_clone, monkeypatch, capsys):
+    _, clone = origin_and_clone
+    U.write_stamp(U.head(clone))
+    monkeypatch.setattr(U, "fetch", lambda repo, branch, timeout=60: (False, "git fetch did not answer in 60s"))
+    assert U.main(["--repo", str(clone), "--check", "--fetch"]) == 0
+    out = capsys.readouterr().out
+    assert "the fetch failed" in out and "is the stamped main" in out

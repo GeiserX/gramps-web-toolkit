@@ -45,6 +45,15 @@ Without network, `--stamp` writes the file only when the checkout is exactly wha
 
 That is the whole mechanism: a file in the state dir, no server, no new service. A lane that starts with `gwt-update --check` finds out from the others instead of from a person.
 
+The file lives in one machine's state dir, so it does not cross boxes: a stamp written by the coordinator says nothing on another lane's machine. For that half, ask origin instead of the file:
+
+```
+$ gwt-update --check --fetch
+gwt-update: 0+checkout+g1a2b3c4 is behind origin/main 746f8ccd by 3 commit(s); run gwt-update
+```
+
+`--check --fetch` makes the same cheap fetch `gwt-update` makes, then compares the checkout with `origin/<branch>`, which every clone has and no machine has to share. It writes nothing, and when the fetch fails it says so and falls back to the stamp. The stamp keeps its own use: saying where a checkout is without any network at all.
+
 ## A box on Python 3.10
 
 The wheel asks for Python 3.11 or newer (`requires-python` in `pyproject.toml`): the rest of the toolkit reads TOML with the standard library module that arrived in 3.11, so `pip install` refuses a 3.10 interpreter. `gwt-update` itself has nothing 3.11-only in it, and two routes are in use on 3.10 boxes:
@@ -68,6 +77,7 @@ Verified on a 3.10.12 box against this checkout: `pip install -e .` stops with `
 | `--repo PATH` | The checkout to update (default: the one `gwt-update` runs from) |
 | `--branch NAME` | The branch to follow (default `main`) |
 | `--check` | Only compare with the stamped main: no fetch, no write |
+| `--check --fetch` | Fetch first and compare with `origin/<branch>`: the freshness a stamp cannot carry between machines |
 | `--stamp` | After updating, write the commit to the shared file (offline: only when the checkout is what the last fetch brought as `origin/main`) |
 | `--offline` | Skip the fetch and report where the checkout is |
 | `--json` | One JSON object on stdout, for a lane that parses it |
