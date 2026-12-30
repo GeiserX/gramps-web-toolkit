@@ -503,7 +503,12 @@ def _event_owners(T: dict) -> set[str]:
     return owners
 
 
-_CANDIDATE_FILIATION = re.compile(r"\b(?:hijo|hija|filho|filha|fille|enfant)\s+de\s+[^.;,]{3,60}", re.IGNORECASE)
+# the acts qualify the child before naming the parents: «hija legítima de», «hijo natural de», «hijo de la dicha»
+_CANDIDATE_FILIATION = re.compile(
+    r"\b(?:hijo|hija|filho|filha|fille|enfant)\s+"
+    r"(?:(?:leg[ií]tim[oa]|l[eé]gitim[e]|ileg[ií]tim[oa]|ill[eé]gitim[e]|naturale?s?|exp[oó]sit[oa]|adoptiv[oa])"
+    r"\s+)?de\s+[^.;,]{3,60}",
+    re.IGNORECASE)
 # a couple named in the act: «viuda de», «casado con», «esposa de», «mujer de»
 _CANDIDATE_SPOUSE = re.compile(r"\b(?:viud[oa]|casad[oa]|espos[oa]|marido|mujer)\b[^.;,]{0,20}\b(?:de|con)\b",
                                re.IGNORECASE)
@@ -543,10 +548,12 @@ def orphan_citation_candidates(T: dict, out: Findings, referenced: dict[str, set
         if len(name.split()) < 2:  # one word is not a name to look for
             continue
         pid = person.get("gramps_id") or handle
+        # the name is folded once and escaped once, not once per citation
+        pattern = re.compile(rf"\b{re.escape(name)}\b")
         if not person.get("parent_family_list"):
-            tips.append((pid, name, "parents"))
+            tips.append((pid, name, "parents", pattern))
         if not person.get("family_list"):
-            tips.append((pid, name, "spouse"))
+            tips.append((pid, name, "spouse", pattern))
     if not tips:
         return
     for handle, citation in T["citations"].items():
@@ -558,8 +565,8 @@ def orphan_citation_candidates(T: dict, out: Findings, referenced: dict[str, set
         if not (kin or wed):
             continue
         text = norm(raw)
-        hits = [f"{pid} ({name}) lacks {missing}" for pid, name, missing in tips
-                if (kin if missing == "parents" else wed) and re.search(rf"\b{re.escape(name)}\b", text)]
+        hits = [f"{pid} ({name}) lacks {missing}" for pid, name, missing, pattern in tips
+                if (kin if missing == "parents" else wed) and pattern.search(text)]
         if hits:
             out.add("orphan-citation-candidate", citation.get("gramps_id") or handle,
                     "names " + "; ".join(hits) + ": read it, never link it on the name alone")

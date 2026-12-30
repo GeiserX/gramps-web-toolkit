@@ -2,4 +2,4 @@ gwt_books.py |     if facts and not recorte and getattr(args, 'sin_recorte', Fal
 gwt_books.py |     if recorte: |     if False: | the crop a reading brings is never recorded beside the log
 gwt_books.py |     if day_assertion(text): |     if False: | a note that gives a day and a month decides nothing and needs no crop
 gwt_books.py |     if not os.path.isfile(path) or os.path.getsize(path) == 0: |     if False: | a crop path that does not exist is recorded as if the crop were there
-gwt_books.py | DAY_WORD = re.compile(rf'\b\d{{1,2}}(?:er|e|\u00ba|\u00b0)?\s+(?:de\s+)?(?:{MONTHS})\b', re.IGNORECASE) | DAY_WORD = re.compile(rf'\b\d{{1,2}}(?:er|e|\u00ba|\u00b0)?\s+de\s+(?:{MONTHS})\b', re.IGNORECASE) | a French act that gives the day and the month without a preposition needs no crop
+gwt_books.py | DAY_WORD = re.compile(rf'\b\d{{1,2}}\.?(?:er|e|\u00ba|\u00b0)?\s+(?:de\s+)?(?:{MONTHS})\b', re.IGNORECASE) | DAY_WORD = re.compile(rf'\b\d{{1,2}}\.?(?:er|e|\u00ba|\u00b0)?\s+de\s+(?:{MONTHS})\b', re.IGNORECASE) | a French act that gives the day and the month without a preposition needs no crop

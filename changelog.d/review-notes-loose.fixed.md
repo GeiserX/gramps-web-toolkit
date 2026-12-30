@@ -1,0 +1,1 @@
+- `gwt-check`: an act that qualifies the child («hija legítima de», «hijo natural de», «fille légitime de», «hijo de la dicha») now names the parents the same as a plain «hija de», and the candidate scan compiles each person's name once instead of once per citation. `gwt-books` reads `1.º` and `1°` as the first of the month and knows `fevrier` beside `février`.

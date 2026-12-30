@@ -2082,3 +2082,22 @@ def test_a_citation_with_a_plain_page_is_not_marked(tmp_path):
     findings, _ = checks.run_checks(load(_write(tmp_path, "t.json", data)))
     got = {(f["check"], f["key"]) for f in findings}
     assert not any(check == "citation-marked-unattributed" for check, _ in got), got
+
+
+def test_an_act_that_qualifies_the_child_names_the_parents_all_the_same(tmp_path):
+    # las actas escriben «hija legítima de», «hijo natural de», «hijo de la dicha»: la frase no cambia de quien es
+    for phrase in ("bautismo: hija legítima de Mateo Jalmor Zorvel y Clara Jalvex Velmex, Lucía Jalmor Jalvex",
+                   "bautismo: hijo natural de Mateo Jalmor Zorvel y Clara Jalvex Velmex, Lucía Jalmor Jalvex",
+                   "bautismo: hijo de la dicha Clara Jalvex Velmex, Lucía Jalmor Jalvex",
+                   "baptême: fille légitime de Mateo Jalmor Zorvel, Lucía Jalmor Jalvex"):
+        data = selftest.clean_tree()
+        data["people"][0]["parent_family_list"] = []
+        data["citations"].append({"handle": "hC0092", "gramps_id": "C0092", "page": "folio 7", "confidence": 2,
+                                  "date": selftest._date(), "attribute_list": [], "media_list": [],
+                                  "note_list": ["hN0092"], "source_handle": "hS0001", "private": False, "tag_list": []})
+        data["notes"].append({"handle": "hN0092", "gramps_id": "N0092", "type": "General", "format": 0,
+                              "text": {"_class": "StyledText", "string": phrase, "tags": []},
+                              "private": False, "tag_list": []})
+        findings, _ = checks.run_checks(load(_write(tmp_path, "t.json", data)))
+        got = {(f["check"], f["key"]) for f in findings}
+        assert ("orphan-citation-candidate", "C0092") in got, phrase

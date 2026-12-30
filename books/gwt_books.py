@@ -323,7 +323,7 @@ MONTHS = ('enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembr
 # `11 de enero` and `6 avril 1676` are the same fact in two languages: the French act says the day and the month
 # without a preposition, so the `de` is optional or half the acts of a French book go unflagged
 # `1er janvier` and `1.º janvier` are how the first of the month is written in a French and a Spanish book
-DAY_WORD = re.compile(rf'\b\d{{1,2}}(?:er|e|\u00ba|\u00b0)?\s+(?:de\s+)?(?:{MONTHS})\b', re.IGNORECASE)
+DAY_WORD = re.compile(rf'\b\d{{1,2}}\.?(?:er|e|\u00ba|\u00b0)?\s+(?:de\s+)?(?:{MONTHS})\b', re.IGNORECASE)
 DAY_FULL = re.compile(r'\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b')
 DAY_SHORT = re.compile(r'\b\d{1,2}[/-]\d{1,2}\b')
 # what a number pair is when it is not a day: a range of views, which a log is full of

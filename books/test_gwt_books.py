@@ -792,7 +792,8 @@ def test_filiation_is_not_a_civil_status():
 
 def test_a_french_month_written_with_its_accent_is_still_a_day():
     # el mismo libro escribe el mes con acento y sin el: la puerta tiene que conocer las dos formas
-    for text in ('6 août 1676', '3 février 1801', '12 décembre 1701', '1er août 1801'):
+    for text in ('6 août 1676', '3 février 1801', '12 décembre 1701', '1er août 1801', '6 fevrier 1676',
+                 '1.º janvier 1801', '1° janvier 1801'):
         assert gb.day_assertion(text) is True, text
         assert gb.deciding_facts(text) == ['a day and month'], text
     assert gb.day_assertion('vue 12-14') is False

@@ -1,2 +1,3 @@
 gwt_books.py | '|decembre|décembre') | '|decembre') | an accented décembre still gives a day
 gwt_books.py | |aout|août| | |aout| | an accented août still gives a day
+gwt_books.py | \b\d{{1,2}}\.?(?:er|e|\u00ba|\u00b0)? | \b\d{{1,2}}(?:er|e|\u00ba|\u00b0)? | «1.º» is the first of the month
