@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento cincuenta y tres fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento cincuenta y siete fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -27,7 +27,9 @@ imagen como criba y no prueba, la lectura que no vuelve al recorte, y el tramo r
 catalogo. Las entradas 146 a 150 son las del visor de FamilySearch de esa misma noche: el
 parametro `&i=` que no salta, el Image Index que acumula filas, el full-text que no sirve de barrido, la rejilla que
 no da arks y el corte de 115 s. Las 151 a 153 son las de AD41 por IIIF: la doble pagina con el pliegue en medio
-del texto, las hojas sueltas pegadas que parecen actas, y la numeracion de vistas que no sigue las fechas.
+del texto, las hojas sueltas pegadas que parecen actas, y la numeracion de vistas que no sigue las fechas. Las 154 a 157 salen de la primera pasada real de `gwt-leads` sobre el arbol (849 puntas abribles): la serie
+elegida por parroquia y no por anos, la generacion vacia en las colaterales, la columna `url` sin enlaces y la cita
+del acta propia que no viaja a la ficha.
 
 Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
 enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
@@ -1688,3 +1690,51 @@ y para que nadie las busque en el codigo del toolkit.
 **Coste.** S
 
 **Abierta**. Pariente de la 133 y de la 145.
+
+## 154. La serie de `gwt-leads` se elige por parroquia y no por anos: 823 de 849 fichas mandan a un libro que no cubre la ventana
+
+**Que pasa.** Con `--archives`, `gwt-leads` casa cada hueco con la primera fila del catalogo de esa parroquia y copia su serie, sin mirar los anos. Medido sobre el arbol del 29/12: de 849 puntas abribles, 823 llevan una serie cuyos anos no cubren la ventana de la persona (Louis Ranquais, ventana 1633-1643, con `4E/1222 - Naissances, mariages, deces` de 1943-1952). Una serie asi manda a abrir el libro equivocado, que es el error mas caro de la noche.
+
+**Que haria falta.** Que la fila del catalogo se elija por parroquia y por anos (la ventana de la persona dentro del tramo de la serie), que la ficha diga el tramo de la serie en columna propia, y que cuando ninguna serie de esa parroquia cubra la ventana la ficha lo diga (`book_fit=none`) en vez de dar la primera.
+
+**Como comprobarlo.** Un catalogo inventado con dos series de la misma parroquia (1600-1650 y 1900-1950) y una persona de 1633: la ficha da la primera y su tramo. La misma persona con ventana en 1960 y solo la serie antigua: la ficha dice que no hay libro, y no copia la serie.
+
+**Coste.** S
+
+**Abierta**.
+
+## 155. `generacion` sale vacia en 821 de 849 fichas: la mitad de las puntas no son ancestros de la raiz
+
+**Que pasa.** La generacion solo se calcula para los ancestros de `--root`. Las puntas que caen en ramas colaterales salen con la columna vacia: 821 de las 849 fichas abribles del arbol del 29/12. El lector no puede ordenar por cercania a la raiz ni saber que generacion esta tocando.
+
+**Que haria falta.** Que la ficha diga la generacion por el camino mas corto a la raiz cuando la persona no es ancestro (y lo diga, p. ej. `colateral 8`), o que deje claro en la cabecera que la columna solo vale para ancestros. Vacio no es lo mismo que desconocido.
+
+**Como comprobarlo.** Un dump inventado con una punta ancestro y otra colateral: las dos traen generacion, la segunda marcada como colateral. Una persona sin camino a la raiz: la columna dice `sin camino`, no vacio.
+
+**Coste.** S
+
+**Abierta**.
+
+## 156. La columna `url` de la ficha sale vacia en las 849 filas: el catalogo trae la columna y no el enlace
+
+**Que pasa.** La ficha tiene columna `url` y sale vacia en las 849 puntas abribles, porque el catalogo que se le pasa trae `url` vacia en esas filas. El lector ve una columna que promete el enlace y no lo da, y acaba copiando la cota a mano.
+
+**Que haria falta.** O el catalogo trae el enlace, o la ficha no imprime la columna cuando no hay ni un enlace en todo el catalogo y lo dice en stderr, para que nadie cuente con una columna que no existe. Y un catalogo con la columna vacia deberia avisar al cargarlo, no en silencio.
+
+**Como comprobarlo.** Un catalogo inventado con `url` vacia en todas las filas: la ficha no imprime la columna y lo dice. El mismo catalogo con una fila con enlace: la columna sale, y solo esa fila lo lleva.
+
+**Coste.** S
+
+**Abierta**.
+
+## 157. La ficha no lleva la cita que el arbol ya tiene del acta propia de la punta
+
+**Que pasa.** Una punta puede tener ya una cita de su acta (un indice, una pista, un folio con enlace) y la ficha sale sin ella, asi que el lector vuelve a buscar lo que el arbol ya sabia. `gwt-check` ya dice el estado de esa acta (`original_cotejado`, `indice`, `pista`, `no_verificada`, `sin_cita`), pero `gwt-leads` no lo pasa a la ficha.
+
+**Que haria falta.** Una columna `cita` con la cita de la propia acta (fuente, pagina literal o folio, enlace) y su estado, tomadas del dump sin abrir nada; y que la prioridad suba cuando la punta ya tiene cita, porque ahi el acta esta a un clic.
+
+**Como comprobarlo.** Un dump inventado con una punta cuya acta trae cita: la ficha la lleva con su folio y su estado. Sin cita: la columna sale vacia y no se inventa. Dos puntas iguales, una con cita: la que la tiene sale antes.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 12 y de la 148.
