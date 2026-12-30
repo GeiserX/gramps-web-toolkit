@@ -884,6 +884,7 @@ class Applier:
         self.reasons: list[str] = []
         self.lock = lock  # a TreeLock to keep fresh before every try, during --apply
         self.private_new = private_new  # every object the run creates is born private (an owner-only tree)
+        self._private_new_people: set[str] = set()  # created private by this run, looked at once the list landed
         self.run_tag = tag  # every object the run creates gets this tag, plus the op's own `tag`
         self._tags: dict[str, str] = {}  # tag name -> handle
         self._op_tags: list[str] = []
@@ -1125,6 +1126,8 @@ class Applier:
     def create(self, obj: dict, extra: str = "") -> None:
         if self.private_new and obj.get("_class") != "Tag":
             obj["private"] = True
+            if obj["_class"] == "Person":
+                self._private_new_people.add(obj["handle"])
         if self._op_tags:
             obj["tag_list"] = [self.tag_handle(t) for t in self._op_tags]
         self.actions.append(f"create {obj['_class']}{extra}: {json.dumps(obj, ensure_ascii=False)}")
@@ -1205,7 +1208,36 @@ class Applier:
         finally:  # also on an exception no op caught: what earlier ops reported as held still gets written
             self.flush(list(self._held))
             self.c.context = {}
+        if self.private_new:
+            self._unprivate_the_long_dead()
         return results
+
+    def _unprivate_the_long_dead(self) -> None:
+        """A person this run created who is long dead takes the visibility of their same-era equivalents.
+
+        `--private-new` is for a tree whose owner keeps new objects out of a public view. It is the wrong default
+        for someone buried in 1750: the flag hides a person, it does not make an old death uncertain, and a private
+        direct is a direct nobody reads. The cutoff is the living-person lint's own (LIVING_YEARS), so the write path
+        and the check agree on who may still be alive; a person who may be gets nothing and stays private."""
+        possibly_living = _check_module().possibly_living
+        this_year = time.localtime().tm_year
+        for handle in sorted(self._private_new_people):
+            try:
+                person = self.c.get("Person", handle)
+                if not person or not person.get("private"):
+                    continue
+                refs = [r.get("ref") for r in person.get("event_ref_list") or [] if r.get("ref")]
+                events = {e["handle"]: e for e in (self.c.get_many("Event", refs) if refs else [])}
+            except ApiError:
+                continue
+            if possibly_living(person, events, this_year, undated=True):
+                continue
+            before = copy.deepcopy(person)
+            person.setdefault("_class", "Person")
+            person["private"] = False
+            self.save(before, person)
+            self.actions.append(f"private: {self.label(person)} is long dead, so it follows its same-era "
+                                f"equivalents and is not private")
 
     def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
         self._ops = ops  # _landed_removal_of reads what the list does after the op it is asked about

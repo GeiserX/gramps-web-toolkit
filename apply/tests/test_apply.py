@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
@@ -4935,8 +4938,10 @@ def test_private_new_makes_every_created_object_private_and_default_does_not(fak
     res = Applier(client, retries=1, retry_wait=0, private_new=True).run(ops)
     assert all(r.status == "done" for r in res), [r.actions for r in res]
     created = [fake.store[ns][stable_handle(k)] for ns, k in
-               [("people", "p-john"), ("families", "f-anna"), ("citations", "c-bapt"), ("media", "m-bapt"), ("notes", "n-john")]]
+               [("families", "f-anna"), ("citations", "c-bapt"), ("media", "m-bapt"), ("notes", "n-john")]]
     assert all(o["private"] is True for o in created)
+    # la persona cargada es un difunto de hace siglos: sigue la visibilidad de sus equivalentes, no la marca nueva
+    assert fake.store["people"][stable_handle("p-john")]["private"] is False
 
 
 def test_without_private_new_created_objects_are_not_forced_private(fake, scan):
@@ -5595,6 +5600,30 @@ def test_estimate_directs_writes_the_estimate_of_a_direct_the_list_loads(fake, t
     assert births[0]["date"]["dateval"][0] == 0 and births[0]["date"]["dateval"][1] == 0  # ni dia ni mes
     note = fake.store["notes"][births[0]["note_list"][0]]["text"]["string"]
     assert note.startswith("FECHA ESTIMADA:") and "regla" in note
+
+
+def test_a_long_dead_person_the_list_creates_is_not_left_private(fake, tmp_path, env, capsys):
+    # --private-new no debe dejar privado a un difunto de 1750: la marca oculta, no hace incierta la muerte
+    changes = tmp_path / "load.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in [
+        {"op": "add_person", "key": "p-old", "ruling": R, "first_name": "Mateo", "surname": "Jalmor Zorvel", "gender": "M"},
+        {"op": "add_event", "key": "e-burial", "ruling": R, "person": "key:p-old", "type": "Burial", "date": "1750-03-01"},
+    ]) + "\n")
+    assert main([str(changes), "--apply", "--private-new"]) == 0
+    old = next(p for p in fake.store["people"].values() if p["primary_name"]["first_name"] == "Mateo")
+    assert old["private"] is False
+    capsys.readouterr()
+
+
+def test_a_person_who_may_be_alive_stays_private(fake, tmp_path, env, capsys):
+    # sin fecha de muerte, el corte del lint lo tiene por vivo: se queda privado
+    changes = tmp_path / "load2.jsonl"
+    changes.write_text(json.dumps({"op": "add_person", "key": "p-new", "ruling": R, "first_name": "Ana",
+                                   "surname": "Jalmor Velmex", "gender": "F"}) + "\n")
+    assert main([str(changes), "--apply", "--private-new"]) == 0
+    new = next(p for p in fake.store["people"].values() if p["primary_name"]["first_name"] == "Ana")
+    assert new["private"] is True
+    capsys.readouterr()
 
 
 def test_the_living_window_is_found_with_only_apply_on_the_path():

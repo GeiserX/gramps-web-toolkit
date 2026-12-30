@@ -1,0 +1,4 @@
+# --private-new y la visibilidad de un difunto creado: la marca oculta, no alarga una vida
+gwt_apply/ops.py | if possibly_living(person, events, this_year, undated=True): | if False: | deja sin privacidad a un posible vivo creado
+gwt_apply/ops.py | person["private"] = False | person["private"] = True | no devuelve la visibilidad a ningun difunto
+gwt_apply/ops.py | if not person or not person.get("private"): | if True: | no mira a nadie despues del alta

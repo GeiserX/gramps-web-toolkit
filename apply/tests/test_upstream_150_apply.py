@@ -4437,8 +4437,10 @@ def test_private_new_makes_every_created_object_private_and_default_does_not(fak
     res = Applier(client, retries=1, retry_wait=0, private_new=True).run(ops)
     assert all(r.status == "done" for r in res), [r.actions for r in res]
     created = [fake.store[ns][stable_handle(k)] for ns, k in
-               [("people", "p-john"), ("families", "f-anna"), ("citations", "c-bapt"), ("media", "m-bapt"), ("notes", "n-john")]]
+               [("families", "f-anna"), ("citations", "c-bapt"), ("media", "m-bapt"), ("notes", "n-john")]]
     assert all(o["private"] is True for o in created)
+    # la persona cargada es un difunto de hace siglos: sigue la visibilidad de sus equivalentes, no la marca nueva
+    assert fake.store["people"][stable_handle("p-john")]["private"] is False
 
 
 def test_without_private_new_created_objects_are_not_forced_private(fake, scan):
@@ -4452,9 +4454,10 @@ def test_private_new_from_the_command_line_with_a_run_tag(fake, scan, tmp_path, 
     changes = tmp_path / "changes.jsonl"
     changes.write_text("\n".join(json.dumps(op) for op in full_list(scan)))
     assert main([str(changes), "--apply", "--private-new", "--tag", "r1"]) == 0
-    for ns, k in [("people", "p-john"), ("events", "e-john-birth"), ("families", "f-anna"),
+    for ns, k in [("events", "e-john-birth"), ("families", "f-anna"),
                   ("citations", "c-bapt"), ("media", "m-bapt"), ("notes", "n-john")]:
         assert fake.store[ns][stable_handle(k)]["private"] is True, (ns, k)
+    assert fake.store["people"][stable_handle("p-john")]["private"] is False  # difunto: sigue a sus equivalentes
     assert "private" not in fake.store["tags"][stable_handle("tag:r1")]  # a Gramps tag has no private flag
     assert not fake.store["people"]["anna"].get("private")  # changed, not created: keeps its own value
 
@@ -4630,3 +4633,26 @@ def test_person_key_collision_compares_an_explicit_gramps_id(fake):
     res = run(fake, [dict(original, gramps_id="I0901")])[0]
     assert res.status == "conflict"
     assert "gramps_id 'I0900' in the tree, 'I0901' in this op" in res.actions[-1]
+
+
+def test_a_long_dead_person_the_list_creates_is_not_left_private(fake, tmp_path, env, capsys):
+    # --private-new no debe dejar privado a un difunto de 1750: la marca oculta, no hace incierta la muerte
+    changes = tmp_path / "load.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in [
+        {"op": "add_person", "key": "p-old", "ruling": R, "first_name": "Mateo", "surname": "Jalmor Zorvel", "gender": "M"},
+        {"op": "add_event", "key": "e-burial", "ruling": R, "person": "key:p-old", "type": "Burial", "date": "1750-03-01"},
+    ]) + "\n")
+    assert main([str(changes), "--apply", "--private-new"]) == 0
+    old = next(p for p in fake.store["people"].values() if p["primary_name"]["first_name"] == "Mateo")
+    assert old["private"] is False
+    capsys.readouterr()
+
+
+def test_a_person_who_may_be_alive_stays_private(fake, tmp_path, env, capsys):
+    changes = tmp_path / "load2.jsonl"
+    changes.write_text(json.dumps({"op": "add_person", "key": "p-new", "ruling": R, "first_name": "Ana",
+                                   "surname": "Jalmor Velmex", "gender": "F"}) + "\n")
+    assert main([str(changes), "--apply", "--private-new"]) == 0
+    new = next(p for p in fake.store["people"].values() if p["primary_name"]["first_name"] == "Ana")
+    assert new["private"] is True
+    capsys.readouterr()

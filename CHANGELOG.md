@@ -56,9 +56,11 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Change lists
 
+- `gwt-apply --private-new` applied again creates a long-dead person public instead of private: a list that already ran is unaffected, but the same list on a fresh tree leaves those people visible to a guest login.
 - `gwt-read genae search` and its flags now exit 1 with a refusal message instead of searching: any script that called it gets a refusal, not rows. The search flow and its command-level tests are gone; the parser keeps its unit tests.
 ### Changed
 
+- `gwt-apply --private-new` no longer leaves a person the run creates private when that person is long dead. The person is saved public, like their same-era equivalents, when the death date puts them outside the cutoff `gwt-check` uses for a possibly living person; someone with no death date, or inside the cutoff, is still created private. A private direct was a direct no guest login and no shared view ever read.
 - `gwt-act` refuses a transcript that does not name the native crop the identity lines were read on (`zoom`, for example `4x`). A transcription on its own never certifies an act: an automatic reading called a page "viudo" that the margin denies, and only the native crop settles it.
 
 - The docs build pins `zensical==0.1.8`, the release our pages are written for; ported from upstream #385.
