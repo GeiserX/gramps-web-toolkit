@@ -1,0 +1,8 @@
+# folios: two readings vote, the next leaf is the only tie-break, and a folio number is not guessed
+gwt_fetch/folios.py | if first and second and first == second: | if first and second: | two readings that differ are taken as agreement
+gwt_fetch/folios.py | wanted = f"{previous + 1}" | wanted = f"{previous}" | the tie-break looks for the same leaf instead of the next one
+gwt_fetch/folios.py | if previous is not None: | if False: | a page with a previous folio loses its only tie-break
+gwt_fetch/folios.py | return (first or second), "single", first, second | return None, "single", first, second | a single reading is thrown away instead of reported as one
+gwt_fetch/folios.py | if not 1 <= value <= TOP: | if not 0 <= value <= TOP: | a reading of zero is taken for a folio number
+gwt_fetch/folios.py | if not (args.tsv_a and args.tsv_b): | if False: | one saved reading is accepted as if it were two
+gwt_fetch/folios.py | if not args.box: | if False: | a view is read without saying where the number stands

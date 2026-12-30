@@ -407,6 +407,38 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
     s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("folio-number", help="a handwritten folio number read by two models and voted (needs tesseract)",
+                       description="Read one box of a view twice, with two page-segmentation modes, and vote: the "
+                                   "two readings carry the number when they agree, or when one of them continues "
+                                   "the previous folio; when nothing settles it, nothing is decided, because a "
+                                   "folio number is not guessed. Exit 0 a number, 1 undecided or nothing, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--box", help="x,y,w,h in pixels: where the number stands on the view (needs Pillow)")
+    s.add_argument("--previous", type=int, help="the folio number of the leaf before, the one tie-break there is")
+    s.add_argument("--tsv-a", metavar="FILE", help="read a saved Tesseract TSV as the first model")
+    s.add_argument("--tsv-b", metavar="FILE", help="read a saved Tesseract TSV as the second model")
+    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("folio-cite", help="the citation of one leaf, with its side and the corner of its number",
+                       description="Write the folio a note can cite: the leaf, the side, the corner the number "
+                                   "stands in and whether the side was read on the leaf or counted from the other "
+                                   "one. Nothing is added to the citation that the leaf does not say.")
+    s.add_argument("--folio", type=int, required=True, metavar="N", help="the leaf number, 1 to 9999")
+    s.add_argument("--side", default="r", choices=("r", "v"), help="r (recto) or v (verso); default r")
+    s.add_argument("--corner", choices=("top-left", "top-right", "bottom-left", "bottom-right"),
+                   help="where on the leaf the number stands")
+    s.add_argument("--read-on", choices=("r", "v"), help="the side the number was actually seen on, when it was")
+    s.add_argument("--book", help="the shelfmark the citation goes after, e.g. 'E-dépôt 209/3'")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("folio-run", help="the folios of a log, and the one that does not follow the one before",
+                       description="Walk the folios of a reading log in order (one row per view, the folio in the "
+                                   "last column: `vista<TAB>folio`) and report a repeated leaf, a leaf going back, "
+                                   "a side out of order and a jump over leaves, naming the leaves a jump skips. A "
+                                   "jump over a leaf declared with --allow is not reported. Exit 0 every folio "
+                                   "follows, 1 some do not, 2 error.")
+    s.add_argument("file", help="the log: one row per view, the folio in the last column")
+    s.add_argument("--allow", action="append", metavar="N", help="a leaf known to be missing; repeatable")
+    s.add_argument("--json", action="store_true")
     leads.add_parser(sub)
     catalogo_fuentes.add_parser(sub)
     return p
@@ -472,6 +504,15 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "band":
         from . import bands
         return bands.run(args)
+    if args.cmd == "folio-number":
+        from . import folios
+        return folios.run(args)
+    if args.cmd == "folio-cite":
+        from . import folios
+        return folios.run_cite(args)
+    if args.cmd == "folio-run":
+        from . import folios
+        return folios.run_sequence(args)
     if args.cmd == "reconcile":
         from . import gaps
         return gaps.run(args)

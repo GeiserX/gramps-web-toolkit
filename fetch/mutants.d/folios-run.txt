@@ -1,0 +1,7 @@
+# folios: a leaf is two pages, and the folio that does not follow the one before is named
+gwt_fetch/folios.py | if now == was: | if False: | a leaf that comes twice is not reported
+gwt_fetch/folios.py | elif now < was: | elif False: | a folio that goes back is not reported
+gwt_fetch/folios.py | want = (previous[0], "v") if by_pages and previous[1] == "r" else (previous[0] + 1, "r") | want = (previous[0] + 1, "r") | the verso of the same leaf is taken for a page that does not follow
+gwt_fetch/folios.py | if missing: | if False: | a jump over leaves is not reported
+gwt_fetch/folios.py | if n not in allow] | if True] | a gap the reader declared is reported anyway
+gwt_fetch/folios.py | by_pages = any(named for _view, (_leaf, _side, named) in got) | by_pages = False | a log that names sides is read as if it named leaves

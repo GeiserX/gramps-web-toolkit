@@ -331,6 +331,59 @@ The rules are narrow on purpose. A year is a four-digit number inside 1400-2099,
 
 `--band` is `x,y,w,h` as fractions of the view and has to sit inside it; `--lang` is Tesseract's language (default `fra`). `--tsv` reads a Tesseract TSV saved earlier and runs nothing, which is how the tests read a strip without the engine. **Tesseract is made for print:** on a printed header or a clear hand the strip is the cheapest way to place a view, on a running hand it returns little, and an empty field is not a page without a year. Exit 0 something read, 1 nothing read, 2 error. Needs Tesseract and Pillow.
 
+## `folio-number`: a handwritten folio number, read twice and voted
+
+A folio written by hand in a corner is the datum a citation cannot get wrong: a misread digit sends the next reader to another leaf. One pass of an engine over a hand gives a number with no way to tell whether it is the number, so the same box is read by two page-segmentation modes and the two readings vote.
+
+```
+gwt-fetch folio-number page.jpg --box 1180,60,220,120            # two readings, voted
+gwt-fetch folio-number page.jpg --box 1180,60,220,120 --previous 11   # the next leaf settles a disagreement
+gwt-fetch folio-number page.jpg --tsv-a one.tsv --tsv-b other.tsv     # two readings saved earlier
+```
+
+| Column | What it is |
+|---|---|
+| `value` | The number, when the vote carries one. |
+| `how` | `agreed` (both models read the same), `continued` (one of them is the next leaf), `undecided`, `single` or `none`. |
+| `first`, `second` | What each model read, kept even when the vote decides nothing. |
+
+The rules: only one to three digits, with a side letter when the engine read one, so a year in the same box is not a folio; two readings that differ are settled only when one of them is `--previous` plus one, which is the only tie-break a page offers; and a model that read nothing is not a vote in favour of the other, so that number comes back as `single`. When nothing settles it the row is `undecided` with both readings and the command exits 1: a folio number is not guessed. `--lang` is Tesseract's language (default `fra`), `--box` is `x,y,w,h` in pixels and is required for a view, and `--tsv-a`/`--tsv-b` read two TSVs saved earlier and run nothing. Exit 0 a number, 1 undecided or nothing, 2 error. Needs Tesseract and Pillow.
+
+## `folio-cite`: the citation of one leaf
+
+```
+gwt-fetch folio-cite --folio 12 --side v
+gwt-fetch folio-cite --folio 12 --corner top-right --book "E-dépôt 209/3"
+gwt-fetch folio-cite --folio 12 --side v --read-on r
+```
+
+| Column | What it is |
+|---|---|
+| `cite` | `fol. 12`, `fol. 12v`, or the same after the shelfmark given with `--book`. |
+| `side` | `r` or `v`, the side the citation names. |
+| `corner` | Where on the leaf the number stands, when it was declared. |
+| `read_on` | The side the number was actually seen on, when it was. |
+| `note` | What the citation adds about the corner, and that the side was counted from the other one when `--read-on` and `--side` differ. |
+
+`fol. 12v` written on a leaf that only numbers its rectos is a deduction, and a citation has to say so: that is what the note carries. Nothing is added to the citation itself that the leaf does not say. `--folio` is 1 to 9999, `--side` is `r` or `v`, `--corner` is one of the four corners, and anything else exits 2.
+
+## `folio-run`: the folio that does not follow the one before it
+
+A reading log that says 12, 13, 15 has lost a leaf, and nothing in the three numbers says so. `folio-run` walks the folios of a log in reading order and names the one that does not follow the one before it.
+
+```
+gwt-fetch folio-run log.tsv                 # one row per view, the folio in the last column
+gwt-fetch folio-run log.tsv --allow 13 --allow 14   # leaves known to be missing
+```
+
+| Column | What it is |
+|---|---|
+| `view` | The first column of the row, so the view can be opened again. |
+| `folio` | The folio as the log writes it. |
+| `problem` | `repeated`, `backwards`, `out of order` or `jump: 14 missing`. |
+
+A log that names leaves (`12`, `13`) is read by leaves; a log that names a side (`12v`, `13r`) is read by pages, because a leaf is two pages and a reader who writes only leaves is not claiming the verso. A jump names the leaves it skips, and a leaf declared with `--allow` is not a jump, because a missing leaf can be known. A row whose last column is not a folio is an error, not a warning. Exit 0 every folio follows, 1 some do not, 2 error.
+
 ## `touraine`: civil registers of Indre-et-Loire (AD37)
 
 `archives.touraine.fr` serves its digitised civil registers (cotes `6NUM...`) without a browser. `search` lists registers and `pages` lists or downloads their images. It is read only and keeps to one request a second whatever `--delay` says.

@@ -1,0 +1,5 @@
+# folios: the citation carries the side the leaf has, and says when the side was counted
+gwt_fetch/folios.py | cite = f"fol. {leaf}{'' if side == 'r' else side}" | cite = f"fol. {leaf}" | a verso is cited as a recto
+gwt_fetch/folios.py | if read_on and read_on.lower() != side: | if False: | a side counted from the other one is cited as if it had been read
+gwt_fetch/folios.py | if corner: | if False: | the corner the number stands in is dropped from the note
+gwt_fetch/folios.py | if not 1 <= leaf <= LEAF_TOP: | if not 0 <= leaf <= LEAF_TOP: | a leaf of zero is cited as if it existed
