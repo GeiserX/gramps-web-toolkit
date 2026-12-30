@@ -70,6 +70,7 @@ nav = [
       { gwt-padron = "padron.md" },
       { gwt-fsindex = "fsindex.md" },
       { gwt-fetch = "fetch.md" },
+      { "From a URL to a cited crop" = "chain.md" },
       { "Rodeos" = "rodeos.md" },
       { gwt-mh = "myheritage.md" },
       { gwt-read = "read.md" },
