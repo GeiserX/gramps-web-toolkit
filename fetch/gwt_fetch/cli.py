@@ -396,6 +396,17 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("count", help="the declared number of views, or a saved JSON that carries counts.media")
     s.add_argument("--dir", required=True, help="the folder the sweep wrote")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("band", help="the year, the parish and the folio of a view's header strip (needs tesseract)",
+                       description="Run Tesseract on one strip of a saved view and pick the year, the parish and "
+                                   "the folio out of the words it returned. A field the strip does not carry comes "
+                                   "out empty with the reason in its note: this is a screen, never a certified "
+                                   "reading. Exit 0 something read, 1 nothing read, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--band", default="0,0,1,0.16",
+                   help="x,y,w,h as fractions of the view (default 0,0,1,0.16: the top sixth)")
+    s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
+    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
+    s.add_argument("--json", action="store_true")
     leads.add_parser(sub)
     catalogo_fuentes.add_parser(sub)
     return p
@@ -458,6 +469,9 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "locate":
         from . import locate
         return locate.run(args)
+    if args.cmd == "band":
+        from . import bands
+        return bands.run(args)
     if args.cmd == "reconcile":
         from . import gaps
         return gaps.run(args)

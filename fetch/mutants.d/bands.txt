@@ -1,0 +1,10 @@
+# bands: the strip is inside the view, the year is a register's year, and a name needs its own word
+gwt_fetch/bands.py | inside = 0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1 | inside = 0 <= x < 1 and 0 <= y < 1 and 0 <= w <= 1 and 0 < h <= 1 | a band of no width is accepted and nothing is read
+gwt_fetch/bands.py | if x >= width or y >= height: | if False: | a band starting past the image is measured as if it were inside it
+gwt_fetch/bands.py | for m in YEAR.finditer(text) if FIRST_YEAR <= int(m.group(1)) <= LAST_YEAR] | for m in YEAR.finditer(text)] | any four-digit number is taken for the year of the register
+gwt_fetch/bands.py | note = f"{year[3]} different years in the band" if year and year[3] > 1 else "" | note = f"{year[3]} different years in the band" if year and year[3] > 2 else "" | two different years in one band are reported as one
+gwt_fetch/bands.py | if fold(text) not in PARISH_MARKS: | if False: | the first words of any line are read as the parish
+gwt_fetch/bands.py | if len(plain) == 1: | if plain: | one of several unmarked numbers is taken for the folio
+gwt_fetch/bands.py | if marked: | if False: | a number the band marks as a folio is treated as an unmarked one
+gwt_fetch/bands.py | if not any(row[1] for row in rows): | if False: | a band that read nothing exits as if it had
+gwt_fetch/bands.py | if args.tsv: | if False: | a saved TSV is ignored and the image is asked for again
