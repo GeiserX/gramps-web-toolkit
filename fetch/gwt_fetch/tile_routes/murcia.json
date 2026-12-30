@@ -1,0 +1,7 @@
+{
+  "name": "murcia",
+  "host": "archivo.murcia.es",
+  "kind": "detect",
+  "pattern": "https://archivo.murcia.es/fondos/pdf.raw",
+  "notes": "one JPEG per page, asked with jpeg=true; a series that also answers an info.json with a page size is read as IIIF, and no flag is needed to tell them apart"
+}

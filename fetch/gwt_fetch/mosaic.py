@@ -7,6 +7,7 @@ import json
 import math
 import re
 import sys
+import time
 from pathlib import Path
 
 MAX_TILES = 400  # a region, never a whole film, unless --tiles-budget says otherwise
@@ -109,6 +110,25 @@ def detect_overlap(left_tile, right_tile, declared: int, search: int = 4) -> int
     return best_overlap
 
 
+def cost_line(pieces: int, byte_count: int, seconds: float) -> str:
+    """What a join cost: how many pieces it read, how many bytes and how long it took, in one line at the end.
+
+    A page assembled from pieces costs the archive a request and the reader a wait, and a region that took four
+    hundred tiles and two minutes is worth knowing before the next one is asked for."""
+    return f"cost: {pieces} piece(s), {byte_count / 1e6:.1f} MB, {seconds:.1f} s"
+
+
+def _bytes(paths) -> int:
+    """The bytes a join read: the size on disk of every piece it opened."""
+    total = 0
+    for path in paths:
+        try:
+            total += Path(path).stat().st_size
+        except OSError:  # a piece that vanished is the join's failure to report, not this line's
+            continue
+    return total
+
+
 def _save(image, path: Path, dry: bool = False):
     if path.exists():
         raise SystemExit(f"gwt-fetch: {path} exists; not overwritten")
@@ -153,6 +173,7 @@ def mosaic(args) -> int:
     except (OSError, ValueError) as exc:
         raise SystemExit(f"gwt-fetch mosaic: {args.descriptor}: {exc}") from None
     budget = min(max(MAX_TILES, getattr(args, "tiles_budget", MAX_TILES)), TILES_BUDGET)
+    started = time.monotonic()
     level, (x0, y0, x1, y1), tiles = plan(d, args.region, args.level, budget)
     names = {(c, r): f"{c}_{r}.{d['format']}" for c, r in tiles}
     if not args.tiles:
@@ -203,6 +224,8 @@ def mosaic(args) -> int:
                         "overlap": overlap,
                         "tiles": [{"col": c, "row": r, "file": f"{level}/{names[(c, r)]}",
                                    "sha256": _sha256(paths[(c, r)])} for c, r in tiles]})
+    if not getattr(args, "dry_run", False):
+        print(cost_line(len(tiles), _bytes(paths.values()), time.monotonic() - started))
     return 0
 
 
@@ -248,6 +271,7 @@ def find_offset(first, second, tolerance: float = MAX_DIFF) -> int:
 
 
 def stitch(args) -> int:
+    started = time.monotonic()
     from PIL import Image
     ark = re.sub(r"^.*?ark:/\d+/", "", args.ark.strip())
     ark = re.sub(r"[^A-Za-z0-9.-]+", "-", ark).strip("-.")
@@ -282,6 +306,8 @@ def stitch(args) -> int:
                            "inputs": [{"file": Path(name).name, "sha256": _sha256(Path(name))}
                                       for name in (args.first, args.second)]})
     print(f"offset {offset}")
+    if not getattr(args, "dry_run", False):
+        print(cost_line(2, _bytes((args.first, args.second)), time.monotonic() - started))
     return 0
 
 

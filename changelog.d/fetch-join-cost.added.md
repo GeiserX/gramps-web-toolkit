@@ -1,0 +1,1 @@
+- `gwt-fetch mosaic` and `gwt-fetch stitch` end with what the join cost: `cost: 6 piece(s), 4.2 MB, 0.8 s`. A page assembled from tiles costs the archive a request per piece and the reader a wait, and a region that took four hundred tiles and two minutes is worth knowing before the next one is asked for. A dry run reads nothing and prints no cost.

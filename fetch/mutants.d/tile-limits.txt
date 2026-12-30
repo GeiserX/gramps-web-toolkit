@@ -1,0 +1,6 @@
+gwt_fetch/tile_limits.py |     if max_area <= 0: |     if False: | a limit of zero or less is refused, not used as a cut
+gwt_fetch/tile_limits.py |     if max_width: |     if False: | a width limit cuts the region into strips
+gwt_fetch/tile_limits.py |     if area: |     if False: | an area limit cuts the strips into pieces
+gwt_fetch/tile_limits.py |         return int(value) if int(value) > 0 else None |         return int(value) | a limit that is not a positive number is no limit
+gwt_fetch/tile_limits.py |             for row in range(down) for column in range(across)] |             for column in range(across) for row in range(down)] | the pieces come in reading order: across a row, then down
+gwt_fetch/tile_limits.py |     return [(x + i * step, y, min(step, w - i * step), h) if axis == "width" |     return [(x + i * step, y, step, h) if axis == "width" | the last strip of a row takes only what is left of the region

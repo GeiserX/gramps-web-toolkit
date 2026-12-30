@@ -1,0 +1,4 @@
+gwt_fetch/mosaic.py |     return f"cost: {pieces} piece(s), {byte_count / 1e6:.1f} MB, {seconds:.1f} s" |     return f"cost: {pieces} piece(s), {byte_count / 1e3:.1f} MB, {seconds:.1f} s" | the bytes a join read are printed in megabytes
+gwt_fetch/mosaic.py |         print(cost_line(len(tiles), _bytes(paths.values()), time.monotonic() - started)) |         pass | a mosaic ends by saying how many pieces it read
+gwt_fetch/mosaic.py |         print(cost_line(2, _bytes((args.first, args.second)), time.monotonic() - started)) |         pass | a stitch ends by saying how many pieces it read
+gwt_fetch/mosaic.py |             total += Path(path).stat().st_size |             total += 0 | the bytes of a join are the sizes of the pieces it opened

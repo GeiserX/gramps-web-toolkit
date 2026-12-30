@@ -1,0 +1,6 @@
+gwt_fetch/tile_transform.py |     if degrees not in ROTATIONS: |     if False: | a turn that is not a quarter of a circle is refused
+gwt_fetch/tile_transform.py |     if text in TRUE: |     if False: | a mirror written as a word is read as a yes
+gwt_fetch/tile_transform.py |     turn = info.get("rotation", info.get("Rotation", 0)) |     turn = info.get("rotation", 0) | a descriptor's own spelling of the turn is read
+gwt_fetch/tile_transform.py |     if mirror: |     if False: | a mirrored page is flipped back
+gwt_fetch/tile_transform.py |         image = image.rotate(turn, expand=True) |         image = image.rotate(-turn, expand=True) | the declared clockwise turn is undone, not repeated
+gwt_fetch/tile_transform.py |     if not turn and not mirror: |     if False: | a page that arrived upright gets no record of a turn

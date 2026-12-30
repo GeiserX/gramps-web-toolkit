@@ -1,0 +1,7 @@
+gwt_fetch/sheet.py |         column, row = index % cols, index // cols |         column, row = index // cols, index % cols | the views are laid out across a row and then down
+gwt_fetch/sheet.py |     rows = math.ceil(len(tiles) / cols) |     rows = len(tiles) // cols | a part-filled last row still counts as a row
+gwt_fetch/sheet.py |             if top: |             if False: | only the top of a view is kept when the header is what tells them apart
+gwt_fetch/sheet.py |     sheet = Image.new("RGB", (cols * width + (cols + 1) * gap, rows * cell + (rows + 1) * gap), "white") |     sheet = Image.new("RGB", (cols * width + cols * gap, rows * cell + rows * gap), "white") | the sheet keeps a gap at both edges and between every two views
+gwt_fetch/sheet.py |         sheet.paste(tile, (gap + column * (width + gap), gap + row * (cell + gap))) |         sheet.paste(tile, (gap + column * width, gap + row * cell)) | a view starts one gap after the one before it
+gwt_fetch/sheet.py |             height = max(1, round(view.height * width / view.width)) |             height = view.height | a view keeps its shape when it is scaled to the sheet's width
+gwt_fetch/sheet.py |     if out.exists():  # before any work: a sheet that cannot be written is not worth building |     if False:  # before any work: a sheet that cannot be written is not worth building | a sheet is never written over another

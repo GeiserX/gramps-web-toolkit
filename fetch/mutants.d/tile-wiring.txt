@@ -1,0 +1,6 @@
+gwt_fetch/tiles.py |         return plan(self.info, check_box(box)) |         return [check_box(box)] | a box the service cannot serve at once is cut into pieces that fit
+gwt_fetch/tiles.py |         return {"rotation": turn, "mirror": mirror} if turn or mirror else {} |         return {"rotation": turn, "mirror": mirror} | a route that declares nothing says nothing about the page
+gwt_fetch/tiles.py |         return apply(image, self.info) |         return image, {} | a page the server holds turned comes back upright through the route
+gwt_fetch/tiles.py |         return cache.json(client, address) if cache is not None else client.json(address) |         return client.json(address) | the manifest and the info.json are read through the cache when there is one
+gwt_fetch/tiles.py |     if len(requests) > 1: |     if False: | the command says how many requests a box costs when it costs more than one
+gwt_fetch/tiles.py |     cache = Cache(args.cache) if getattr(args, "cache", None) else None |     cache = None | the command keeps the manifest and the info.json when given a folder

@@ -1,0 +1,8 @@
+{
+  "name": "touraine-images",
+  "host": "archives.touraine.fr",
+  "kind": "xywh",
+  "pattern": "https://archives.touraine.fr/images/{uuid}.jpg",
+  "tile_pattern": "{x},{y},{w},{h}",
+  "notes": "the page as one plain JPEG; a viewer cuts it with an #xywh= fragment, and when the server ignores the fragment the cut is made here, so the pixels are the same either way"
+}

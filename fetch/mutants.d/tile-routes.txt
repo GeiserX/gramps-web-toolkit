@@ -1,0 +1,9 @@
+gwt_fetch/tiles.py |         return 2 ** (self.levels - level) |         return 2 ** level | a level's scale is the page's pixels per level pixel, counted from the deepest level
+gwt_fetch/tiles.py |         return x0, y0, math.ceil((x + w) / scale) - x0, math.ceil((y + h) / scale) - y0 |         return x0, y0, (x + w) // scale - x0, (y + h) // scale - y0 | a box that ends inside a level pixel keeps the tile that pixel falls in
+gwt_fetch/tiles.py |         cols = range(x0 // tile, (x0 + width - 1) // tile + 1) |         cols = range(x0 // tile, (x0 + width) // tile + 1) | a box that ends at a tile's edge does not reach the next tile
+gwt_fetch/tiles.py |                 left, top = overlap if col else 0, overlap if row else 0 |                 left, top = 0, 0 | the overlap a tile shares with its neighbour is trimmed once
+gwt_fetch/tiles.py |     if status in (400, 404):  # nothing there: a series of plain JPEGs, one per page |     if status in (200, 400, 404):  # nothing there: a series of plain JPEGs, one per page | a page that answers an info.json is read as IIIF, not as a plain JPEG
+gwt_fetch/tiles.py |         raise Refused(f"HTTP {status} on {url}: neither IIIF nor plain, and a refusal is not a shape") |         return PlainRoute(base, row=row) | a refusal is not read as a plain JPEG
+gwt_fetch/tiles.py |         if x + w > image.width or y + h > image.height: |         if False: | a cut past the page is refused, not padded
+gwt_fetch/tiles.py |         if row["name"] in names: |         if False: | two routes with one name are refused
+gwt_fetch/tiles.py |         return "refused", "HTTP 403: the archive refused this address, and a refusal is not retried" |         return "absent", "HTTP 403" | a 403 is a refusal, not an empty tile

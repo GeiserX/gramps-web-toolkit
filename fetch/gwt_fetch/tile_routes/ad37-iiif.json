@@ -1,0 +1,8 @@
+{
+  "name": "ad37-iiif",
+  "host": "archives.touraine.fr",
+  "kind": "iiif",
+  "pattern": "https://archives.touraine.fr/iiif/{ark}/manifest.json",
+  "max_level": 20,
+  "notes": "a Presentation manifest; the image service it names is where the tiles come from, and its info.json gives the page size and the tile grid"
+}

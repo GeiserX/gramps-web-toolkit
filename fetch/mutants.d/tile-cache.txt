@@ -1,0 +1,6 @@
+gwt_fetch/tile_cache.py |         if self.fresh(entry): |         if False: | a copy that is still fresh answers without a request
+gwt_fetch/tile_cache.py |             headers["If-None-Match"] = entry["etag"] |             headers["If-None-Match"] = "" | a stale copy is asked for with the ETag the server gave it
+gwt_fetch/tile_cache.py |         if status == 304 and entry is not None: |         if False: | a 304 is an answer: the copy stands
+gwt_fetch/tile_cache.py |             self.write(url, entry["body"], entry.get("etag", ""))  # the copy is good: only its age is renewed |             pass | a 304 renews the copy's age, so the next read is free
+gwt_fetch/tile_cache.py |         if status in (403, 429): |         if False: | a refusal is raised, never kept as an answer
+gwt_fetch/tile_cache.py |         if not isinstance(entry, dict) or entry.get("url") != url or not isinstance(entry.get("body"), str): |         if False: | a copy of the wrong shape is ignored
