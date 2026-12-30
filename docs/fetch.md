@@ -358,6 +358,27 @@ gwt-fetch refetch --folder /tmp/reg --apply --max 10 --wait 5
 
 A run ends with the counts on stderr: refused views found, fetched (or would fetch), still refused, and left for the next run. Exit 2 when the folder is missing or has no `manifest.tsv` with an `image_url` column.
 
+## `enhance`: bring faded ink back, but only when it measures better
+
+A page can be hard to read for reasons that are not the hand: paper that has yellowed, a photograph taken through a guard, ink gone grey. Three clean-ups answer that, and each is measured before it is kept.
+
+```
+gwt-fetch enhance --folder /tmp/reg --mode normalise          # dry run
+gwt-fetch enhance --folder /tmp/reg --mode stretch --apply    # writes enhanced/ beside the views
+```
+
+| Mode | What it does |
+|---|---|
+| `normalise` | Divides the page by a blurred copy of itself: the paper's tone goes, the strokes stay. |
+| `stretch` | Spreads the grey levels between the page's own ink and paper. |
+| `threshold` | Keeps only the ink, cut against a local mean, so a shadow across the page does not swallow half of it. |
+
+The measure is the same one `quality` uses: paper minus ink over the full grey range, taken on a copy no larger than the 900 px `quality` reads, so a page's numbers compare with a `quality` run and do not depend on how big the scan is. A clean-up is kept only when the page was **not readable to begin with** (below `0.55`) and the clean-up gains at least `0.05`; otherwise the page is left as it was and the run says `nothing to bring back`. That is what stops `threshold` from turning a faint page into a black rectangle: it measures worse, so it is not kept.
+
+The copy that is written is the page at the size it was saved in: only the measure is taken on the smaller copy, and the clean-up is applied to every pixel there is. A 2000x1400 scan gives a 2000x1400 copy; a "cleaner" copy at 900 px would have lost 77% of the page and could read worse than the page it replaced.
+
+Nothing is overwritten: `--out` pointing at the folder itself is refused, and so is a name that already exists. Copies go to `enhanced/` (or `--out`), named `<stem>_<mode>.png`; without `--apply` nothing is written. Needs Pillow.
+
 ## `quality`: whether a saved view can be read at all
 
 `viewmap` says which views are probably blank. `quality` answers the other question, the one that comes before: is there anything in this file a reader could read, and how good is it. It measures every view in a folder, offline, and prints one row per file.

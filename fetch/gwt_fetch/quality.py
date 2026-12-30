@@ -46,7 +46,7 @@ def _sharpness_of(im) -> float:
     return round(float(ImageStat.Stat(edges).var[0]), 2)
 
 
-def _contrast_of(im) -> float:
+def contrast_of(im) -> float:
     """Paper minus ink over the full grey range, both taken from the page's own histogram.
 
     The paper is the 95th percentile and the ink the 5th, so one black speck or one white scratch does not
@@ -99,7 +99,7 @@ def sharpness(p: Path) -> float:
 def ink_contrast(p: Path) -> float:
     """Paper minus ink over the full grey range, from the page's own percentiles."""
     try:
-        return _contrast_of(_load(p))
+        return contrast_of(_load(p))
     except Exception:
         return 0.0
 
@@ -147,7 +147,7 @@ def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
         except Exception:  # a refusal body or a file that is not an image at all: not a view to measure
             measured.append((p, None, None, None))
             continue
-        measured.append((p, _sharpness_of(im), _contrast_of(im), _skew_of(im)))  # decoded once per file
+        measured.append((p, _sharpness_of(im), contrast_of(im), _skew_of(im)))  # decoded once per file
     folder_median = median([item[1] for item in measured if item[1] is not None])
     out = []
     for p, sharp, contrast, turned in measured:

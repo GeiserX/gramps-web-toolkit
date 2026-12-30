@@ -1,0 +1,6 @@
+# enhance: solo se queda la limpieza que gana contraste en una pagina que no se leia, y nunca encima de un fichero
+gwt_fetch/enhance.py | keep = before < READABLE and after >= before + MARGIN | keep = True | se guarda cualquier limpieza
+gwt_fetch/enhance.py | keep = before < READABLE and after >= before + MARGIN | keep = after > before | se guarda aunque la pagina ya se leyera
+gwt_fetch/enhance.py | if out_dir.resolve() == folder.resolve(): | if False: | se escribe encima de los originales
+gwt_fetch/enhance.py | if args.apply and keep: | if True: | el modo seco escribe
+gwt_fetch/enhance.py | clean(page, args.mode).save(target) | clean(measured, args.mode).save(target) | la copia sale reducida

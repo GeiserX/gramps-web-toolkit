@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, crop, coverage, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -145,6 +145,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--max", type=int, default=20, help="how many views one run asks for (default 20)")
     s.add_argument("--wait", type=float, default=2.0, help="seconds between two requests to the same host (default 2)")
     s.add_argument("--apply", action="store_true", help="write what arrives; without it, a dry run")
+    s.add_argument("--json", action="store_true", help="one JSON array on stdout")
+
+    s = sub.add_parser("enhance", help="bring faded ink back, keeping a clean-up only when it measures better")
+    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s.add_argument("--mode", choices=("normalise", "stretch", "threshold"), default="normalise",
+                   help="which clean-up to try (default normalise)")
+    s.add_argument("--out", help="where the copies go (default: an enhanced/ subfolder)")
+    s.add_argument("--apply", action="store_true", help="write the copies that measure better; without it, a dry run")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")
@@ -438,7 +446,7 @@ def main(argv=None, bucket=None) -> int:
         return variants.run(args)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "mosaic": mosaic, "stitch": mosaic}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "mosaic": mosaic, "stitch": mosaic}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue
@@ -450,7 +458,7 @@ def main(argv=None, bucket=None) -> int:
     else:
         prefix = ""
     try:
-        if args.cmd in ("viewmap", "quality"):
+        if args.cmd in ("viewmap", "quality", "enhance"):
             return mod.run(args, None)
         if args.cmd == "refetch":
             from .net import Client
