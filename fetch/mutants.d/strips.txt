@@ -1,0 +1,7 @@
+# strips: a rescaled cut is not pasted, paper is not a soft band, a static image has no region, and nothing is
+# overwritten or left past the cap
+gwt_fetch/strip.py | if piece.width < want[0] * MIN_BAND_SHARE or piece.height < want[1] * MIN_BAND_SHARE: | if False: | a cut smaller than the band is pasted anyway
+gwt_fetch/strip.py | with_ink = [i for i, value in enumerate(ink) if value >= MIN_INK] | with_ink = list(range(len(ink))) | a band with no ink in it is asked for as if it had come back soft
+gwt_fetch/strip.py | if found is None or width <= 0 or height <= 0: | if width <= 0 or height <= 0: | a URL that is not a IIIF image gets a region request
+gwt_fetch/strip.py | if target.exists(): | if False: | the copy overwrites the one an earlier run wrote
+gwt_fetch/strip.py | if asked >= max_bands: | if False: | the cap of bands is not respected

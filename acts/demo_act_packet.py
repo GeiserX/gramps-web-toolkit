@@ -134,7 +134,7 @@ def uncertain_reading(base):
     c = Case(base, 'uncertainreading')
     c.write_input([
         row('I0002', '1851-06', 'marriage', 'b', 'Maria Pr[?]eba', 'Maria Pr[?]eba'),
-        row('I0003', '1852', 'burial', 'c', 'Pedro [illegible]', 'Pedro [illegible]', 'approved', 'carol'),
+        row('I0003', '1852', 'burial', 'c', 'Pedro [illegible]', 'Pedro [illegible]', 'approved', 'revisor'),
     ])
     eq(c.run()[0], 0, 'uncertain exit')
     m = c.manifest()
@@ -144,7 +144,7 @@ def uncertain_reading(base):
         eq((x['agreement'], x['uncertain']), ('agree', True), 'agree but uncertain')
     eq(a['reading_1'], 'Maria Pr[?]eba', 'mark kept')
     eq(b['reading_1'], 'Pedro [illegible]', 'mark kept')
-    eq((b['review'], b['reviewer'], b['status']), ('approved', 'carol', 'pending_review'), 'approval only recorded')
+    eq((b['review'], b['reviewer'], b['status']), ('approved', 'revisor', 'pending_review'), 'approval only recorded')
     eq(b['warnings'], SIG_WARN + ';' + IGNORED, 'approval ignored warning')
     eq(a['warnings'], SIG_WARN, 'no approval warning without approval')
 
@@ -301,8 +301,8 @@ def rollback(base):
 def writer_handoff(base):
     c = Case(base, 'writerhandoff')
     rows = [
-        row('I0010', '1850-03-02', 'baptism', 'a', 'Juan Prueba', 'Juan Prueba', 'approved', 'carol'),
-        row('I0011', '1851-06', 'marriage', 'b', 'Ana Ejemplo', 'Ana Ejemplo', 'rejected', 'carol'),
+        row('I0010', '1850-03-02', 'baptism', 'a', 'Juan Prueba', 'Juan Prueba', 'approved', 'revisor'),
+        row('I0011', '1851-06', 'marriage', 'b', 'Ana Ejemplo', 'Ana Ejemplo', 'rejected', 'revisor'),
         row('I0012', '1852', 'death', 'c', '=1+1', '=1+1'),
         row('I0013', '1853-01-15', 'burial', 'd', 'Luis Muestra', 'Luis Muestra'),
     ]
@@ -324,8 +324,8 @@ def writer_handoff(base):
     check('promotable' not in text and 'verified' not in text, 'no promotion vocabulary in tsv')
     # review metadata errors: exit 1, nothing written
     for name, over in (('reviewer is a reader', {'review': 'approved', 'reviewer': 'alice'}),
-                       ('bad review value', {'review': 'maybe', 'reviewer': 'carol'}),
-                       ('reviewer without review', {'review': '', 'reviewer': 'carol'})):
+                       ('bad review value', {'review': 'maybe', 'reviewer': 'revisor'}),
+                       ('reviewer without review', {'review': '', 'reviewer': 'revisor'})):
         e = Case(base, 'wh-' + name.replace(' ', '-'))
         e.write_input([dict(rows[3], **over)])
         rc, _out, err = e.run()

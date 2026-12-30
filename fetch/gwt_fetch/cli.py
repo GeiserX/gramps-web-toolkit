@@ -8,8 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, pxline, quality, refetch, replay, straighten, touraine, unread, variants, viewmap
-from . import boe, catalogo_fuentes, crop, coverage, digibib, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, straighten, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, pxline, quality, refetch, replay, straighten, strip, touraine, unread, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -146,14 +145,28 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--out", help="write the TSV here instead of stdout")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
-    s = sub.add_parser("refetch", help="ask again for the views a source refused, with a cap and a wait")
+    s = sub.add_parser("refetch", help="ask again for the views a source refused, with a cap, a wait and rounds")
     s.add_argument("--folder", default=".", help="folder with manifest.tsv and the downloaded views")
-    s.add_argument("--max", type=int, default=20, help="how many views one run asks for (default 20)")
+    s.add_argument("--max", type=int, default=20, help="how many views one round asks for (default 20)")
     s.add_argument("--wait", type=float, default=2.0, help="seconds between two requests to the same host (default 2)")
+    s.add_argument("--rounds", type=int, default=2,
+                   help="how many passes over the views that stay refused (default 2); --max applies to each")
+    s.add_argument("--round-wait", type=float, default=30.0, help="seconds between two rounds (default 30)")
     s.add_argument("--apply", action="store_true", help="write what arrives; without it, a dry run")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
-    s = sub.add_parser("enhance", help="bring faded ink back or take the grain out, keeping a clean-up only when it measures better")
+    s = sub.add_parser("strips", help="ask again for the band of a page that came back soft, not for the whole page")
+    s.add_argument("--folder", default=".", help="folder with manifest.tsv and the downloaded views")
+    s.add_argument("--parts", type=int, default=strip.BANDS, help=f"how many bands a page is measured in (default {strip.BANDS})")
+    s.add_argument("--share", type=float, default=strip.BAND_SHARE,
+                   help=f"a band this far below the page's own median band is asked again for (default {strip.BAND_SHARE:g})")
+    s.add_argument("--max", type=int, default=20, help="how many bands one run asks for (default 20)")
+    s.add_argument("--wait", type=float, default=2.0, help="seconds between two requests to the same host (default 2)")
+    s.add_argument("--out", help="where the copies go (default: a strips/ subfolder)")
+    s.add_argument("--apply", action="store_true", help="write the copies; without it, a dry run")
+    s.add_argument("--json", action="store_true", help="one JSON array on stdout")
+
+    s = sub.add_parser("enhance", help="bring faded ink back, keeping a clean-up only when it measures better")
     s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
     s.add_argument("--mode", choices=enhance.MODES, default="normalise",
                    help="which clean-up to try; showthrough mirrors the view and brings out the ink of the other "
@@ -858,7 +871,7 @@ def main(argv=None, bucket=None) -> int:
         return ocr_unsure.run(args, None)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "pxline": pxline, "spread": mosaic, "square": straighten, "unread": unread, "stitch": mosaic, "folio": folio}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "pxline": pxline, "strips": strip, "spread": mosaic, "square": straighten, "unread": unread, "stitch": mosaic, "folio": folio}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue
@@ -874,7 +887,7 @@ def main(argv=None, bucket=None) -> int:
             return straighten.square(args)
         if args.cmd in ("viewmap", "quality", "enhance", "straighten", "pxline"):
             return mod.run(args, None)
-        if args.cmd == "refetch":
+        if args.cmd in ("refetch", "strips"):
             from .net import Client
             # the command spaces its own requests with --wait, so the client gets no delay of its own:
             # the same wait in both places is a wait applied twice between two requests

@@ -1500,6 +1500,175 @@ def run_assess(p, args):
     return 0
 
 
+RESERVED_FRENTS = ('otros', 'indice', 'estado')   # the split writes these itself
+SPLIT_INDEX_COLUMNS = ('frente', 'filas', 'primera_linea', 'ultima_linea', 'fichero')
+SPLIT_STATE_COLUMNS = ('frente', 'filas', 'primera_fecha', 'ultima_fecha', 'ultimo_libro', 'ultima_busqueda',
+                       'ultimo_resultado', 'siguiente')
+
+
+def parse_frentes(values):
+    """[(name, compiled pattern)] from each `nombre=patrón`, in the order given. The name is lowercase letters,
+    digits, dashes and underscores, because it becomes a file name; the pattern is a regular expression searched
+    in the chosen column (or in the whole line when the diary has no such column)."""
+    out = []
+    for value in values:
+        name, sep, pattern = value.partition('=')
+        if not sep or not pattern.strip():
+            raise ValueError('--frente needs nombre=patrón, not %r' % value)
+        if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name):
+            raise ValueError('front name %r is lowercase letters, digits, dashes and underscores: it is a file name'
+                             % name)
+        if name in RESERVED_FRENTS:
+            raise ValueError('front name %r is one of the split\'s own files (%s): pick another name, or its rows '
+                             'would overwrite them' % (name, ', '.join(RESERVED_FRENTS)))
+        try:
+            out.append((name, re.compile(pattern, re.I)))
+        except re.error as exc:
+            raise ValueError('front %r: %s' % (name, exc))
+    if len({n for n, _ in out}) != len(out):
+        raise ValueError('two fronts share a name: each front writes its own file')
+    return out
+
+
+def split_diary(lines, frentes, column=None):
+    """({name: [(line number, line)]}, [(line number, line)], header) for a diary read as lines. The first front
+    whose pattern matches wins, so the order of the fronts is the order of the rules; a line no front claims is kept
+    apart, never dropped. Blank lines are not rows. A tab-separated diary must carry a header row, and that header is
+    the first line whose fields are known ledger columns: without one the first data row would be taken for the
+    header and lost. `column` is the header name to match in, or None for the whole line."""
+    header, rows = None, []
+    for number, line in enumerate(lines, 1):
+        text = line[:-1] if line.endswith('\r') else line
+        if not text.strip():
+            continue
+        if header is None and '\t' in text:
+            fields = text.split('\t')
+            if any(c in COLUMNS for c in fields):
+                header = fields
+                continue
+            raise ValueError('the diary has no header row (line %d has tabs and no known column): a tab-separated '
+                             'diary needs its header, or its first row would be taken for one' % number)
+        rows.append((number, text))
+    index = None
+    if column and header and column in header:
+        index = header.index(column)
+    claimed = {name: [] for name, _ in frentes}
+    other = []
+    for number, text in rows:
+        field = text.split('\t')
+        subject = field[index] if index is not None and index < len(field) else text
+        for name, pattern in frentes:
+            if pattern.search(subject):
+                claimed[name].append((number, text))
+                break
+        else:
+            other.append((number, text))
+    return claimed, other, header
+
+
+def run_split(args):
+    """Write one file per front, an `otros` file for what no front claims, an index and a state sheet per front.
+    The diary is read and never written: a split that would land on its own input is refused."""
+    def fail(msg):
+        sys.stderr.write('gwt-ledger: %s\n' % msg)
+        return 2
+    try:
+        frentes = parse_frentes(args.frente or [])
+    except ValueError as exc:
+        return fail(str(exc))
+    if not frentes:
+        return fail('name at least one front with --frente nombre=patrón; nothing written')
+    try:
+        with open(args.diary, encoding='utf-8') as f:
+            lines = f.read().split('\n')          # never splitlines: it breaks a row on \x0c, \x0b or \u2028
+    except OSError as exc:
+        return fail('%s' % exc)
+    except UnicodeDecodeError as exc:
+        return fail('%s is not UTF-8: %s; nothing written' % (args.diary, exc))
+    try:
+        claimed, other, header = split_diary(lines, frentes, args.columna)
+    except ValueError as exc:
+        return fail('%s; nothing written' % exc)
+    if args.columna and header and args.columna not in header:
+        sys.stderr.write('gwt-ledger: the diary has no %r column (it has %s): the patterns match the whole line\n'
+                         % (args.columna, ', '.join(header)))
+    if args.out:
+        folder = args.out
+        targets = [os.path.join(folder, '%s.tsv' % name) for name, _ in frentes] + [os.path.join(folder, 'otros.tsv'),
+                   os.path.join(folder, 'indice.tsv'), os.path.join(folder, 'estado.tsv')]
+        for path in targets:
+            if _same_file(path, args.diary):
+                return fail('%s is the diary itself: a split never writes over its own input' % path)
+        os.makedirs(folder, exist_ok=True)
+        for name, _ in frentes:
+            with open(os.path.join(folder, '%s.tsv' % name), 'w', encoding='utf-8') as f:
+                if header:
+                    f.write('\t'.join(header) + '\n')
+                for _number, text in claimed[name]:
+                    f.write(text + '\n')
+        with open(os.path.join(folder, 'otros.tsv'), 'w', encoding='utf-8') as f:
+            if header:
+                f.write('\t'.join(header) + '\n')
+            for _number, text in other:
+                f.write(text + '\n')
+        with open(os.path.join(folder, 'indice.tsv'), 'w', encoding='utf-8') as f:
+            f.write('\t'.join(SPLIT_INDEX_COLUMNS) + '\n')
+            for name, _ in frentes:
+                rows = claimed[name]
+                f.write('\t'.join([name, str(len(rows)), str(rows[0][0]) if rows else '',
+                                   str(rows[-1][0]) if rows else '', '%s.tsv' % name]) + '\n')
+            f.write('\t'.join(['otros', str(len(other)), str(other[0][0]) if other else '',
+                               str(other[-1][0]) if other else '', 'otros.tsv']) + '\n')
+        with open(os.path.join(folder, 'estado.tsv'), 'w', encoding='utf-8') as f:
+            f.write('\t'.join(SPLIT_STATE_COLUMNS) + '\n')
+            for name, _ in frentes:
+                rows = claimed[name]
+                last = {}
+                if rows and header:
+                    fields = rows[-1][1].split('\t')
+                    last = {c: (fields[header.index(c)] if c in header and header.index(c) < len(fields) else '')
+                            for c in COLUMNS}
+                f.write('\t'.join([name, str(len(rows)), _first(rows, header, 'date'), _last(rows, header, 'date'),
+                                   last.get('source', ''), last.get('query', ''), last.get('result', ''),
+                                   last.get('next_date', '')]) + '\n')
+    for name, _ in frentes:
+        print('frente\t%s\t%d' % (name, len(claimed[name])))
+    print('otros\t%d' % len(other))
+    empty = [name for name, _ in frentes if not claimed[name]]
+    if empty:
+        fail('front(s) with no line: %s. The pattern is wrong, or the diary does not carry that front'
+             % ', '.join(empty))
+        return 1
+    return 0
+
+
+def _same_file(one, other):
+    """True when two paths are the same file: the same name after resolving links, or a link to it. A symlink in
+    the output folder must not be able to write over the diary the split is reading."""
+    try:
+        if os.path.exists(one) and os.path.exists(other) and os.path.samefile(one, other):
+            return True
+    except OSError:
+        pass
+    return os.path.realpath(one) == os.path.realpath(other)
+
+
+def _first(rows, header, column):
+    return _edge(rows, header, column, 0)
+
+
+def _last(rows, header, column):
+    return _edge(rows, header, column, -1)
+
+
+def _edge(rows, header, column, at):
+    if not rows or not header or column not in header:
+        return ''
+    fields = rows[at][1].split('\t')
+    i = header.index(column)
+    return fields[i] if i < len(fields) else ''
+
+
 def main(argv=None):
     try:
         load_registry()  # before parsing, so even --help fails when the shipped registry is missing
@@ -1595,6 +1764,13 @@ def main(argv=None):
     st = sub.add_parser('stats', help='counts by result, source and agent')
     st.add_argument('--by', choices=('source',), help='hit, partial and blocked rates per canonical source')
     so = sub.add_parser('sources', help='the source registry')
+    spl = sub.add_parser('split', help='split a diary by front: one file per front, an index and a state sheet per front; the diary is never touched')
+    spl.add_argument('diary', help='the diary: a ledger TSV (header row) or any tab-separated text')
+    spl.add_argument('--frente', action='append', default=[],
+                     help='nombre=patrón, repeated: the regex a line of that front matches')
+    spl.add_argument('--columna', default='source',
+                     help='the header column the patterns are matched in (default source); a diary without it is matched whole-line')
+    spl.add_argument('--out', help='folder for the split files; without it only the counts print')
     so.add_argument('--country')
     cv = sub.add_parser('coverage', help='person x source matrix: hit, none, blocked, due, n/a (outside the years), -')
     cv.add_argument('--dump', required=True, help='a gwt-check dump or a gwt-apply snapshot')
@@ -1695,6 +1871,9 @@ def main(argv=None):
     def err(msg):
         sys.stderr.write('gwt-ledger: %s\n' % msg)
         return 2
+
+    if args.cmd == 'split':
+        return run_split(args)
 
     # Nobody named a ledger: reads fall back to ./buscado.tsv, but a write must not create it. A logger run
     # without its variables put a lane's rows in a stray ./buscado.tsv, and the rerun was refused as logged.

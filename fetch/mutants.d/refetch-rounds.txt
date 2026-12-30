@@ -1,0 +1,4 @@
+# refetch --rounds: the second pass happens, it waits between rounds, and a view the cap left out is not called fetched
+gwt_fetch/refetch.py | if round_no > 1 and round_wait: | if False: | the rounds run back to back with no wait between them
+gwt_fetch/refetch.py | pending = still | pending = [] | a view that stayed refused is never asked again
+gwt_fetch/refetch.py | "outcome": "left for the next run (cap reached)" | "outcome": "fetched" | a view the cap left out is reported as fetched

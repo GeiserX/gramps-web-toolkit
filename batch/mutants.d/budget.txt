@@ -1,0 +1,4 @@
+# budget: el techo para la corrida, el de bytes cuenta lo guardado y el de minutos va en minutos
+gwt_batch.py | if spent: | if False: | el presupuesto no detiene la corrida
+gwt_batch.py | budget.saved += len(body) | budget.saved += 0 | los bytes guardados no cuentan para el techo
+gwt_batch.py | if self.minutes and (self.clock() - self.started) / 60.0 >= self.minutes: | if self.minutes and (self.clock() - self.started) / 3600.0 >= self.minutes: | el techo de minutos se mide en horas

@@ -236,6 +236,15 @@ Checked on archives41.fr: with the toolkit's own descriptive User-Agent and the 
 
 When `info.json` answers 404 the message says that the server has no IIIF Image API endpoint for that unit (AD41 E-dépôt 259 is one): take the image from the archive's viewer instead, for AD41 with `gwt-ad41`.
 
+### AD41: the two image routes, and how the reference is obtained
+
+Two routes serve images on archives41.fr and they are not interchangeable. Both were seen from the field; the references here are invented, the shapes are not.
+
+- **A direct `iipsrv.fcgi` path**, for a greffe register served as plain JPEG files: the folder is built from the series and the unit, and the file name repeats the unit with a **four-digit** view number, `.../iipsrv.fcgi?.../FRAD041_4_E_900_001/FRAD041_4_E_900_001_0001.jpg`. The four digits are part of the name: the same request with `_1` answers 404. A register of this kind holds about 240 views; the example covers 1667-1746.
+- **IIIF, for the `1 MIEC` films**, on a path of its own, different from the E-dépôt one: `.../iiif/disk1/cache/AD41/FRAD041_1_MIEC/...` with `/full/max/0/default.jpg` for the image at its real native size, not a rescaled cut.
+
+Neither path is worth guessing. The way to the reference is the Cote form at `/archive/recherche/etatcivil`, which gives the call number, and then the manifest of the ark it opens: the manifest names the images the server will serve. A guessed IIIF path answers with something that is not the view, and a page that looks like a refusal is cheaper to explain than a page that looks like a page.
+
 ## `ad41-catalogue`: a name search on the archive's own catalogue, kept
 
 The AD41 catalogue answers a search by name with the registers that name it, and that list is reading work already
@@ -558,16 +567,39 @@ A burst of downloads is answered, sooner or later, with an HTML error body or a 
 ```
 gwt-fetch refetch --folder /tmp/reg                  # dry run: says what it would ask for
 gwt-fetch refetch --folder /tmp/reg --apply --max 10 --wait 5
+gwt-fetch refetch --folder /tmp/reg --apply --max 10 --rounds 3 --round-wait 60
 ```
 
 - It reads the folder's `manifest.tsv`, takes the `image_url` of each refused file, and asks that URL again.
 - What arrives is judged before anything is written: an error body, an empty answer or a small square challenge is a refusal, and a refusal is **never** written over the file. Only a plausible view replaces it.
-- `--max N` stops the run after N views (default 20) and the rest are reported as left for the next run. `--wait SECONDS` spaces the requests to the same host (default 2): the point is to be let back in, not to insist. The wait is applied once: the command spaces its own requests, and the client it uses is built without a delay of its own, so a run does not wait twice between two requests. A body that is neither text nor an image a reader could use counts as a refusal, so it is never written over a view.
+- `--rounds N` asks again, after `--round-wait SECONDS` (default 30), for the views that were still refused at the end of the round before (default 2 rounds). A refusal that arrives with a burst often lifts by itself a minute later, and the second pass is the one that gets the view; the view that arrives in a later round says so in its `round` column.
+- `--max N` stops each round after N views (default 20) and the rest are reported as left for the next run, so a run asks at most `--max` times per round and never insists past it. `--wait SECONDS` spaces the requests to the same host (default 2): the point is to be let back in, not to insist. The wait is applied once: the command spaces its own requests, and the client it uses is built without a delay of its own, so a run does not wait twice between two requests. A body that is neither text nor an image a reader could use counts as a refusal, so it is never written over a view.
 - Without `--apply` nothing is written; `--json` gives the same rows for a lane.
 
-A run ends with the counts on stderr: refused views found, fetched (or would fetch), still refused, and left for the next run. Exit 2 when the folder is missing or has no `manifest.tsv` with an `image_url` column.
+A run ends with the counts on stderr: refused views found, fetched (or would fetch), still refused, and left for the next run, with the cap of each round and how many rounds the run made. Exit 2 when the folder is missing or has no `manifest.tsv` with an `image_url` column.
 
-`faint` is refined by the page's own quarters: a page whose ink is low in the whole view but still stands out in one quarter is `faint`, and a page where no quarter reaches the threshold is `illegible`. The difference is the decision a reader has to make: `faint` is read, carefully, and `illegible` is fetched again, because there is nothing anywhere to read harder.
+## `strips`: ask again for the band that came back soft, not for the whole page
+
+A page can arrive sharp at the top and soft at the bottom: a scanner that lost focus on one pass, a burst that clipped part of the image, a fold the lens never resolved. Asking the source for the whole page again costs the whole page in bytes and in the archive's time. When the view came from a IIIF Image API, the same server will cut one band out, so `strips` asks for the band and pastes it back into a copy of the page.
+
+```
+gwt-fetch strips --folder /tmp/reg                  # dry run: says which bands it would ask for, and their bytes
+gwt-fetch strips --folder /tmp/reg --apply          # writes strips/ beside the views
+gwt-fetch strips --folder /tmp/reg --apply --parts 8 --share 0.6 --out /tmp/fixed
+```
+
+| Column | What it is |
+|---|---|
+| `file` | The view the band belongs to. |
+| `band` | Which band of the page, counting from the top, or empty when there was nothing to ask for. |
+| `region` | The `pct:` region the request asks for, at `full` size: the band at its own resolution, not a rescaled cut. |
+| `bytes` | What the cut weighed, against the page it came from in the stderr line. |
+| `outcome` | `pasted into <stem>_strips.png`, `would paste (dry run)`, `nothing to repeat`, `no region to ask for: the URL is not a IIIF image`, `still refused: nothing was pasted`, `the cut came back smaller than the band: nothing was pasted`, or `left for the next run (cap reached)`. |
+
+- A page is measured in `--parts` horizontal bands (default 6) with the same sharpness measure `quality` uses, and a band is asked for when it is below `--share` (default 0.5) of the page's own median band. It is never compared with another page: one page scanned worse than its neighbours is a page, not a band.
+- A band with no ink in it is paper, not a band that came back soft. Paper has no edges, so the measure that finds a blurred line also finds a blank half page, and asking for that band would cost bytes for nothing.
+- A cut that arrives smaller than the band it should fill is not pasted: a rescaled cut reads worse than the band it would replace. A refusal body is never pasted either.
+- Nothing is overwritten: copies go to `strips/` (or `--out`), named `<stem>_strips.png`, and a name that already exists is left as it was. `--max` bands (default 20) stop the run, and the rest are reported as left for the next run. Without `--apply` nothing is written; `--wait` spaces the requests to the same host (default 2). Needs Pillow.
 
 ## `enhance`: bring faded ink back, but only when it measures better
 
@@ -604,7 +636,7 @@ The measure is the same one `quality` uses: paper minus ink over the full grey r
 
 The copy that is written is the page at the size it was saved in: only the measure is taken on the smaller copy, and the clean-up is applied to every pixel there is. A 2000x1400 scan gives a 2000x1400 copy; a "cleaner" copy at 900 px would have lost 77% of the page and could read worse than the page it replaced.
 
-Nothing is overwritten: `--out` pointing at the folder itself is refused, and so is a name that already exists. Copies go to `enhanced/` (or `--out`), named `<stem>_<mode>.png`; without `--apply` nothing is written. Needs Pillow.
+Nothing is overwritten: `--out` pointing at the folder itself is refused, and so is a name that already exists. Copies go to `enhanced/` (or `--out`), named `<stem>_<mode>.png`; without `--apply` nothing is written. A file that is not an image at all, an empty one or text saved as `.png`, is refused by its name in one line and the rest of the folder is still measured: one bad file does not stop the run. Needs Pillow.
 
 `showthrough` is the one mode that is not a clean-up of the page in front of you. Ink on the back of a sheet comes through as a faint mirror image, so the view is mirrored, which puts that writing the right way round, and the paper's tone is divided out, which leaves the strokes that came through. The copy is a hint and never an act read: the page's own writing is mirrored with it, and a stroke that came through is thinner and greyer than the hand that wrote it. The keep rule is this mode's own, because contrast cannot see what it does: the paper and ink percentiles of a page with its own hand on it barely move when the other face's ink comes out. The copy is kept when the page's faint band (ink between 4 and 60 grey levels below the paper) deepens by at least 8 grey levels, measured on the page at the size it was saved in, because a downscaled copy loses exactly the faint strokes this mode exists for. A page with no faint ink at all has nothing to widen and is left alone.
 `stroke` is for a hand that is running out: strokes a few grey levels above the paper, hard to tell from grain. What separates them is direction, so each pixel is compared with its two neighbours along four directions and, where one of those pairs is ink as well, its distance to the paper is doubled. Only ink between 4 and 60 grey levels below the paper is touched, so a stroke that already reads dark is not burned, and grain, which has no neighbours, is left as it is. Because contrast does not see this, the mode is judged on the middle grey of the page's faint ink: it is kept when that drops by at least 4 levels.
@@ -628,7 +660,7 @@ gwt-fetch straighten --folder /tmp/reg --apply --out /tmp/level
 | `dewarp` | With `--dewarp`, how far the columns had to move, in pixels, to take the curvature of an open book out: the largest shift the page needed, or `0` for a page that is already straight. |
 | `out` | The name of the copy. With a fold, `<stem>_left.png` and `<stem>_right.png` are written too. |
 
-Nothing is overwritten, and the command refuses rather than risk it: `--out` pointing at the folder itself is refused (the copies would land on the originals, and a straightened page cannot replace the view it came from), and so is any name that already exists in the output folder. The copies go to `straight/` (or `--out`) and each keeps the name of its original. `--no-deskew`, `--no-frame` and `--no-split` turn each part off; without `--apply` it writes nothing. Needs Pillow.
+Nothing is overwritten, and the command refuses rather than risk it: `--out` pointing at the folder itself is refused (the copies would land on the originals, and a straightened page cannot replace the view it came from), and so is any name that already exists in the output folder. The copies go to `straight/` (or `--out`) and each keeps the name of its original. `--no-deskew`, `--no-frame` and `--no-split` turn each part off; without `--apply` it writes nothing. A file that is not an image at all is refused by its name before it is measured, in one line, and the rest of the folder is still levelled. Needs Pillow.
 
 ### `--dewarp`: the curve of an open book
 
@@ -657,11 +689,13 @@ gwt-fetch quality --report --folder /tmp/reg-1835 --folder /tmp/reg-1840 --folde
 | `ink_contrast` | Paper minus ink over the full grey range, taken from the page's own 95th and 5th percentiles, so one speck does not decide it. `1.000` is black on white; `0.200` is a faded entry on grey paper. |
 | `skew` | The rotation, in degrees, that makes the rows of ink line up best. Measured in half-degree steps within three degrees. |
 | `px_per_line` | The distance between two lines of text, in the pixels the file was saved in: the rows of ink are grouped into bands, one per line, and the column is the median distance between two band centres. Empty when the page has fewer than two lines to measure. 9 px type is a page a reader can only guess at, 30 px is comfortable. |
-| `flag` | `blank`, `soft`, `faint`, `pitch?`, in any combination, or empty. A file that is not an image at all (a refusal body saved as `.jpg`) is `unreadable` and is left out of the folder median. |
+| `flag` | `blank`, `soft`, `faint`, `pitch?`, `skew at limit`, `exif turned`, in any combination, or empty. A file that is not an image at all (a refusal body saved as `.jpg`) is `unreadable` and is left out of the folder median. |
 
 Softness is asked twice, against `--blur-threshold` (default 120) and against half the folder's own median, because a register scanned at a lower resolution is soft as a whole and that is not a fault of one view. The stderr line carries the counts and the median the comparison used.
 
-Three things the numbers cannot say for themselves are named instead of being left to the reader. A view with almost no ink is `blank`: the plate a viewer serves between two registers is not a page, it is not called soft for having no edges, and it stays out of the folder's medians. A page whose ink is a title or a stamp is measured on that ink and not on the white around it, so a crisp cover is not soft for being almost empty. And `pitch?` marks a line pitch that is not a measurement to use: a page a degree or more off level smears its rows of ink and reads a pitch larger than it has, and a page whose rows did not group into two lines has none, so both are said rather than published as a number. `--report` counts them: `blank` and `pitch_unreliable`, and its `px_per_line` is the median of the pages that can support one. On a printed form the pitch measures the form's layout, not the size of the type.
+Three things the numbers cannot say for themselves are named instead of being left to the reader. A view with almost no ink is `blank`: the plate a viewer serves between two registers is not a page, it is not called soft for having no edges, and it stays out of the folder's medians. A page whose ink is a title or a stamp is measured on that ink and not on the white around it, so a crisp cover is not soft for being almost empty. And `pitch?` marks a line pitch that is not a measurement to use: a page a degree or more off level smears its rows of ink and reads a pitch larger than it has, and a page whose rows did not group into two lines has none, so both are said rather than published as a number. `--report` counts them: `blank` and `pitch_unreliable`, and its `px_per_line` is the median of the pages that can support one. Two more marks say when a number is the edge of what was searched rather than a reading. `skew at limit` means the page is at or past two degrees off level, the far end of the half-degree search, so the `skew` column is the last step it took and the page is more tilted than the number says; the summary counts those pages instead of folding them into the worst skew. `exif turned` means the file carries an EXIF orientation and a viewer would turn it, so the page was measured the way it is seen: a photograph saved on its side is described as the upright page it looks like, not as a sideways one. On a printed form the pitch measures the form's layout, not the size of the type.
+
+`faint` is refined by the page's own quarters: a page whose ink is low in the whole view but still stands out in one quarter is `faint`, and a page where no quarter reaches the threshold is `illegible`. The difference is the decision a reader has to make: `faint` is read, carefully, and `illegible` is fetched again, because there is nothing anywhere to read harder.
 
 ### `--report`: one row per folder
 
@@ -826,7 +860,6 @@ The comparison is on folded words, so an accent or a capital letter is not a dif
 | `x`, `y`, `width`, `height` | Its box in pixels, ready for `crop --box`. |
 
 The least sure comes first, so a reader who has ten minutes reads the ten worst. A word that is not listed is not a word that was read well: it is a word this screen has no reason to doubt. Offline, standard library only; the result is marked a screen and never a reading.
-`faint` is refined by the page's own quarters: a page whose ink is low in the whole view but still stands out in one quarter is `faint`, and a page where no quarter reaches the threshold is `illegible`. The difference is the decision a reader has to make: `faint` is read, carefully, and `illegible` is fetched again, because there is nothing anywhere to read harder.
 
 ## `coverage`: which views of a register a sweep read
 

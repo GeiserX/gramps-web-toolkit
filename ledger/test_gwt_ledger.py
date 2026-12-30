@@ -14,6 +14,187 @@ def run(*argv):
     return code, out.getvalue()
 
 
+DIARIO = ('person_key\tperson_label\tsource\tquery\tdate\tresult\tevidence\tagent\tnext_date\tcontrol\n'
+          'P1\tAna Zorvalo\tbeniel-bautismos-1793-1798\tAna Zorvalo 1795\t1795-06-17\tnone\tvista 87\tlane-a\t'
+          '1799-01-01\t\n'
+          'P1\tAna Zorvalo\tad41-209-2\tZorvalo\t1699-07-17\thit\tv0164\tlane-b\t\t\n'
+          'P2\tPedro Zorvalo\tad37-vernou\tMorier\t1700-01-18\tpartial\tv0012\tlane-c\t1701-01-01\t\n'
+          'P3\tMaria Zorvalo\tmurcia-santa-maria\tZorvalo 1798\t1798-11-30\tnone\tvista 195\tlane-a\t\t\n')
+
+
+class SplitTest(unittest.TestCase):
+    """`gwt-ledger split`: one file per front, an index, a state sheet per front, and an `otros` file so no line
+    is lost. The diary is read and never written."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.diary = os.path.join(self.dir.name, 'diario.tsv')
+        self.out = os.path.join(self.dir.name, 'frentes')
+        with open(self.diary, 'w', encoding='utf-8') as f:
+            f.write(DIARIO)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_err(self, *argv):
+        """Exit code and both streams: a refusal writes to stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = L.main(list(argv))
+        return code, out.getvalue() + err.getvalue()
+
+    def split(self, *extra):
+        return run('split', self.diary, '--frente', 'beniel=beniel', '--frente', 'ad41=ad41',
+                   '--frente', 'ad37=ad37', '--frente', 'murcia=murcia', '--out', self.out, *extra)
+
+    def read(self, name):
+        with open(os.path.join(self.out, name), encoding='utf-8') as f:
+            return f.read()
+
+    def test_one_file_per_front_with_its_header_and_its_rows(self):
+        code, out = self.split()
+        self.assertEqual(code, 0, out)
+        beniel = self.read('beniel.tsv').splitlines()
+        self.assertEqual(beniel[0].split('\t')[:3], ['person_key', 'person_label', 'source'])
+        self.assertEqual(len(beniel), 2)
+        self.assertIn('beniel-bautismos-1793-1798', beniel[1])
+        self.assertNotIn('ad41', beniel[1])
+        self.assertEqual(len(self.read('ad37.tsv').splitlines()), 2)
+
+    def test_the_index_says_how_many_lines_and_where_each_front_starts_and_ends(self):
+        self.split()
+        index = [l.split('\t') for l in self.read('indice.tsv').splitlines()]
+        self.assertEqual(index[0], ['frente', 'filas', 'primera_linea', 'ultima_linea', 'fichero'])
+        rows = {r[0]: r for r in index[1:]}
+        self.assertEqual(rows['beniel'][1:], ['1', '2', '2', 'beniel.tsv'])   # row 1 is the header
+        self.assertEqual(rows['ad41'][2:4], ['3', '3'])
+        self.assertEqual(rows['otros'][1], '0')
+
+    def test_the_state_sheet_carries_the_last_row_of_each_front(self):
+        self.split()
+        estado = [l.split('\t') for l in self.read('estado.tsv').splitlines()]
+        self.assertEqual(estado[0], ['frente', 'filas', 'primera_fecha', 'ultima_fecha', 'ultimo_libro',
+                                     'ultima_busqueda', 'ultimo_resultado', 'siguiente'])
+        ad37 = {r[0]: r for r in estado[1:]}['ad37']
+        self.assertEqual(ad37[4:], ['ad37-vernou', 'Morier', 'partial', '1701-01-01'])
+
+    def test_a_line_no_front_claims_is_kept_in_otros_and_nothing_is_lost(self):
+        with open(self.diary, 'a', encoding='utf-8') as f:
+            f.write('P9\tOtra\tdesconocido\tx\t\t\t\t\t\t\n')
+        code, _out = self.split()
+        self.assertEqual(code, 0)
+        otros = self.read('otros.tsv').splitlines()
+        self.assertEqual(len(otros), 2)
+        self.assertIn('desconocido', otros[1])
+        total = sum(len(self.read('%s.tsv' % n).splitlines()) - 1 for n in ('beniel', 'ad41', 'ad37', 'murcia'))
+        with open(self.diary, encoding='utf-8') as f:
+            rows = len([l for l in f.read().splitlines() if l.strip()]) - 1     # the header is not a row
+        self.assertEqual(total + len(otros) - 1, rows)
+
+    def test_the_first_front_that_matches_wins(self):
+        # both patterns match the ad41 row; the first front named takes it, the second keeps the ad37 row
+        code, _out = run('split', self.diary, '--frente', 'primero=ad41', '--frente', 'segundo=ad',
+                         '--out', self.out)
+        self.assertEqual(code, 0)
+        primero = self.read('primero.tsv').splitlines()
+        self.assertEqual(len(primero), 2)
+        self.assertIn('ad41-209-2', primero[1])
+        segundo = self.read('segundo.tsv').splitlines()
+        self.assertEqual(len(segundo), 2)
+        self.assertIn('ad37-vernou', segundo[1])
+
+    def test_a_front_with_no_line_stops_with_one_and_still_writes_the_rest(self):
+        code, out = run('split', self.diary, '--frente', 'beniel=beniel', '--frente', 'mallorca=palma',
+                        '--out', self.out)
+        self.assertEqual(code, 1)
+        self.assertIn('mallorca', out)
+        self.assertEqual(len(self.read('beniel.tsv').splitlines()), 2)
+        self.assertEqual(len(self.read('otros.tsv').splitlines()), 4)     # header and the three unclaimed rows
+
+    def test_a_front_that_is_not_nombre_patron_is_refused_and_nothing_is_written(self):
+        code, _out = run('split', self.diary, '--frente', 'beniel', '--out', self.out)
+        self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_the_diary_is_never_written(self):
+        before = open(self.diary, 'rb').read()
+        self.split()
+        self.assertEqual(open(self.diary, 'rb').read(), before)
+        code, _out = run('split', self.diary, '--frente', 'todo=.', '--out', self.dir.name)
+        self.assertEqual(code, 0)
+        self.assertEqual(open(self.diary, 'rb').read(), before)           # still the same bytes
+
+    def test_a_front_named_like_one_of_the_split_files_is_refused(self):
+        for name in ('otros', 'indice', 'estado'):
+            code, _out = run('split', self.diary, '--frente', '%s=beniel' % name, '--out', self.out)
+            self.assertEqual(code, 2, name)
+            self.assertFalse(os.path.exists(self.out))
+
+    def test_two_fronts_with_the_same_name_are_refused(self):
+        code, _out = run('split', self.diary, '--frente', 'beniel=a', '--frente', 'beniel=b', '--out', self.out)
+        self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_an_empty_pattern_is_refused(self):
+        code, _out = run('split', self.diary, '--frente', 'beniel=', '--out', self.out)
+        self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_symlinked_output_file_cannot_write_over_the_diary(self):
+        os.makedirs(self.out)
+        os.symlink(self.diary, os.path.join(self.out, 'beniel.tsv'))
+        before = open(self.diary, 'rb').read()
+        code, _out = run('split', self.diary, '--frente', 'beniel=beniel', '--out', self.out)
+        self.assertEqual(code, 2)
+        self.assertEqual(open(self.diary, 'rb').read(), before)
+
+    def test_an_output_file_that_is_the_diary_by_name_is_refused(self):
+        code, _out = run('split', self.diary, '--frente', 'diario=beniel', '--out', self.dir.name)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(open(self.diary, encoding='utf-8').read().splitlines()), 5)
+
+    def test_a_tabbed_diary_without_a_header_is_refused_instead_of_losing_its_first_row(self):
+        with open(self.diary, 'w', encoding='utf-8') as f:
+            f.write('P1\tAna Zorvalo\tbeniel-bautismos\tAna 1795\nP2\tPedro\tad41-209-2\tZorvalo\n')
+        code, out = self.run_err('split', self.diary, '--frente', 'beniel=beniel', '--out', self.out)
+        self.assertEqual(code, 2)
+        self.assertIn('header', out)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_form_feed_inside_a_row_does_not_split_it(self):
+        with open(self.diary, 'w', encoding='utf-8') as f:
+            f.write('person_key\tsource\tquery\nP1\tbeniel-bautismos\tAna\x0cZorvalo\n')
+        code, _out = run('split', self.diary, '--frente', 'beniel=beniel', '--out', self.out)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.read('beniel.tsv').split('\n')[:-1]), 2)   # the form feed stays inside its row
+
+    def test_a_diary_that_is_not_utf8_is_a_clean_refusal(self):
+        with open(self.diary, 'wb') as f:
+            f.write(b'person_key\tsource\tquery\nP1\tbeniel\tAna \xff\n')
+        code, out = self.run_err('split', self.diary, '--frente', 'beniel=beniel', '--out', self.out)
+        self.assertEqual(code, 2)
+        self.assertIn('UTF-8', out)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_column_the_diary_does_not_have_warns_and_matches_the_whole_line(self):
+        err = io.StringIO()
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = L.main(['split', self.diary, '--frente', 'beniel=beniel', '--columna', 'sorce',
+                           '--out', self.out])
+        self.assertEqual(code, 0)
+        self.assertIn('no \'sorce\' column', err.getvalue())
+        self.assertEqual(len(self.read('beniel.tsv').splitlines()), 2)
+
+    def test_a_column_that_the_diary_does_not_have_matches_the_whole_line(self):
+        with open(self.diary, 'w', encoding='utf-8') as f:
+            f.write('linea suelta de Beniel\nlinea suelta de AD41\n')
+        code, _out = run('split', self.diary, '--frente', 'beniel=beniel', '--frente', 'ad41=ad41',
+                         '--out', self.out)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read('beniel.tsv').splitlines(), ['linea suelta de Beniel'])
+
+
 class LedgerTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

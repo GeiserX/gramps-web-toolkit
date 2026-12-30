@@ -6,8 +6,10 @@ command goes back for it. It reads `manifest.tsv`, asks each refused file's own 
 only when what comes back is a plausible view: a refusal is never written over the old file, and nothing is
 recorded as empty.
 
-It is a dry run unless `--apply` is given, it stops at `--max` views, and it waits `--wait` seconds between two
-requests to the same host: the point is to be let back in, not to insist.
+It is a dry run unless `--apply` is given, it stops at `--max` views per round, and it waits `--wait` seconds
+between two requests to the same host: the point is to be let back in, not to insist. `--rounds` goes back over
+the views that stayed refused after `--round-wait` seconds, so a refusal that lifts by itself is still caught,
+and the cap of each round keeps the whole run bounded.
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-COLUMNS = ["file", "url", "outcome"]
+COLUMNS = ["file", "url", "round", "outcome"]
 CHALLENGE_PX = 320  # a challenge is small and square; a real view is not
 
 
@@ -70,37 +72,60 @@ def refused_files(folder: Path, urls: dict[str, str]) -> list[tuple[str, str]]:
     return out
 
 
-def refetch(folder: Path, client, *, apply: bool, max_views: int, wait: float = 0.0) -> list[dict]:
-    """Ask again for up to `max_views` refused views; return one row per file considered."""
+def refetch(folder: Path, client, *, apply: bool, max_views: int, wait: float = 0.0, rounds: int = 1,
+            round_wait: float = 0.0) -> list[dict]:
+    """Ask again for the refused views, in up to `rounds` passes; one row per file considered.
+
+    Each round asks at most `max_views` views, and asks only the ones the round before it found still refused, so
+    a run asks at most `max_views` times per round. A refusal that comes with a burst often lifts by itself a
+    minute later, and that second pass is the one that gets the view. `round_wait` seconds pass between two
+    rounds and `wait` seconds between two requests, as before."""
     urls = manifest(folder)
     todo = refused_files(folder, urls)
-    rows = []
+    passes = max(1, rounds)
+    settled: dict[str, dict] = {}
+    pending = list(todo)
     asked = 0
-    for name, url in todo:
-        if asked >= max_views:
-            rows.append({"file": name, "url": url, "outcome": "left for the next run (cap reached)"})
-            continue
-        asked += 1
-        if wait and asked > 1:
-            time.sleep(wait)
-        try:
-            response = client.get(url)
-            body = response.content
-        except Exception as exc:  # a network that will not answer is not a verdict on the view
-            rows.append({"file": name, "url": url, "outcome": f"no answer: {exc.__class__.__name__}"})
-            continue
-        if looks_like_a_refusal(body):
-            rows.append({"file": name, "url": url, "outcome": "still refused: the file was left as it was"})
-            continue
-        if apply:
-            target = folder / name
-            temp = target.with_suffix(target.suffix + ".part")
-            temp.write_bytes(body)
-            temp.replace(target)
-            rows.append({"file": name, "url": url, "outcome": "fetched"})
-        else:
-            rows.append({"file": name, "url": url, "outcome": "would fetch (dry run)"})
-    return rows
+    for round_no in range(1, passes + 1):
+        if not pending:
+            break
+        if round_no > 1 and round_wait:
+            time.sleep(round_wait)
+        asked_round = 0
+        still: list[tuple[str, str]] = []
+        for name, url in pending:
+            if asked_round >= max_views:
+                settled[name] = {"file": name, "url": url, "round": str(round_no),
+                                 "outcome": "left for the next run (cap reached)"}
+                continue
+            asked_round += 1
+            asked += 1
+            if wait and asked > 1:
+                time.sleep(wait)
+            try:
+                response = client.get(url)
+                body = response.content
+            except Exception as exc:  # a network that will not answer is not a verdict on the view
+                settled[name] = {"file": name, "url": url, "round": str(round_no),
+                                 "outcome": f"no answer: {exc.__class__.__name__}"}
+                continue
+            if looks_like_a_refusal(body):
+                still.append((name, url))  # not settled: the next round may be let back in
+                continue
+            if apply:
+                target = folder / name
+                temp = target.with_suffix(target.suffix + ".part")
+                temp.write_bytes(body)
+                temp.replace(target)
+                settled[name] = {"file": name, "url": url, "round": str(round_no), "outcome": "fetched"}
+            else:
+                settled[name] = {"file": name, "url": url, "round": str(round_no),
+                                 "outcome": "would fetch (dry run)"}
+        pending = still
+    for name, url in pending:
+        settled[name] = {"file": name, "url": url, "round": str(passes),
+                         "outcome": f"still refused after {passes} round(s): the file was left as it was"}
+    return [settled[name] for name, _url in todo if name in settled]
 
 
 def run(args, client) -> int:
@@ -115,7 +140,9 @@ def run(args, client) -> int:
     if client is None:
         from .net import Client
         client = Client(delay=args.wait)
-    rows = refetch(folder, client, apply=args.apply, max_views=args.max, wait=args.wait)
+    rounds = getattr(args, "rounds", 1)
+    rows = refetch(folder, client, apply=args.apply, max_views=args.max, wait=args.wait, rounds=rounds,
+                   round_wait=getattr(args, "round_wait", 0.0))
     if args.json:
         print(json.dumps(rows, ensure_ascii=False))
     else:
@@ -127,5 +154,6 @@ def run(args, client) -> int:
     left = sum(1 for row in rows if row["outcome"].startswith("left for the next run"))
     verb = "fetched" if args.apply else "would fetch"
     print(f"gwt-fetch refetch: {len(rows)} refused views, {fetched} {verb}, {refused} still refused, {left} left "
-          f"for the next run (cap {args.max}); a refusal is never written over a view", file=sys.stderr)
+          f"for the next run (cap {args.max} per round, {rounds} round(s)); a refusal is never written over a view",
+          file=sys.stderr)
     return 0

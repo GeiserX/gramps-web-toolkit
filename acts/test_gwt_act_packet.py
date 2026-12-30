@@ -60,20 +60,20 @@ class T(unittest.TestCase):
         self.assertEqual(a['reading_1'], 'Juan Pr[?]eba')
 
     def test_approval_cannot_override_conflict_or_uncertain(self):
-        self.assertEqual(self.run_cli([row(reading_2='Joan Prueba', review='approved', reviewer='carol')]), 0)
+        self.assertEqual(self.run_cli([row(reading_2='Joan Prueba', review='approved', reviewer='revisor')]), 0)
         a = self.manifest()['acts'][0]
         self.assertEqual(a['status'], 'pending_review')
         self.assertEqual(a['agreement'], 'conflict')
         self.assertIn('approval_ignored_conflict_or_uncertain', a['warnings'])
         self.assertEqual(self.run_cli([row(reading_1='Juan [?]', reading_2='Juan [?]',
-                                           review='approved', reviewer='carol')]), 0)
+                                           review='approved', reviewer='revisor')]), 0)
         a = self.manifest()['acts'][0]
         self.assertEqual(a['status'], 'pending_review')
         self.assertTrue(a['uncertain'])
 
     def test_approval_never_promotes(self):
-        self.assertEqual(self.run_cli([row(review='approved', reviewer='carol'),
-                                       row(person='I0002', review='rejected', reviewer='carol')]), 0)
+        self.assertEqual(self.run_cli([row(review='approved', reviewer='revisor'),
+                                       row(person='I0002', review='rejected', reviewer='revisor')]), 0)
         m = self.manifest()
         self.assertEqual({a['status'] for a in m['acts']}, {'pending_review'})
         self.assertEqual(m['status_counts'], {'pending_review': 2})
@@ -111,7 +111,7 @@ class T(unittest.TestCase):
         self.assertEqual(self.run_cli([row(review='approved', reviewer='BOB')]), 1)
 
     def test_reviewer_without_review_rejected(self):
-        self.assertEqual(self.run_cli([row(reviewer='carol')]), 1)
+        self.assertEqual(self.run_cli([row(reviewer='revisor')]), 1)
 
     def test_csv_formula_injection_neutralised(self):
         evil = ['=1+1', '+SUM(A1)', '-2+3', '@cmd', ' =HYPERLINK("x")']
@@ -132,7 +132,7 @@ class T(unittest.TestCase):
     def test_rejections_write_nothing(self):
         bad = [row(image='img/missing.jpg'), row(crop=''), row(reading_2=''), row(reader_2='alice'),
                row(image='../x.jpg'), row(image='/etc/x.jpg'), row(person='bad id'),
-               row(date='02/03/1850'), row(type='census'), row(review='maybe', reviewer='carol'),
+               row(date='02/03/1850'), row(type='census'), row(review='maybe', reviewer='revisor'),
                row(image='http://example.invalid/a.jpg')]
         for r in bad:
             self.assertEqual(self.run_cli([r]), 1, r)
@@ -294,8 +294,8 @@ class T(unittest.TestCase):
         return [n for n in os.listdir(self.td.name) if n.endswith('.tmp')]
 
     def test_no_promotion_in_any_output(self):
-        rows = [row(review='approved', reviewer='carol'), row(person='I0002', reading_2='Joan', review='approved', reviewer='carol'),
-                row(person='I0003', review='rejected', reviewer='carol'), row(person='I0004')]
+        rows = [row(review='approved', reviewer='revisor'), row(person='I0002', reading_2='Joan', review='approved', reviewer='revisor'),
+                row(person='I0003', review='rejected', reviewer='revisor'), row(person='I0004')]
         self.assertEqual(self.run_cli(rows), 0)
         m = self.manifest()
         self.assertEqual(m['auto_promoted'], 0)
@@ -330,7 +330,7 @@ class T(unittest.TestCase):
                    {'review': 'approved', 'reviewer': 'ALICE'}):
             self.assertEqual(self.run_cli([row(**kw)]), 1, kw)
             self.assertFalse(os.path.exists(self.oj))
-        self.assertEqual(self.run_cli([row(review='approved', reviewer='carol')]), 0)
+        self.assertEqual(self.run_cli([row(review='approved', reviewer='revisor')]), 0)
 
     def test_same_evidence_spelled_differently_is_duplicate(self):
         self.assertEqual(self.run_cli([row(), row(image='img/../img/a.jpg')]), 1)

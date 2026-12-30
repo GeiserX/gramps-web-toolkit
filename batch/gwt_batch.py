@@ -6,6 +6,7 @@ and {label} placeholders), delay (seconds between two requests to that host, def
 
   gwt-batch --queue cola.tsv --templates sources.tsv [--source KEY] [--limit 20]            # print id, source, URL
   gwt-batch --queue cola.tsv --templates sources.tsv --fetch --out raw/ [--delay 10]        # fetch, one at a time
+  gwt-batch ... --fetch --budget-views 20 --budget-bytes 50000000 --budget-minutes 45         # and stop cleanly
 
 Manners, not negotiable: robots.txt is read first and a disallowed URL is never fetched; one request at a time
 per host with at least `delay` seconds between them; a descriptive User-Agent; a host that answers 403, 429 or
@@ -344,12 +345,51 @@ def _save_receipt(path, url, body):
     return True
 
 
+class Budget:
+    """A ceiling for one run: how many pages, how many bytes saved, how many minutes. Reaching any stops it.
+
+    A page already asked for is finished and logged before the run stops: a stop in the middle of a request
+    would leave a half-written page and no outcome. Bytes are counted as they are saved, so the ceiling can be
+    passed by one page; minutes are counted from the start of the run."""
+
+    def __init__(self, views=0, total_bytes=0, minutes=0.0, clock=time.monotonic):
+        self.views, self.total_bytes, self.minutes, self.clock = int(views), int(total_bytes), float(minutes), clock
+        self.started = clock()
+        self.fetched = 0
+        self.saved = 0
+
+    def stopped(self):
+        """The name of the budget that is spent, or None while the run may go on."""
+        if self.views and self.fetched >= self.views:
+            return "views"
+        if self.total_bytes and self.saved >= self.total_bytes:
+            return "bytes"
+        if self.minutes and (self.clock() - self.started) / 60.0 >= self.minutes:
+            return "minutes"
+        return None
+
+    def spent(self) -> str:
+        """What the run used, in the words of the closing line."""
+        return (f"{self.fetched} page(s), {self.saved} bytes, "
+                f"{(self.clock() - self.started) / 60.0:.1f} minute(s)")
+
+
 def _fetch_all(a, todo, polite):
     """Fetch each task's page, politely, logging every outcome as it happens. Returns the closing counts."""
     out_path, man_path = os.path.join(a.out, "outcomes.tsv"), os.path.join(a.out, "manual.tsv")
     manual, marks, failed = [], {}, 0
-    for r, t, url in todo:
+    budget = getattr(a, "budget", None)
+    left = 0
+    for index, (r, t, url) in enumerate(todo):
+        spent = budget.stopped() if budget is not None else None
+        if spent:
+            left = len(todo) - index
+            print(f"gwt-batch: budget of {spent} spent ({budget.spent()}): {left} task(s) left for the next run",
+                  file=sys.stderr)
+            break
         status, body = polite.fetch(url, t["delay"])
+        if budget is not None:
+            budget.fetched += 1
         receipt_failed = False
         if body:
             path = os.path.join(a.out, f"{r['id']}.html")
@@ -365,6 +405,8 @@ def _fetch_all(a, todo, polite):
             if not receipt_failed:
                 with open(path, 'wb') as fh:  # skipcq: PTC-W6004 - user-named output directory
                     fh.write(body)
+                if budget is not None:
+                    budget.saved += len(body)
         print(f"{r['id']}\t{r['source']}\t{status}\t{len(body)} bytes\t{url}")
         res = outcome(status)
         _append_rows(out_path, "id\tsource\tstatus\tresult\turl",
@@ -406,6 +448,12 @@ def main(argv=None):
     p.add_argument("--mark", action="store_true", help="record blocked/denied tasks in the queue (done, result blocked/denied)")
     p.add_argument("--delay", type=float, default=0.0, help="minimum seconds between requests to one host (never below the template's)")
     p.add_argument("--resume", action="store_true", help="resume verified pages and prior outcomes, keeping uncertain pages for manual review")
+    p.add_argument("--budget-views", type=int, default=0, metavar="N",
+                   help="stop cleanly after N pages fetched (0: no ceiling)")
+    p.add_argument("--budget-bytes", type=int, default=0, metavar="N",
+                   help="stop cleanly once N bytes of pages have been saved (0: no ceiling)")
+    p.add_argument("--budget-minutes", type=float, default=0.0, metavar="M",
+                   help="stop cleanly after M minutes (0: no ceiling)")
     a = p.parse_args(argv)
     if a.adopt:
         ids = adopt(a.queue, a.adopt, a.out)
@@ -438,6 +486,7 @@ def main(argv=None):
         if hold:
             print(f'gwt-batch: {len(hold)} prior outcome(s) need manual review; no fetch for those tasks', file=sys.stderr)
         todo = [(r, t, url) for r, t, url in todo if r['id'] not in skip and r['id'] not in hold]
+        a.budget = Budget(a.budget_views, a.budget_bytes, a.budget_minutes)
         marks = _fetch_all(a, todo, polite)
         if a.mark and marks:
             mark(a.queue, marks)

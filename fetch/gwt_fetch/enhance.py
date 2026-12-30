@@ -351,8 +351,13 @@ def run(args, _client) -> int:
         return 1
     from .viewmap import _files
     rows = []
+    refused = []
     for p in _files(folder):
-        page = _load(p)
+        try:
+            page = _load(p)
+        except OSError:  # un fichero que no es una imagen: se niega, no tumba la carpeta
+            refused.append(p.name)
+            continue
         measured = _measure_copy(page)
         if args.mode == "showthrough":
             # la medida se toma al tamano guardado: en una copia reducida la tinta tenue desaparece y el modo
@@ -397,4 +402,6 @@ def run(args, _client) -> int:
     print(f"gwt-fetch enhance: {len(rows)} views, {written} improved by {args.mode}, "
           f"{len(rows) - written} left as they were (nothing to bring back); "
           f"{str(out_dir) if args.apply else 'dry run, nothing written'}", file=sys.stderr)
+    if refused:
+        print(f"gwt-fetch enhance: {len(refused)} unreadable, left out: {', '.join(refused)}", file=sys.stderr)
     return 0

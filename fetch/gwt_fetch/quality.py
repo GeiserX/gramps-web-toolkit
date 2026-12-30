@@ -38,6 +38,8 @@ LINE_PEAK_SHARE = 0.2  # a row this dark, against the darkest row of the page, m
 LINE_MIN_PITCH = 4  # two lines closer together than this many pixels are one line
 INK_SHARE_FLOOR = 0.001  # a view with less ink than this share of its pixels is a plate, not a page to read
 SKEW_PITCH_MAX = 1.0  # a page this far off level does not give a line pitch to trust
+SKEW_AT_LIMIT = 2.0  # at or beyond this the page is at the edge of the search (steps of half a degree to 3.0),
+# so the number may be smaller than the tilt: it is named as at the limit instead of passed off as a measurement
 COVER_SHARE = 0.05  # below this share of ink the page holds a title or a stamp, and its sharpness is read on it
 COLUMNS = ["file", "sharpness", "ink_contrast", "skew", "px_per_line", "flag"]
 REPORT_COLUMNS = ["folder", "views", "unreadable", "blank", "px_per_line", "pitch_unreliable", "sharpness",
@@ -48,10 +50,24 @@ REGIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
 WEAK_QUARTER = 0.6  # a quarter this far below the median of the page's four quarters is the one to fetch again
 
 
-def _load_measured(p: Path):
-    """The copy every measurement is taken on, and the factor that takes it back to the file's own pixels."""
+def exif_turned(p: Path) -> bool:
+    """True when the file carries an EXIF orientation that a viewer would apply: the page is stored on its side."""
     from PIL import Image
+    try:
+        with Image.open(p) as im:
+            return int(im.getexif().get(274, 1) or 1) != 1
+    except Exception:
+        return False
+
+
+def _load_measured(p: Path):
+    """The copy every measurement is taken on, and the factor that takes it back to the file's own pixels.
+
+    The copy is turned the way a viewer turns it: a photograph saved on its side carries the rotation in its
+    EXIF and the pixels are still sideways, so measuring them untouched would describe a page nobody sees."""
+    from PIL import Image, ImageOps
     with Image.open(p) as im:
+        im = ImageOps.exif_transpose(im)
         im = im.convert("L")
         original = im.height
         im.thumbnail((MAX_SIDE, MAX_SIDE))
@@ -306,14 +322,20 @@ def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
                 row["regions"], row["worst"] = "", ""
             out.append(row)
             continue
+        at_limit = abs(turned) >= SKEW_AT_LIMIT
+        marks = flag(sharp, contrast, blur_threshold, contrast_threshold, folder_median, share, turned,
+                     pitch, contrast_quarters)
+        if at_limit and "blank" not in marks:  # el numero es el borde de la busqueda, no una medida: se dice
+            marks = "+".join([m for m in (marks, "skew at limit") if m])
+        if exif_turned(p):
+            marks = "+".join([m for m in (marks, "exif turned") if m])
         row = {
             "file": p.name,
             "sharpness": f"{sharp:.2f}",
             "ink_contrast": f"{contrast:.3f}",
             "skew": f"{turned:.1f}",
             "px_per_line": f"{pitch:.1f}" if pitch else "",
-            "flag": flag(sharp, contrast, blur_threshold, contrast_threshold, folder_median, share, turned,
-                         pitch, contrast_quarters),
+            "flag": marks,
         }
         if regions:
             row["regions"] = " ".join(f"{q:.0f}" for q in sharp_quarters) if sharp_quarters else ""
@@ -382,11 +404,14 @@ def _summary(data: list[dict], blur_threshold: float, contrast_threshold: float,
         return (f"gwt-fetch quality: {len(data)} files, none of them readable as an image "
                 f"({unreadable} refused or unreadable): nothing to measure")
     quarters = f", {sum(1 for row in readable if row.get('worst'))} with a weak quarter" if regions else ""
+    at_limit = sum(1 for row in readable if "skew at limit" in row["flag"])
+    limit_note = (f" (and {at_limit} at the limit of the search: more tilted than it can measure)"
+                  if at_limit else "")
     return (f"gwt-fetch quality: {len(data)} views ({unreadable} unreadable), {soft} soft (sharpness below "
             f"{blur_threshold:g} or below {SOFT_AGAINST_THE_FOLDER:g}x the folder median, which is "
             f"{folder_median:.0f}), {faint} faint and {blind} illegible (ink contrast below "
             f"{contrast_threshold:g}; illegible means no quarter of the page reaches it), "
-            f"worst skew {worst:.1f} degrees{quarters}")
+            f"worst skew {worst:.1f} degrees{limit_note}{quarters}")
 
 
 def run(args, _client) -> int:

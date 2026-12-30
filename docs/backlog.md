@@ -327,7 +327,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 ## 30. `gwt-fulltext url` deberia negarse a imprimir direcciones con `q.groupName`
 
-**Que pasa.** Es la forma que no filtra: "Carceles" 38, "Soriano Carceles" 471, sin grupo 113.634. La forma buena es `c.collectionId=on` con `f.collectionId=`.
+**Que pasa.** Es la forma que no filtra: "Cazuela" 38, "Bermejo Cazuela" 471, sin grupo 113.634. La forma buena es `c.collectionId=on` con `f.collectionId=`.
 
 **Como comprobarlo.** Una busqueda con `q.groupName` frente a la misma con los `collectionId`.
 
@@ -765,7 +765,7 @@ ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
 
 **Coste.** M
 
-**Origen.** Nota de lector-soriano, 2026-12-28 (hueco). Relacionada con la 45: aquella pide vista a folio, esta pide el tramo del libro.
+**Origen.** Nota de lector, 2026-12-28 (hueco). Relacionada con la 45: aquella pide vista a folio, esta pide el tramo del libro.
 
 **Cerrada** (#873): `gwt-viewmap corte` dice que imagen abrir, por mitades, hasta dar con la primera del libro. Sigue habiendo que mirar esas imagenes.
 

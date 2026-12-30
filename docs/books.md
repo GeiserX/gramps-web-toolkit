@@ -176,7 +176,7 @@ It prints the progress of the book, the **last view read** with its date and the
 `gwt-book-gaps` reads the same books sheet as `gwt-book-queue`, with an optional `tipo` column (baptisms, marriages, burials; a different name from the queue's `kind`, so one sheet serves both tools), merges the years the books of each place and kind cover, and lists the gaps between them. It never fetches anything and reads no tree.
 
 ```
-gwt-book-gaps --books books.tsv [--kind baptisms] [--place Beniel] [--from 1700] [--to 1900] [--map] [--json]
+gwt-book-gaps --books books.tsv [--kind baptisms] [--place Villaejemplo] [--from 1700] [--to 1900] [--map] [--json]
 ```
 
 An effective backwards range (whether the reversed years come from both options or from one option combined with the books) fails with exit 2 and no report.

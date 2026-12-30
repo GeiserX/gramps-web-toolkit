@@ -196,3 +196,32 @@ def test_a_folder_that_is_not_a_folder_is_refused(tmp_path, capsys):
                           "contrast_threshold": 0.35, "out": None, "json": False})()
     assert quality.run(args, None) == 2
     assert "not a folder" in capsys.readouterr().err
+
+
+def test_a_page_more_tilted_than_the_search_is_named_as_at_the_limit(tmp_path, capsys):
+    """El sesgo se busca en pasos de medio grado hasta 2,5: una pagina a 7 grados no se informa como 2,5 medidos."""
+    _page(tmp_path, "0001_view.png", angle=7.0)
+    cli.main(["quality", "--folder", str(tmp_path), "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["flag"].endswith("skew at limit") or "skew at limit" in rows[0]["flag"]
+    assert abs(float(rows[0]["skew"])) >= quality.SKEW_AT_LIMIT  # el numero es el borde, y la marca lo dice
+    cli.main(["quality", "--folder", str(tmp_path)])
+    assert "at the limit of the search" in capsys.readouterr().err
+
+
+def test_a_photo_saved_on_its_side_is_measured_the_way_a_viewer_turns_it(tmp_path, capsys):
+    """Un JPEG con orientacion EXIF 6 se mide ya girado: la pagina que se describe es la que se ve."""
+    upright = _page(tmp_path, "0001_view.png")
+    with Image.open(upright) as im:
+        sideways = im.rotate(-90, expand=True)  # los pixeles guardados van de lado; el EXIF dice como ponerlos
+        exif = sideways.getexif()
+        exif[274] = 6
+        path = tmp_path / "0002_view.jpg"
+        sideways.save(path, exif=exif)
+    cli.main(["quality", "--folder", str(tmp_path), "--json"])
+    rows = {row["file"]: row for row in json.loads(capsys.readouterr().out)}
+    turned = rows["0002_view.jpg"]
+    assert "exif turned" in turned["flag"]
+    assert abs(float(turned["skew"])) < quality.SKEW_PITCH_MAX  # medida ya enderezada, no de lado
+    # la misma pagina, el mismo paso de linea: sin girarla, la linea de texto es una columna y el paso se pierde
+    assert turned["px_per_line"] and abs(float(turned["px_per_line"]) - float(rows["0001_view.png"]["px_per_line"])) <= 1

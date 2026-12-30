@@ -441,6 +441,32 @@ gwt-ledger import-tsv old-log.tsv --agent import \
 
 Sources go through the registry (a name close to a known one refuses the file unless `--new-source`), results through the synonym map. A `none` needs a control like on `add`: its own `control` column value, else `--control-ok RUN`, which vouches for every row of the file with no control of its own. Without either it becomes `unproven`, so an old log imported bare counts as not searched until you vouch for it. Every row is checked before anything is written: one bad row (an unknown result, a source close to a known one, a control that is not a passing control run, a date that is not `YYYY-MM-DD`, an empty query) lists the lines and exits 2 with the ledger untouched. A row the ledger already holds (same person, source, query, date and result) is skipped, so importing the same file twice adds nothing; a voided row does not count, so a search run again after a void imports. A `void` row in the file is refused: retract with `void`. It prints `imported`, `skipped`, `unproven`, one `synonym` line per word it mapped and one `not-in-registry` line per source it kept as a new slug.
 
+## Split a diary by front
+
+One diary of 5.500 lines is no longer something a lane can consult. `gwt-ledger split` reads it once and writes it
+apart by front, without touching the original:
+
+```sh
+gwt-ledger split research/diario.tsv \
+  --frente beniel=beniel --frente ad41=ad41 --frente ad37=ad37 --frente murcia=murcia \
+  --out research/frentes/
+```
+
+- Each `--frente nombre=patrón` is a regular expression, case-insensitive, searched in the `--columna` column
+  (`source` by default) or in the whole line when the diary has no such column. The **first** front whose pattern
+  matches takes the line, so the order of the flags is the order of the rules.
+- `--out` gets one TSV per front with the diary's own header and its rows in file order, `otros.tsv` with every
+  line no front claimed (nothing is dropped), `indice.tsv` (front, rows, first and last line, file) and
+  `estado.tsv`, the state sheet: one row per front with its row count, its first and last date, and the last row's
+  `source`, `query`, `result` and `next_date`, which is what a lane needs before it opens the book again.
+- A front whose pattern matches nothing stops with exit 1 and names it: the pattern is wrong or the diary does not
+  carry that front. The other fronts are still written. A `--frente` that is not `nombre=patrón` exits 2 and writes
+  nothing, and the split refuses to write over its own input.
+- A tab-separated diary must carry its header row (a line whose fields are ledger columns): without it the first
+  data row would be taken for the header, so the split refuses instead. Blank lines are not rows and are not
+  copied. `otros`, `indice` and `estado` are the split's own file names, so no front may take them.
+- Without `--out` it only prints the counts. Offline: it reads the diary and writes the split files, nothing else.
+
 ## Traps
 
 - **Log the search, not the result.** The query is what you typed into the source: collection or site, film or years, name ("St Mary baptisms film 004400001 Ana Peiro"). Two long write-ups of the same search do not match each other. On a real ledger, the round-30 write-up and the round-25 write-up of the same film and the same images scored under 0.5 against each other. The same search as a short query scored 1.00 against both.

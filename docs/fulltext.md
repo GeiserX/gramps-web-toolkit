@@ -267,4 +267,4 @@ For a volume whose index numbers entries or lines instead of margin folios: give
 
 ## `gwt-fulltext nombres`
 
-Before writing a name down: `gwt-fulltext nombres dump.json --name Nadal` (a `gwt-check` dump; `--tipo nombre` for given names) says whether the tree holds it and warns of dangerous lookalikes, one letter apart (Nadal/Naval) or with the same consonants (Tebar/Tovar). Exit 1 on a warning.
+Before writing a name down: `gwt-fulltext nombres dump.json --name Nadal` (a `gwt-check` dump; `--tipo nombre` for given names) says whether the tree holds it and warns of dangerous lookalikes, one letter apart (Nadal/Naval) or with the same consonants (Baster/Bastar). Exit 1 on a warning.

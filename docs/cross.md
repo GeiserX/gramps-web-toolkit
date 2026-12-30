@@ -32,7 +32,7 @@ Scoring: surname equal +4 (particles such as "de la" or a double surname +3, sam
 
 Exit 0 when a row reached the score, 1 when none did, 2 when the index or the dump cannot be read.
 
-Example: the row `DUPRE;Marie;1851;Saint Arnoult;R1` against Marie Anne Dupré, born 1850 in Saint-Arnoult, scores 11 (surname, given name, place, year).
+Example: the row `EJEMPLO;Marie;1851;Villaejemplo;R1` against Marie Anne Ejemplo, born 1850 in Villaejemplo, scores 11 (surname, given name, place, year).
 
 ## What a row adds: `--compare`
 

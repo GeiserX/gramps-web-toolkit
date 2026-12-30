@@ -1,0 +1,10 @@
+# los ficheros que no son una imagen, y el sesgo que llega al borde de la busqueda
+gwt_fetch/enhance.py |         except OSError:  # un fichero que no es una imagen: se niega, no tumba la carpeta |         except ZeroDivisionError: | una carpeta con un fichero ilegible se cae en vez de nombrarlo
+gwt_fetch/enhance.py |     if refused: |     if False: | el fichero negado no se nombra en el resumen
+gwt_fetch/straighten.py |         except OSError:  # y no tumba el resto de la carpeta |         except ZeroDivisionError: | un fichero ilegible tumba el resto de la carpeta
+gwt_fetch/straighten.py |     if refused: |     if False: | el fichero negado no se nombra en el resumen
+gwt_fetch/quality.py | SKEW_AT_LIMIT = 2.0 | SKEW_AT_LIMIT = 100.0 | una pagina mas torcida que la busqueda pasa por medida
+gwt_fetch/quality.py |         at_limit = abs(turned) >= SKEW_AT_LIMIT |         at_limit = False | el borde de la busqueda se publica como una medida
+gwt_fetch/quality.py |         if exif_turned(p): |         if False: | una foto girada por el EXIF pierde la marca
+gwt_fetch/quality.py |         im = ImageOps.exif_transpose(im) |         im = im | se mide la pagina de lado, como la guardo la camara
+gwt_fetch/quality.py |                   if at_limit else "") |                   if False else "") | el resumen no dice cuantas paginas estan en el borde

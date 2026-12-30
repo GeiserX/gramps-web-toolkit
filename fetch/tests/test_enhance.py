@@ -382,3 +382,15 @@ def test_the_cli_offers_every_mode_the_module_has(tmp_path, capsys):
     for mode in enhance.MODES:
         assert cli.main(["enhance", "--folder", str(tmp_path), "--mode", mode]) == 0
     capsys.readouterr()
+
+
+def test_a_file_that_is_not_an_image_is_refused_and_the_folder_goes_on(tmp_path, capsys):
+    """Un fichero vacio o de otro tipo no tumba la carpeta: se niega por su nombre y se sigue."""
+    good = _page(tmp_path, "0001.png")
+    (tmp_path / "empty.png").write_bytes(b"")
+    (tmp_path / "notes.png").write_text("esto no es una imagen", encoding="utf8")
+    code = cli.main(["enhance", "--folder", str(tmp_path), "--mode", "normalise"])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert "2 unreadable, left out: empty.png, notes.png" in err
+    assert "0001.png" in out  # la pagina buena se mide

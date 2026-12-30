@@ -1,0 +1,7 @@
+gwt_ledger.py | if name in RESERVED_FRENTS: | if False: | a front named otros, indice or estado would overwrite the split's own files
+gwt_ledger.py | if pattern.search(subject): | if False: | no front ever claims a line: every row lands in otros
+gwt_ledger.py | if len({n for n, _ in out}) != len(out): | if False: | two fronts with the same name would write the same file
+gwt_ledger.py | if not sep or not pattern.strip(): | if not sep: | a front with an empty pattern matches every line
+gwt_ledger.py | if _same_file(path, args.diary): | if False: | a symlinked output file would write over the diary
+gwt_ledger.py | if empty: | if False: | a front that matches nothing would pass silently
+gwt_ledger.py | if any(c in COLUMNS for c in fields): | if True: | a tabbed diary with no header loses its first row instead of being refused

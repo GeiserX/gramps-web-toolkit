@@ -267,7 +267,14 @@ def run(args, _client) -> int:
               f"straightened page cannot replace the view it came from", file=sys.stderr)
         return 1
     rows = []
+    refused = []
     for p in _files(folder):
+        try:
+            with Image.open(p) as probe:
+                probe.verify()  # se comprueba antes de medir: un fichero que no es una imagen se niega aqui
+        except OSError:  # y no tumba el resto de la carpeta
+            refused.append(p.name)
+            continue
         angle = measure_skew(p) if not args.no_deskew else 0.0
         with Image.open(p) as opened:
             im = opened.convert("RGB")
@@ -310,4 +317,6 @@ def run(args, _client) -> int:
     where = str(out_dir) if args.apply else "dry run, nothing written"
     print(f"gwt-fetch straighten: {len(rows)} views, {turned} off level, {frames} with a frame, {folds} double "
           f"pages, {sunk} with a curved fold; {where}", file=sys.stderr)
+    if refused:
+        print(f"gwt-fetch straighten: {len(refused)} unreadable, left out: {', '.join(refused)}", file=sys.stderr)
     return 0

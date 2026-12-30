@@ -94,7 +94,7 @@ of a file. Arbitrary bytes under an image extension are not rejected; they are f
 ## Demonstration run
 
 `acts/demo_act_packet.py` is a demonstration runner, not a test suite and not a real run. Everything it uses is
-explicitly synthetic: invented people (`I0001`...), invented readers (`alice`, `bob`, `carol`) and readings, and
+explicitly synthetic: invented people (`I0001`...), invented readers (`revisor`, `alice`, `bob`) and readings, and
 dummy "image" bytes. It creates its inputs in one temporary directory, which is deleted on exit. It uses the
 standard library only, no network, and reads no real records.
 

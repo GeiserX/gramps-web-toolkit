@@ -169,7 +169,7 @@ def test_live_confirmed_response_shape_20261202(monkeypatch):
     """Pin of the REAL WikiTree answer confirmed live on 2 Dec 2026 (21:51 WET, after the
     429 cooldown): getPerson returns [{"person": {...}, "status": 0}] with INTEGER status 0
     and INTEGER IsLiving 0. If the API ever changes this shape, update the pin deliberately."""
-    person = {"Name": "Lechat-1", "IsLiving": 0}
+    person = {"Name": "Muestra-1", "IsLiving": 0}
     make_net(monkeypatch, FakeClock(), [[{"person": person, "status": 0}]])
-    assert w.get_person("Lechat-1") == person   # integer IsLiving 0 is accepted as not-living
+    assert w.get_person("Muestra-1") == person   # integer IsLiving 0 is accepted as not-living
     assert w._check({"status": 0}) == {"status": 0}  # integer status 0 means success

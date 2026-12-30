@@ -234,7 +234,7 @@ The priority is the share of views still without acts, in percent: 100 for a boo
 The queue says what to search; several lanes then want the same browser at once. A site warns or an account gets flagged when five agents pile onto it, so `gwt-lease` hands out at most five browser turns of ten minutes each, by priority: `direct` ancestors first, then `blocked` lines, then `collateral`, then `sweep` work.
 
 ```bash
-gwt-lease request --lane searcher-1 --priority direct --task "Beniel marriages 1780-1799"
+gwt-lease request --lane searcher-1 --priority direct --task "Villaejemplo marriages 1780-1799"
 # exit 0: your turn, ten minutes. 3: paused. 4: pool full, retry in 150s
 gwt-lease check --lane searcher-1     # 0 keep working, 5 release now, 4 still waiting
 gwt-lease release --lane searcher-1

@@ -47,11 +47,11 @@ def test_indice_renglon_names_the_convention(capsys):
 
 def test_nombres_warns_of_dangerous_lookalikes(tmp_path, capsys):
     people = [{'primary_name': {'first_name': 'Demo', 'surname_list': [{'surname': s}]}}
-              for s in ('Naval', 'Tovar', 'Ruiz')]
+              for s in ('Naval', 'Baster', 'Ruiz')]
     dump = tmp_path / 'dump.json'
     dump.write_text(json.dumps({'people': people, 'families': []}), encoding='utf-8')
-    code, out = run(capsys, ft.main, 'nombres', dump, '--name', 'Nadal', '--name', 'Tebar')
-    assert code == 1 and 'se parece a Naval' in out and 'se parece a Tovar' in out and 'Ruiz' not in out
+    code, out = run(capsys, ft.main, 'nombres', dump, '--name', 'Nadal', '--name', 'Bastar')
+    assert code == 1 and 'se parece a Naval' in out and 'se parece a Baster' in out and 'Ruiz' not in out
     assert run(capsys, ft.main, 'nombres', dump, '--name', 'Ruiz')[0] == 0
 
 

@@ -19,3 +19,22 @@ Manners: `robots.txt` is read first and a disallowed URL is never fetched; one r
 Every fetch is logged in `OUT/outcomes.tsv` as it happens (and the ones that need a person in `OUT/manual.tsv`), so an interrupted run loses nothing. With `--resume`, a recorded block or denial is not fetched again. An `ok` record skips a fetch only when the current URL and saved bytes match the `.resume` receipt from a successful fetch. An old or changed page (including a plausible page with a newer `error` entry, even if that row ends before the URL), a changed URL after an `ok`, a page showing a block (such as a `Forbidden` title) even if the last log row says `error` or a receipt matches its bytes, or an unknown-only record is held for manual review, not counted as finished or fetched again. If saving the receipt fails, the run records `receipt-error`, does not replace an earlier page, and holds that task for review. Missing, empty and known error pages may be retried under the same robots and rate checks. Without `--resume` both logs start fresh.
 
 Exit 0 when a URL was built, 1 when no open task has a template, 2 on a bad template file.
+
+## Budget: stop cleanly instead of emptying the archive
+
+A batch that runs all night is a batch that gets the lane blocked and the morning gone. Three ceilings bound one run, and a run that reaches one of them stops **after** the page it is on, never in the middle of a request:
+
+```sh
+gwt-batch --queue cola.tsv --templates sources.tsv --fetch --out raw/ \
+  --budget-views 20 --budget-bytes 50000000 --budget-minutes 45
+```
+
+| Flag | What it counts |
+|---|---|
+| `--budget-views N` | Pages fetched in this run. Checked before the next page, so the run stops exactly at N. |
+| `--budget-bytes N` | Bytes of pages saved in this run. Counted as they are saved, so a run can pass the ceiling by one page: the page already asked for is finished and logged. |
+| `--budget-minutes M` | Minutes since the run started. |
+
+- `0` means no ceiling, which is the default, so nothing changes for a run that does not ask for one.
+- A stop is clean: the page in flight is saved, its `outcomes.tsv` row is written, and stderr says which ceiling was spent, what the run used and how many tasks are left for the next run. Nothing is marked in the queue, so those tasks stay open and the next run picks them up.
+- The exit code stays 0: the run did what it was allowed to do. A lane that needs to know whether the queue emptied reads the closing line.

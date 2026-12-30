@@ -51,5 +51,5 @@ def get_person(key, fields=FIELDS):
     return person
 
 if __name__ == "__main__":
-    print(get_person("Lechat-1"))
-    print(len(search_person(last="Lechat")), "Lechat matches")
+    print(get_person("Muestra-1"))
+    print(len(search_person(last="Muestra")), "Muestra matches")
