@@ -342,6 +342,22 @@ gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewm
 - The TSV and stdout may contain private file names. Use the command locally, keep its output private, and use a trusted folder. Treat names as text when importing into a spreadsheet; do not evaluate them as formulas. Without `--write` no file is created. With it, `viewmap.tsv` is owner-only (0600) and a destination link is refused. Exit 2 on a missing folder or a read/write error; diagnostics omit local paths. The CLI writes UTF-8 bytes to stdout regardless of the terminal encoding, identical to the saved report. If stdout itself fails after `--write` saved the report, the local report remains saved and the CLI reports the output error.
 - The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.
 
+## `refetch`: ask again for the views a source refused
+
+A burst of downloads is answered, sooner or later, with an HTML error body or a small challenge image where a view should be. `viewmap` marks those `refused`, and they are not blank pages: the act was never seen. `refetch` goes back for them.
+
+```
+gwt-fetch refetch --folder /tmp/reg                  # dry run: says what it would ask for
+gwt-fetch refetch --folder /tmp/reg --apply --max 10 --wait 5
+```
+
+- It reads the folder's `manifest.tsv`, takes the `image_url` of each refused file, and asks that URL again.
+- What arrives is judged before anything is written: an error body, an empty answer or a small square challenge is a refusal, and a refusal is **never** written over the file. Only a plausible view replaces it.
+- `--max N` stops the run after N views (default 20) and the rest are reported as left for the next run. `--wait SECONDS` spaces the requests to the same host (default 2): the point is to be let back in, not to insist.
+- Without `--apply` nothing is written; `--json` gives the same rows for a lane.
+
+A run ends with the counts on stderr: refused views found, fetched (or would fetch), still refused, and left for the next run. Exit 2 when the folder is missing or has no `manifest.tsv` with an `image_url` column.
+
 ## `quality`: whether a saved view can be read at all
 
 `viewmap` says which views are probably blank. `quality` answers the other question, the one that comes before: is there anything in this file a reader could read, and how good is it. It measures every view in a folder, offline, and prints one row per file.

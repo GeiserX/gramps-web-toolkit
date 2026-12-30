@@ -1,0 +1,5 @@
+# refetch: un rechazo no se escribe encima de una vista, el tope se respeta y sin --apply no se escribe
+gwt_fetch/refetch.py | if looks_like_a_refusal(body): | if False: | un rechazo se escribe encima de la vista
+gwt_fetch/refetch.py | if asked >= max_views: | if False: | el tope de vistas no se respeta
+gwt_fetch/refetch.py | if apply: | if True: | el modo seco escribe
+gwt_fetch/refetch.py | return max(width, height) <= CHALLENGE_PX and min(width, height) / max(width, height) >= 0.9 | return False | una imagen de reto no se reconoce
