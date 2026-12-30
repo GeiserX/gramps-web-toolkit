@@ -1,0 +1,1 @@
+- `gwt-apply`'s `estimated_date` no longer refuses a private person: a long-deceased direct marked private is dated like any other, which is the case that failed silently when new loads landed private. The living guard now uses the same window as the living-person lint (`LIVING_YEARS`) instead of a fixed 1900, so the write path and the check agree on who may still be alive.

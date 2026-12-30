@@ -641,7 +641,7 @@ It writes the year as `about`, `before` or `after` that year with the quality `e
 
 - A person with an empty Primary birth (or death) event gets the date and the note on that event, in one Event PUT. A person with no such event gets a new one, linked as Primary, and the vital pointer is set when the person had none.
 - A vital event that already has any date, even a text one, is never touched: the op skips. A rerun and `--verify` therefore skip too.
-- A private person is a conflict. A year after 1900 is a conflict unless the person has a Death, Burial or Cremation event, so someone who may be living never gets an estimate.
+- The private flag does not stop an estimate: a long-deceased person marked private is still dated, because the flag hides a person from a public view, it does not make a 1700 death uncertain. A year inside the living window is a conflict unless the person has a Death, Burial or Cremation event, so someone who may be living never gets an estimate; the window is the one the living-person lint uses (`LIVING_YEARS`, 100 years, so 1926 and later today), not a fixed 1900, so the write path and the check agree on who is presumed alive.
 - Two empty Primary events of the same kind are a conflict to review by hand. An event where the person is only a witness is not the person's own.
 - `--revert` takes the date, the note and a new event back like any other op.
 

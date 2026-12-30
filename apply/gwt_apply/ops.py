@@ -7,6 +7,7 @@ import hashlib
 import json
 import mimetypes
 import re
+import sys
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -139,6 +140,12 @@ CONFIRMED = "[confirmed]"  # what a [probable] mark becomes once a document sett
 GENDER = {"F": 0, "M": 1, "U": 2}
 SINGLE_VITAL = {"Birth": "birth_ref_index", "Death": "death_ref_index"}
 ESTIMATED_MARK = "FECHA ESTIMADA:"  # the note an estimated_date puts on the event it dates
+
+
+def _living_cutoff() -> int:
+    """The first year a person with no death of their own may still be living: the same window the living-person
+    lint uses (gwt_check.checks.LIVING_YEARS), so the write path and the check agree on who is presumed alive."""
+    return time.localtime().tm_year - _check_module().LIVING_YEARS
 ESTIMATED_WAYS = ("about", "before", "after")
 MECHANICAL = "mecánico:"  # how a link made without a citation says so: a note on its child_ref starting with this
 PROBABLE = "[probable]"  # how a doubtful parent link is marked: a note on its child_ref starting with this
@@ -191,6 +198,20 @@ def _date_text(date: dict | None) -> str:
 
 class Conflict(Exception):
     """The tree disagrees with the op in a way only a person can settle."""
+
+
+def _check_module():
+    """The check package's checks module. It ships in the same wheel; a source run with only apply/ on the path finds
+    the sibling package beside this one, and without either the run stops with the missing package named instead of a
+    bare trace from inside a write."""
+    try:
+        from gwt_check import checks
+    except ImportError:
+        sibling = Path(__file__).resolve().parents[2] / "check"
+        if sibling.is_dir() and str(sibling) not in sys.path:
+            sys.path.insert(0, str(sibling))
+        from gwt_check import checks  # a source run: the package is right there
+    return checks
 
 
 def stable_handle(key: str) -> str:
@@ -1925,15 +1946,13 @@ class Applier:
         index_key = SINGLE_VITAL[etype]
         person = self.obj("Person", op["person"])
         person.setdefault("_class", "Person")
-        if person.get("private"):
-            raise Conflict(f"Person {self.label(person)} is private: no estimated date is written for it")
         refs = person.get("event_ref_list") or []
         events = self.c.get_many("Event", [r["ref"] for r in refs]) if refs else []
         roles = {r["ref"]: r.get("role") for r in refs}
         kinds = {str(ev.get("type")).lower() for ev in events}
-        if op["year"] > 1900 and not kinds & {"death", "burial", "cremation"}:
-            raise Conflict(f"Person {self.label(person)} has no death, burial or cremation and the year is after 1900: "
-                           "a person who may be living gets no estimate")
+        if not kinds & {"death", "burial", "cremation"} and op["year"] >= _living_cutoff():
+            raise Conflict(f"Person {self.label(person)} has no death, burial or cremation and {op['year']} is not "
+                           f"before {_living_cutoff()}: a person who may be living gets no estimate")
         own = [ev for ev in events if str(ev.get("type")).lower() == etype.lower()
                and roles.get(ev["handle"]) == "Primary"]
         if any(_event_fact(ev, "date") for ev in own):

@@ -5595,3 +5595,18 @@ def test_estimate_directs_writes_the_estimate_of_a_direct_the_list_loads(fake, t
     assert births[0]["date"]["dateval"][0] == 0 and births[0]["date"]["dateval"][1] == 0  # ni dia ni mes
     note = fake.store["notes"][births[0]["note_list"][0]]["text"]["string"]
     assert note.startswith("FECHA ESTIMADA:") and "regla" in note
+
+
+def test_the_living_window_is_found_with_only_apply_on_the_path():
+    # gwt-apply tiene que poder correr solo: el paquete check viaja en la misma rueda y esta al lado en un source run
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = ("import sys; sys.path = [p for p in sys.path if not p.endswith('/check') and p != 'check']; "
+            "from gwt_apply.ops import _check_module; print(_check_module().LIVING_YEARS)")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    r = subprocess.run([sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parents[1]),
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().isdigit()

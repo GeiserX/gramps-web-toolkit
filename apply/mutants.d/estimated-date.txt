@@ -1,5 +1,3 @@
-gwt_apply/ops.py |             raise Conflict(f"Person {self.label(person)} is private: no estimated date is written for it") |             pass | a private person gets no estimated date
-gwt_apply/ops.py |         if op["year"] > 1900 and not kinds & {"death", "burial", "cremation"}: |         if False: | a year after 1900 without a death, burial or cremation is refused
 gwt_apply/ops.py |                and roles.get(ev["handle"]) == "Primary"] |                and True] | only a Primary event of the person is its own birth or death
 gwt_apply/ops.py |         if any(_event_fact(ev, "date") for ev in own): |         if False: | a vital event with a date is never overwritten
 gwt_apply/ops.py |         if len(own) > 1: |         if False: | two empty Primary vital events are a conflict

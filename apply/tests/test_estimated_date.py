@@ -71,17 +71,24 @@ def test_a_rerun_and_verify_write_nothing(fake):
     assert len(fake.writes()) == writes
 
 
-def test_a_private_person_is_a_conflict(fake):
+def test_a_private_person_still_gets_its_estimate(fake):
+    # la marca de privado no protege a un difunto de 1850: solo impedia fecharlo (el fallo que Marco encontro)
     person(fake)["private"] = True
-    before = state(fake)
-    assert run(fake, [op()])[0].status == "conflict" and state(fake) == before
+    assert run(fake, [op()])[0].status == "done"
+    assert event_of(fake, -1)["date"]["quality"] == 1
 
 
-def test_a_year_after_1900_needs_a_death_burial_or_cremation(fake):
+def test_a_year_inside_the_living_window_needs_a_death_burial_or_cremation(fake):
+    # el corte es el del lint de personas vivas (LIVING_YEARS), no un 1900 fijo
     before = state(fake)
-    assert run(fake, [op(year=1920)])[0].status == "conflict" and state(fake) == before
+    assert run(fake, [op(year=1990)])[0].status == "conflict" and state(fake) == before
     fake.add("events", {"handle": "evd", "type": "Burial"})
     person(fake)["event_ref_list"] = [{"ref": "evd", "role": "Primary"}]
+    assert run(fake, [op(year=1990)])[0].status == "done"
+
+
+def test_a_year_older_than_the_living_window_needs_no_death_record(fake):
+    # 1920 esta fuera de la ventana del lint (100 años): se presume difunto, igual que el chequeo de vivos
     assert run(fake, [op(year=1920)])[0].status == "done"
 
 
