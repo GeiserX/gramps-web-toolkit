@@ -352,6 +352,12 @@ A folio written by hand in a corner is the datum a citation cannot get wrong: a 
 gwt-fetch folio-number page.jpg --box 1180,60,220,120            # two readings, voted
 gwt-fetch folio-number page.jpg --box 1180,60,220,120 --previous 11   # the next leaf settles a disagreement
 gwt-fetch folio-number page.jpg --tsv-a one.tsv --tsv-b other.tsv     # two readings saved earlier
+## `duplicates`: the views of a folder that repeat one already in it
+
+A roll of film photographs one leaf on two frames, and a reader who takes the folder at face value reads the same page twice and counts two acts.
+
+```
+gwt-fetch duplicates --dir /tmp/reg
 ```
 
 | Column | What it is |
@@ -396,6 +402,98 @@ gwt-fetch folio-run log.tsv --allow 13 --allow 14   # leaves known to be missing
 | `problem` | `repeated`, `backwards`, `out of order` or `jump: 14 missing`. |
 
 A log that names leaves (`12`, `13`) is read by leaves; a log that names a side (`12v`, `13r`) is read by pages, because a leaf is two pages and a reader who writes only leaves is not claiming the verso. A jump names the leaves it skips, and a leaf declared with `--allow` is not a jump, because a missing leaf can be known. A row whose last column is not a folio is an error, not a warning. Exit 0 every folio follows, 1 some do not, 2 error.
+| `view` | The file that repeats. |
+| `same_as` | The first file of the folder that carries the same bytes. |
+
+A repeat is the same bytes, sha256, and nothing else. Comparing layout was tried and dropped: a page reduced to a grid of grey values does not separate two leaves of one register from one leaf photographed twice, because the leaves share their ruling, their margins and their hand, and the drift of a second scan is as large as the difference between two pages. A near-duplicate class was measured on a real register and called distinct acts the same page (0.013 to 0.024 apart), so this command only names what is provably one file. Two views that look alike are for the reader to judge. Exit 0 no repeat, 1 some repeat, 2 error. No Pillow needed.
+
+## `folder-report`: a folder of views in five rows
+
+```
+gwt-fetch folder-report --dir /tmp/reg
+gwt-fetch folder-report --dir /tmp/reg --json
+```
+
+| Row | What it counts |
+|---|---|
+| `views` | The image files of the folder. |
+| `refusals` | Files that cannot be opened as an image, and files that are not images at all: a refusal saved as a `.jpg` or an HTML body beside the views. |
+| `holes` | The view numbers the folder skips between the first and the last it holds, as ranges. |
+| `duplicates` | The pages it repeats, by the same bytes (`duplicates`): a repeat here is a sha256, not a lookalike. |
+| `flagged` | The views too soft or too faint to read, measured by `quality` with its own thresholds. |
+
+Each row carries the names it counted, so the next step is a command and not a search. A refusal is not counted again among the flagged views: a file that cannot be opened is a refusal, not a page to fetch again. Exit 0 a clean folder, 1 something a reader would trip over, 2 error. Offline; needs Pillow.
+
+## `folder-diff`: what changed between two sweeps of one register
+
+```
+gwt-fetch folder-diff /tmp/reg-pass1 /tmp/reg-pass2
+```
+
+| Column | What it is |
+|---|---|
+| `what` | `removed` (only the first pass has it), `added` (only the second) or `changed` (both have it with different bytes). |
+| `view` | The file of the pass being read: the second one for `added` and `changed`, the first for `removed`. |
+| `detail` | Why it is there, and which file the changed one differs from. |
+
+The two folders are matched by the number their names start with, and the bytes are compared with sha256: a second download that came back different is the one thing a comparison of names alone never shows, and it is worth opening. Exit 0 no change, 1 some change, 2 error. Offline.
+
+## `catalogue-check`: what the catalogue says a roll holds, against the folder
+
+```
+gwt-fetch catalogue-check --catalogue roll.json --dir /tmp/roll
+```
+
+The catalogue is the shape a roll needs: each unit's shelfmark and the views it occupies, both ends included.
+
+```json
+{"roll": "DEMO-1", "units": [{"shelfmark": "GG 12", "views": [1, 240]},
+                             {"shelfmark": "GG 13", "views": [241, 380]}]}
+```
+
+| Column | What it is |
+|---|---|
+| `shelfmark` | The unit as the catalogue writes it. |
+| `declared` | How many views the catalogue gives it. |
+| `found` | How many of those are on disk. |
+| `missing` | The view numbers inside its range that are not, or `-`. |
+| `outside` | Files whose number falls in no unit, counted on the last row: another roll, or a wrong catalogue. |
+
+A unit with no views, a range that runs backwards and two units that overlap are refused: a catalogue that cannot say where a unit starts cannot be compared with a folder. Exit 0 complete, 1 something missing or outside, 2 error. Offline.
+
+## `intruders`: the views that do not look like the rest of the book
+
+```
+gwt-fetch intruders --dir /tmp/reg
+```
+
+| Column | What it is |
+|---|---|
+| `view` | The file that does not look like the book. |
+| `why` | Which of the three measures is far from the folder's median, and by how much. |
+
+A book is consistent: its pages come back at the same size, with a like share of ink and a like number of lines of writing. Every view is compared with the folder's own median on those three, and a view far from them is one to open before reading: a cover of another register, a leaf of another hand, a page bound in by mistake. A line of writing is counted as a run of inked rows, not as an inked row, so a thick hand and a thin one are on the same footing and the share of ink is left to say how much the page carries. It decides nothing, it points. Fewer than three views have no median to be far from and are refused. Exit 0 all alike, 1 some apart, 2 error. Needs Pillow.
+
+## `reading-log`: which views were opened, which were not and why
+
+```
+gwt-fetch reading-log --dir /tmp/reg --log /tmp/reg/log.tsv
+```
+
+The log is one row per view: the file name, the state and the reason. A header line is skipped: a first row whose second cell is not a state is the column names, not a view.
+
+```
+0001_view.png	si
+0002_view.png	no	salio borrosa
+```
+
+| Column | What it is |
+|---|---|
+| `view` | Every view of the folder, and any view the log names that the folder does not have. |
+| `state` | `opened`, `not opened`, `unrecorded` or `not in the folder`. |
+| `detail` | The reason a view was not opened, or why the log does not settle it. |
+
+A view the log never names is `unrecorded`, which is a hole in the audit and not a view that was read; a view marked as not opened without a reason is a decision nobody can check afterwards. The state is read in Spanish or English (`si`, `sí`, `yes`, `1` for opened; `no`, `n`, `0`, `skipped` for not). Exit 0 every view settled, 1 some view unsettled, 2 error. Offline.
 
 ## `touraine`: civil registers of Indre-et-Loire (AD37)
 
@@ -724,6 +822,7 @@ The comparison is on folded words, so an accent or a capital letter is not a dif
 | `x`, `y`, `width`, `height` | Its box in pixels, ready for `crop --box`. |
 
 The least sure comes first, so a reader who has ten minutes reads the ten worst. A word that is not listed is not a word that was read well: it is a word this screen has no reason to doubt. Offline, standard library only; the result is marked a screen and never a reading.
+`faint` is refined by the page's own quarters: a page whose ink is low in the whole view but still stands out in one quarter is `faint`, and a page where no quarter reaches the threshold is `illegible`. The difference is the decision a reader has to make: `faint` is read, carefully, and `illegible` is fetched again, because there is nothing anywhere to read harder.
 
 ## `coverage`: which views of a register a sweep read
 

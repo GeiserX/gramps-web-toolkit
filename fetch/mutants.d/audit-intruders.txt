@@ -1,0 +1,6 @@
+# audit: a book is like itself, and a view far from it is pointed at
+gwt_fetch/audit.py | if abs(w - width) > width * SIZE_SHARE or abs(h - height) > height * SIZE_SHARE: | if False: | a page of another size is taken for a page of the book
+gwt_fetch/audit.py | if ink and (got_ink > ink * INK_RATIO or got_ink < ink / INK_RATIO): | if False: | a page with another share of ink is taken for a page of the book
+gwt_fetch/audit.py | if lines and (got_lines > lines * LINE_RATIO or got_lines < lines / LINE_RATIO): | if False: | a page with another number of lines is taken for a page of the book
+gwt_fetch/audit.py | if len(got) < 3: | if False: | a folder of two views is compared with a median it cannot have
+gwt_fetch/audit.py | if apart: | if False: | a folder with a foreign view exits as if it were all of one book

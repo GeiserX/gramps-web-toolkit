@@ -1,0 +1,5 @@
+# audit: the catalogue says where a unit starts, and the folder says what is really there
+gwt_fetch/audit.py | if out and first <= out[-1][2]: | if False: | two units of one roll may overlap without a word
+gwt_fetch/audit.py | missing = sorted(inside - numbers) | missing = sorted(inside) | every view of a unit is reported missing
+gwt_fetch/audit.py | outside = sorted(numbers - covered) | outside = sorted(numbers) | every file of the folder is called outside the catalogue
+gwt_fetch/audit.py | if short or outside: | if False: | a roll with views missing exits as if it were complete

@@ -1,0 +1,4 @@
+# audit: the same bytes are a repeat, and a folder with no repeat says so
+gwt_fetch/audit.py | if digest in seen: | if False: | the same bytes are compared again as if they were another page
+gwt_fetch/audit.py | found.append((path.name, seen[digest])) | found.append((seen[digest], path.name)) | the repeat and the page it repeats are named the other way round
+gwt_fetch/audit.py | if found: | if False: | a folder with a repeat exits as if it were clean

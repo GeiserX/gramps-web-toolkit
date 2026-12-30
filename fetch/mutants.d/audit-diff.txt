@@ -1,0 +1,4 @@
+# audit: what the second pass added, dropped and brought back different
+gwt_fetch/audit.py | if sha(one[number]) != sha(two[number]): | if False: | a view that came back different is reported as if it were the same
+gwt_fetch/audit.py | for number in sorted(set(one) - set(two)): | for number in sorted(set(one)): | every view of the first pass is reported as removed
+gwt_fetch/audit.py | if changes: | if False: | two sweeps that differ exit as if they were the same

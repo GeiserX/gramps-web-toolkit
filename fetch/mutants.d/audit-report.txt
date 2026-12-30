@@ -1,0 +1,5 @@
+# audit: the five rows of a folder, and a refusal is not a view nor a legibility problem
+gwt_fetch/audit.py | if path.is_file() and path.suffix.lower() not in VIEW and path.stat().st_size > 0] | if False] | a refusal saved beside the views is not counted at all
+gwt_fetch/audit.py | return [(one + 1, two - 1) for one, two in zip(ordered, ordered[1:]) if two - one > 1] | return [(one + 1, two - 1) for one, two in zip(ordered, ordered[1:]) if two - one > 0] | two consecutive view numbers are reported as a hole
+gwt_fetch/audit.py | if row["flag"] and row["file"] not in unreadable]  # a refusal is not a legibility problem | if row["flag"]] | a file that cannot be opened is counted twice, as a refusal and as a page to read again
+gwt_fetch/audit.py | if wrong: | if False: | a folder with problems exits as if it were clean

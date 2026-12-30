@@ -529,6 +529,53 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("file", help="the log: one row per view, the folio in the last column")
     s.add_argument("--allow", action="append", metavar="N", help="a leaf known to be missing; repeatable")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("duplicates", help="the views of a folder that repeat one already in it",
+                       description="Find the views that are the same page twice, which is what a roll of film "
+                                   "leaves when it photographs one leaf on two frames. A repeat is the same bytes "
+                                   "(sha256): two files that only look alike are for the reader to judge. Offline, "
+                                   "over a folder. Exit 0 no repeat, 1 some repeat, 2 error.")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--json", action="store_true")
+
+    s = sub.add_parser("folder-report", help="a folder of views in five rows, before a reader reads it",
+                       description="One line each for what a sweep left behind: how many views, how many files "
+                                   "cannot be opened as an image, which view numbers the folder skips, how many "
+                                   "pages it repeats and how many views are too soft or too faint to read. Offline. "
+                                   "Exit 0 a clean folder, 1 something a reader would trip over, 2 error.")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("folder-diff", help="what changed between two sweeps of one register",
+                       description="Compare two folders of views by the number their names start with: a view only "
+                                   "one pass holds is added or removed, and a view both hold with different bytes is "
+                                   "changed, which a comparison of names alone never shows. Offline. Exit 0 no "
+                                   "change, 1 some change, 2 error.")
+    s.add_argument("first", metavar="FOLDER")
+    s.add_argument("second", metavar="FOLDER")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("catalogue-check", help="what the catalogue says a roll holds against the folder",
+                       description="Read a catalogue of one roll (each unit's shelfmark and the views it occupies) and "
+                                   "say, unit by unit, how many of its views are on disk, which ones are missing and "
+                                   "how many files fall in no unit. Offline. Exit 0 complete, 1 something missing or "
+                                   "outside, 2 error.")
+    s.add_argument("--catalogue", required=True, help="the JSON catalogue: units of shelfmark and views range")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("intruders", help="the views of a folder that do not look like the rest of the book",
+                       description="Compare every view with the folder's own median: sides, share of ink and number "
+                                   "of lines of writing. A view far from all three is one to open before reading: a "
+                                   "cover of another register, a leaf of another hand, a page bound in by mistake. "
+                                   "It decides nothing, it points. Offline. Exit 0 all alike, 1 some apart, 2 error.")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("reading-log", help="which views were opened, which were not and why",
+                       description="Read a log of one row per view (name, state, reason) against the folder and say, "
+                                   "view by view, whether it was opened, whether it was not and why, and whether the "
+                                   "log names it at all. A view that was not opened needs its reason and a view the "
+                                   "log never names is a hole in the audit. Offline. Exit 0 every view settled, "
+                                   "1 some view unsettled, 2 error.")
+    s.add_argument("--dir", required=True, help="the folder the sweep wrote")
+    s.add_argument("--log", required=True, help="the log: one row per view, the state and then the reason")
+    s.add_argument("--json", action="store_true")
     leads.add_parser(sub)
     catalogo_fuentes.add_parser(sub)
     return p
@@ -609,6 +656,24 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "replay":
         from . import replay
         return replay.run(args, None)
+    if args.cmd == "reading-log":
+        from . import audit
+        return audit.run_reading_log(args)
+    if args.cmd == "intruders":
+        from . import audit
+        return audit.run_intruders(args)
+    if args.cmd == "catalogue-check":
+        from . import audit
+        return audit.run_catalogue(args)
+    if args.cmd == "folder-diff":
+        from . import audit
+        return audit.run_diff(args)
+    if args.cmd == "folder-report":
+        from . import audit
+        return audit.run_report(args)
+    if args.cmd == "duplicates":
+        from . import audit
+        return audit.run(args)
     if args.cmd == "iiif" and (args.count or args.probe) and not args.image_base:
         p.error("--count and --probe need --image-base")
     if args.cmd == "iiif" and args.count and args.probe:

@@ -1,0 +1,5 @@
+# audit: a view the log never names is a hole, and a view not opened needs its reason
+gwt_fetch/audit.py | state, detail = recorded.pop(path.name, ("unrecorded", "the log does not name it")) | state, detail = recorded.pop(path.name, ("opened", "")) | a view the log never names is counted as read
+gwt_fetch/audit.py | recorded[cells[0]] = ("not opened", reason if reason else "no reason given") | recorded[cells[0]] = ("not opened", reason) | a view marked as not opened without a reason is settled
+gwt_fetch/audit.py | for name in sorted(recorded): | for name in []: | a log that names a view the folder does not have is not reported
+gwt_fetch/audit.py | if unsettled: | if False: | a folder with an unsettled view exits as if the log were complete
