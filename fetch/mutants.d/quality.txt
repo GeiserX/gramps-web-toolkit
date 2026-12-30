@@ -1,4 +1,12 @@
-# quality: los numeros se miden, y blando o desvaido se dice
+# quality: los numeros se miden, y blando, desvaido o ilegible se dice
 gwt_fetch/quality.py | if sharp < blur_threshold or (median_sharp and sharp < median_sharp * SOFT_AGAINST_THE_FOLDER): | if False: | ninguna vista se marca blanda
 gwt_fetch/quality.py | return round(max(0, paper - ink) / 255, 3) | return 1.0 | el contraste tinta-papel siempre sale perfecto
 gwt_fetch/quality.py | if score > best_score: | if False: | la inclinacion se queda en cero
+# regiones: el cuarto flojo se nombra, y una tabla con regiones las mide
+gwt_fetch/quality.py | if quarters[lowest] < middle * WEAK_QUARTER: | if False: | ningun cuarto se nombra nunca
+gwt_fetch/quality.py | sharp_quarters = region_sharpness(im) if regions else None | sharp_quarters = None | la tabla pide regiones y no las mide
+gwt_fetch/quality.py | row["worst"] = worst_quarter(sharp_quarters) if sharp_quarters else "" | row["worst"] = "" | el cuarto flojo se mide y no se escribe
+# ilegible: sin un cuarto que aguante el umbral no hay nada que leer
+gwt_fetch/quality.py | return bool(quarters) and max(quarters) < contrast_threshold | return False | ninguna pagina es ilegible
+gwt_fetch/quality.py | marks.append("illegible" if illegible(quarters or [], contrast_threshold) else "faint") | marks.append("faint") | una pagina sin un cuarto legible se queda en floja
+gwt_fetch/quality.py | share, sharp_quarters, region_contrast(im))) | share, sharp_quarters, [])) | los cuartos se miden y se tiran

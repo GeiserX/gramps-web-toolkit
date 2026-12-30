@@ -1,6 +1,37 @@
 # enhance: solo se queda la limpieza que gana contraste en una pagina que no se leia, y nunca encima de un fichero
-gwt_fetch/enhance.py | keep = before < READABLE and after >= before + MARGIN | keep = True | se guarda cualquier limpieza
-gwt_fetch/enhance.py | keep = before < READABLE and after >= before + MARGIN | keep = after > before | se guarda aunque la pagina ya se leyera
+gwt_fetch/enhance.py | return before < readable and after >= before + margin | return True | se guarda cualquier limpieza
+gwt_fetch/enhance.py | return before < readable and after >= before + margin | return after > before | se guarda aunque la pagina ya se leyera
 gwt_fetch/enhance.py | if out_dir.resolve() == folder.resolve(): | if False: | se escribe encima de los originales
 gwt_fetch/enhance.py | if args.apply and keep: | if True: | el modo seco escribe
-gwt_fetch/enhance.py | clean(page, args.mode).save(target) | clean(measured, args.mode).save(target) | la copia sale reducida
+gwt_fetch/enhance.py | clean(page, args.mode, preset).save(target) | clean(measured, args.mode, preset).save(target) | la copia sale reducida
+# despeckle: el grano se va y el trazo de un pixel se queda entero, con su papel y sus extremos
+gwt_fetch/enhance.py | near_solid = solid.filter(ImageFilter.BoxBlur(1)).point(lambda v: 255 if v else 0) | near_solid = Image.new("L", im.size, 0) | el extremo de un trazo de un pixel se toma por grano
+gwt_fetch/enhance.py | thin = ImageChops.multiply(ink, neighbours.point(lambda v: 255 if v < TWO_INK else 0)) | thin = ink | todo el texto se toma por grano
+gwt_fetch/enhance.py | return before >= GRAIN and after <= before * GRAIN_LEFT | return True | se guarda un despeckle que no quita grano
+gwt_fetch/enhance.py | level = _percentile(im, 0.95) | level = 255 | la mota se tapa con blanco en vez del papel de la pagina
+# presets: el fichero manda donde dice, y lo que no puede fijar se rechaza por su nombre
+gwt_fetch/enhance.py | if unknown: | if False: | un parametro que un preset no puede fijar se acepta en silencio
+gwt_fetch/enhance.py | if not isinstance(value, (int, float)) or isinstance(value, bool) or not low <= value <= high: | if False: | un preset fuera de rango se acepta
+gwt_fetch/enhance.py | if len(presets) == 1: | if True: | un fichero con varios presets elige uno sin decir cual
+gwt_fetch/enhance.py | blur = int(preset.get("blur", BLUR)) | blur = BLUR | el preset no cambia el radio de la copia
+gwt_fetch/enhance.py | readable = float(preset.get("readable", READABLE)) | readable = READABLE | el preset no cambia el umbral de ya se lee
+
+# showthrough: la pista sale volteada, o no sirve
+gwt_fetch/enhance.py | return normalise(im.transpose(Image.FLIP_LEFT_RIGHT)) | return normalise(im) | la pista sale sin voltear y el reverso se lee al reves
+
+# showthrough: se mide al tamano guardado y por su banda floja
+gwt_fetch/enhance.py | before = faint_depth(page) | before = faint_depth(measured) | la medida se toma en la copia reducida, donde la tinta floja desaparece
+gwt_fetch/enhance.py | keep = before > 0 and after >= before + FAINT_GAIN | keep = True | se guarda una copia que no abre la banda floja
+
+# stroke: la tinta tenue se separa y lo que ya se lee no se quema
+gwt_fetch/enhance.py | mask = ImageChops.multiply(inked, faint) | mask = inked | la tinta que ya se lee oscura se quema
+gwt_fetch/enhance.py | keep = before < _percentile(measured, 0.95) and after <= before - 4 | keep = True | se guarda un realce que no oscurece nada
+
+# stroke: alcanzable desde el CLI y util tambien en color
+gwt_fetch/enhance.py | if im.mode != "L":  # el realce se mide en gris | if False: | una imagen en color no se convierte a gris y las capas no cuadran
+
+# debleed: el sangrado se va y la mano se queda
+gwt_fetch/enhance.py | return im.point(lambda v: paper if v > cut else v) | return im.point(lambda v: paper if v >= 0 else v) | toda la pagina se aplana a papel
+
+# debleed: alcanzable desde el CLI y util tambien en color
+gwt_fetch/enhance.py | if im.mode != "L":  # el corte de papel se hace en gris | if False: | una imagen en color no se convierte a gris y el corte no hace nada

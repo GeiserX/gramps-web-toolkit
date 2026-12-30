@@ -79,6 +79,107 @@ def test_json_and_out_write_the_same_numbers(tmp_path, capsys):
     assert data[0]["file"] == "0001_view.png" and "sharpness" in data[0]
 
 
+def _page_soft_in_one_quarter(tmp_path, box, name="0001_view.png"):
+    """Una pagina nitida salvo un cuarto: el caso de la lente o del pliegue, que el numero entero esconde."""
+    im = Image.new("L", (400, 560), 255)
+    d = ImageDraw.Draw(im)
+    for i in range(14):
+        y = 40 + i * 34
+        d.rectangle([40, y, 360, y + 10], fill=0)
+    im.paste(im.crop(box).filter(ImageFilter.GaussianBlur(4.0)), box)
+    path = tmp_path / name
+    im.save(path)
+    return path
+
+
+def _page_with_faint_ink(tmp_path, name="0001_view.png", *, dark_patch=None):
+    """Tinta floja en toda la pagina, y opcionalmente un trozo oscuro: lo que se lee en un solo sitio."""
+    im = Image.new("L", (400, 560), 235)
+    d = ImageDraw.Draw(im)
+    for i in range(14):
+        y = 40 + i * 34
+        d.rectangle([40, y, 360, y + 10], fill=200)
+    if dark_patch:
+        x0, y0, x1, y1 = dark_patch
+        for i in range(14):
+            y = 40 + i * 34
+            if y0 <= y < y1:
+                d.rectangle([max(40, x0), y, min(360, x1), y + 10], fill=20)
+    path = tmp_path / name
+    im.save(path)
+    return path
+
+
+def test_the_soft_quarter_is_named_and_a_page_sharp_all_over_names_none(tmp_path):
+    corner = _page_soft_in_one_quarter(tmp_path, (200, 280, 400, 560), "corner.png")
+    whole = _page(tmp_path, "whole.png")
+    with Image.open(corner) as im:
+        quarters = quality.region_sharpness(im.convert("L"))
+    assert len(quarters) == 4 and quality.worst_quarter(quarters) == "bottom-right"
+    with Image.open(whole) as im:
+        assert quality.worst_quarter(quality.region_sharpness(im.convert("L"))) == ""
+
+
+def test_the_default_table_has_no_region_columns_and_regions_adds_them(tmp_path, capsys):
+    _page_soft_in_one_quarter(tmp_path, (0, 0, 200, 280))
+    args = type("A", (), {"folder": str(tmp_path), "blur_threshold": quality.BLUR_THRESHOLD,
+                          "contrast_threshold": quality.CONTRAST_THRESHOLD, "out": None, "json": False,
+                          "regions": False})()
+    assert quality.run(args, None) == 0
+    plain = capsys.readouterr()
+    assert "regions" not in plain.out.splitlines()[0]
+    args.regions = True
+    assert quality.run(args, None) == 0
+    out = capsys.readouterr()
+    assert out.out.splitlines()[0].endswith("regions\tworst")
+    assert out.out.splitlines()[1].endswith("top-left")
+    assert "1 with a weak quarter" in out.err
+
+
+def test_a_file_that_is_not_an_image_still_has_empty_region_cells(tmp_path, capsys):
+    (tmp_path / "0001_view.png").write_text("<html>not a view</html>")
+    args = type("A", (), {"folder": str(tmp_path), "blur_threshold": quality.BLUR_THRESHOLD,
+                          "contrast_threshold": quality.CONTRAST_THRESHOLD, "out": None, "json": True,
+                          "regions": True})()
+    assert quality.run(args, None) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["flag"] == "unreadable" and rows[0]["regions"] == "" and rows[0]["worst"] == ""
+
+
+def test_a_page_no_quarter_reaches_the_threshold_is_illegible(tmp_path):
+    path = _page_with_faint_ink(tmp_path)
+    with Image.open(path) as im:
+        page = im.convert("L")
+    quarters = quality.region_contrast(page)
+    assert quality.illegible(quarters, 0.35)
+    mark = quality.flag(999.0, quality.contrast_of(page), 60.0, 0.35, quarters=quarters)
+    assert "illegible" in mark and "faint" not in mark  # no es floja: no hay nada que leer en ningun sitio
+
+
+def test_a_page_that_reads_in_one_quarter_is_faint_but_not_illegible(tmp_path):
+    """El trozo oscuro ocupa poco de la pagina (la medida entera lo esconde) pero manda en su cuarto."""
+    path = _page_with_faint_ink(tmp_path, dark_patch=(40, 40, 140, 175))
+    with Image.open(path) as im:
+        page = im.convert("L")
+    quarters = quality.region_contrast(page)
+    assert quality.contrast_of(page) < 0.35
+    assert not quality.illegible(quarters, 0.35)
+    mark = quality.flag(999.0, quality.contrast_of(page), 60.0, 0.35, quarters=quarters)
+    assert mark == "faint"
+
+
+def test_the_illegible_flag_reaches_the_table_and_the_summary(tmp_path, capsys):
+    _page_with_faint_ink(tmp_path)
+    args = type("A", (), {"folder": str(tmp_path), "blur_threshold": quality.BLUR_THRESHOLD,
+                          "contrast_threshold": quality.CONTRAST_THRESHOLD, "out": None, "json": True})()
+    assert quality.run(args, None) == 0
+    out = capsys.readouterr()
+    # main mide ademas el paso de linea: una pagina sin filas que agrupen lleva tambien `pitch?`, y eso no le quita
+    # lo de ilegible
+    assert "illegible" in json.loads(out.out)[0]["flag"]
+    assert "1 illegible" in out.err
+
+
 def test_quality_reads_no_network(tmp_path, monkeypatch):
     from gwt_fetch import net
 

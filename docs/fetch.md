@@ -465,9 +465,11 @@ gwt-fetch refetch --folder /tmp/reg --apply --max 10 --wait 5
 
 A run ends with the counts on stderr: refused views found, fetched (or would fetch), still refused, and left for the next run. Exit 2 when the folder is missing or has no `manifest.tsv` with an `image_url` column.
 
+`faint` is refined by the page's own quarters: a page whose ink is low in the whole view but still stands out in one quarter is `faint`, and a page where no quarter reaches the threshold is `illegible`. The difference is the decision a reader has to make: `faint` is read, carefully, and `illegible` is fetched again, because there is nothing anywhere to read harder.
+
 ## `enhance`: bring faded ink back, but only when it measures better
 
-A page can be hard to read for reasons that are not the hand: paper that has yellowed, a photograph taken through a guard, ink gone grey. Three clean-ups answer that, and each is measured before it is kept.
+A page can be hard to read for reasons that are not the hand: paper that has yellowed, a photograph taken through a guard, ink gone grey, or the grain of a microfilm over the strokes. Four clean-ups answer that, and each is measured before it is kept.
 
 ```
 gwt-fetch enhance --folder /tmp/reg --mode normalise          # dry run
@@ -479,12 +481,32 @@ gwt-fetch enhance --folder /tmp/reg --mode stretch --apply    # writes enhanced/
 | `normalise` | Divides the page by a blurred copy of itself: the paper's tone goes, the strokes stay. |
 | `stretch` | Spreads the grey levels between the page's own ink and paper. |
 | `threshold` | Keeps only the ink, cut against a local mean, so a shadow across the page does not swallow half of it. |
+| `despeckle` | Takes the grain and the specks out: a pixel of ink with fewer than two ink neighbours is grain, unless it touches the rest of a stroke, which is how a stroke ends. The paper it leaves is the page's own, not white. |
+
+The measure is the same one `quality` uses: paper minus ink over the full grey range, taken on a copy no larger than the 900 px `quality` reads, so a page's numbers compare with a `quality` run and do not depend on how big the scan is. `despeckle` is judged on its own measure, the share of the ink that is grain, because taking a speck out does not move a percentile and the contrast would say nothing about it: it is kept when the page had at least `0.02` of its ink as grain and at most half of that grain is left. A clean-up is kept only when the page was **not readable to begin with** (below `0.55`) and the clean-up gains at least `0.05`; otherwise the page is left as it was and the run says `nothing to bring back`. That is what stops `threshold` from turning a faint page into a black rectangle: it measures worse, so it is not kept.
+A series that reads well with other numbers repeats them from a data file instead of editing the tool. `--preset` takes a JSON file of named presets and `--preset-name` says which one; a file holding a single preset needs no name, and a file holding several refuses to guess and lists them.
+
+```json
+{
+  "microfilm": {"blur": 9, "k": 0.2, "margin": 0.05, "readable": 0.55},
+  "flatbed":   {"blur": 5, "k": 0.3, "margin": 0.08, "readable": 0.65}
+}
+```
+
+`blur` is the radius of the copy the page is divided by or cut against (`normalise`, `threshold`), `k` how far below the local mean a pixel counts as ink (`threshold`), and `margin` and `readable` are the two numbers of the keep rule below. A preset that sets anything else, or a number outside its range, is refused by name before a single page is measured: a typo must not become a silent default.
+| `showthrough` | Mirrors the view and divides out the paper, so the ink of the other face reads the right way round: ink on the back of a sheet shows through the front as a faint mirror image of itself. A hint of what the other face may say, never an act read. |
+| `stroke` | Pushes a faint stroke away from the paper: a pixel whose neighbours run with it in a line is doubled, and a speck, which has no neighbours, and ink that already reads dark are left exactly as they are. |
+| `debleed` | Flattens to paper everything within 25 grey levels of the page's own paper: that is the ink of the other face showing through, not a hand. A faint act, which is darker than the bleed, survives the cut. |
 
 The measure is the same one `quality` uses: paper minus ink over the full grey range, taken on a copy no larger than the 900 px `quality` reads, so a page's numbers compare with a `quality` run and do not depend on how big the scan is. A clean-up is kept only when the page was **not readable to begin with** (below `0.55`) and the clean-up gains at least `0.05`; otherwise the page is left as it was and the run says `nothing to bring back`. That is what stops `threshold` from turning a faint page into a black rectangle: it measures worse, so it is not kept.
 
 The copy that is written is the page at the size it was saved in: only the measure is taken on the smaller copy, and the clean-up is applied to every pixel there is. A 2000x1400 scan gives a 2000x1400 copy; a "cleaner" copy at 900 px would have lost 77% of the page and could read worse than the page it replaced.
 
 Nothing is overwritten: `--out` pointing at the folder itself is refused, and so is a name that already exists. Copies go to `enhanced/` (or `--out`), named `<stem>_<mode>.png`; without `--apply` nothing is written. Needs Pillow.
+
+`showthrough` is the one mode that is not a clean-up of the page in front of you. Ink on the back of a sheet comes through as a faint mirror image, so the view is mirrored, which puts that writing the right way round, and the paper's tone is divided out, which leaves the strokes that came through. The copy is a hint and never an act read: the page's own writing is mirrored with it, and a stroke that came through is thinner and greyer than the hand that wrote it. The keep rule is this mode's own, because contrast cannot see what it does: the paper and ink percentiles of a page with its own hand on it barely move when the other face's ink comes out. The copy is kept when the page's faint band (ink between 4 and 60 grey levels below the paper) deepens by at least 8 grey levels, measured on the page at the size it was saved in, because a downscaled copy loses exactly the faint strokes this mode exists for. A page with no faint ink at all has nothing to widen and is left alone.
+`stroke` is for a hand that is running out: strokes a few grey levels above the paper, hard to tell from grain. What separates them is direction, so each pixel is compared with its two neighbours along four directions and, where one of those pairs is ink as well, its distance to the paper is doubled. Only ink between 4 and 60 grey levels below the paper is touched, so a stroke that already reads dark is not burned, and grain, which has no neighbours, is left as it is. Because contrast does not see this, the mode is judged on the middle grey of the page's faint ink: it is kept when that drops by at least 4 levels.
+`debleed` is the counterpart of `showthrough`: it takes the other face away instead of reading it. Ink on the back shows through as a layer only a few grey levels below the paper, far lighter than any hand that wrote on the front, so everything within 25 grey levels of the page's own paper becomes that paper and the rest is left exactly as it is. The cut is absolute in grey levels and the paper is the page's own, not white; a genuinely faint act, which is darker than the bleed, survives it. Because the page may already be readable, `debleed` is judged on what it takes away rather than on contrast: it is kept when at least `0.005` of the page was bleed and at most half of that is left.
 
 ## `straighten`: level a page, cut a scanner frame, split a double page
 
@@ -562,6 +584,8 @@ gwt-fetch quality --report --folder /tmp/reg-a --folder /tmp/reg-b --out folders
 The stderr line sums the report and names the tightest folder (`the tightest folder is 12.0 px per line, in reg-1844`), which is the one whose acts will be hardest to read. `--report` with no `--folder` measures the current directory, one row. Several `--folder` without `--report` is refused: one folder at a time, or `--report` for the comparison.
 
 The command reads local files only: it never opens the network, and an `unreadable` view is reported, never measured as if it were blank. Treat file names as private, as with `viewmap`. Needs Pillow. Exit 2 on a missing folder or a write error.
+
+`--regions` measures each quarter of the page as well and names the one to fetch again: a page is rarely soft all over, it is soft where the lens was or where a fold stood up, and the number for the whole page hides that. The `regions` column carries the four sharpness numbers in the order `top-left/top-right/bottom-left/bottom-right`, and `worst` names the quarter that stands below `0.6` of the page's own median, empty when none does. The summary counts the views with a weak quarter.
 
 ## `ocr-screen`: what an OCR pass over a page is worth
 

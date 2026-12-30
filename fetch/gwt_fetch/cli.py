@@ -140,6 +140,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--contrast-threshold", type=float, default=quality.CONTRAST_THRESHOLD,
                    help=f"paper-to-ink distance, 0..1, below which a view is called faint "
                         f"(default {quality.CONTRAST_THRESHOLD:g})")
+    s.add_argument("--regions", action="store_true",
+                   help="measure each quarter of the page too and name the one a reader should fetch again")
     s.add_argument("--out", help="write the TSV here instead of stdout")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
@@ -150,10 +152,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--apply", action="store_true", help="write what arrives; without it, a dry run")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
 
-    s = sub.add_parser("enhance", help="bring faded ink back, keeping a clean-up only when it measures better")
+    s = sub.add_parser("enhance", help="bring faded ink back or take the grain out, keeping a clean-up only when it measures better")
     s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
-    s.add_argument("--mode", choices=("normalise", "stretch", "threshold"), default="normalise",
-                   help="which clean-up to try (default normalise)")
+    s.add_argument("--mode", choices=enhance.MODES, default="normalise",
+                   help="which clean-up to try; showthrough mirrors the view and brings out the ink of the other "
+                        "face as a hint, stroke pushes a faint stroke away from the paper, and debleed takes the "
+                        "marks that came through the sheet back to paper (default normalise)")
+    s.add_argument("--preset", help="a JSON file of named presets (blur, k, margin, readable) for a series")
+    s.add_argument("--preset-name", help="which preset of that file to use (default: the only one it holds)")
     s.add_argument("--out", help="where the copies go (default: an enhanced/ subfolder)")
     s.add_argument("--apply", action="store_true", help="write the copies that measure better; without it, a dry run")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
