@@ -70,6 +70,9 @@ def run(args) -> int:
             box = box_of(layout, shot.size)
             if box[2] - box[0] < args.min_width:
                 raise ValueError(f"the canvas is {box[2] - box[0]} pixels wide, below --min-width")
+            if getattr(args, "dry_run", False):
+                print(f"would write {args.out}\t{box[2] - box[0]}x{box[3] - box[1]}")
+                return 0
             shot.crop(box).save(args.out, "PNG")
     except (OSError, ValueError) as exc:
         print(f"gwt-fetch fs-crop: {exc}", file=sys.stderr)

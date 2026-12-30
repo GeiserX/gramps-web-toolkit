@@ -105,9 +105,12 @@ def detect_overlap(left_tile, right_tile, declared: int, search: int = 4) -> int
     return best_overlap
 
 
-def _save(image, path: Path):
+def _save(image, path: Path, dry: bool = False):
     if path.exists():
         raise SystemExit(f"gwt-fetch: {path} exists; not overwritten")
+    if dry:
+        print(f"would write {path}  {image.width}x{image.height} px")
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, "PNG")
     print(path)
@@ -162,7 +165,7 @@ def mosaic(args) -> int:
             left, top = overlap if c else 0, overlap if r else 0
             body = im.crop((left, top, min(im.width, left + ts), min(im.height, top + ts)))
             canvas.paste(body, (c * ts - x0, r * ts - y0))
-    _save(canvas, Path(args.out))
+    _save(canvas, Path(args.out), getattr(args, "dry_run", False))
     return 0
 
 
@@ -223,7 +226,8 @@ def stitch(args) -> int:
     out = Image.new("RGB", (first.width, max(first.height, offset + second.height)), "white")
     out.paste(first, (0, 0))
     out.paste(second, (0, offset))
-    _save(out, Path(args.out or Path(args.first).parent) / f"stitch_{ark}.png")
+    _save(out, Path(args.out or Path(args.first).parent) / f"stitch_{ark}.png",
+          getattr(args, "dry_run", False))
     print(f"offset {offset}")
     return 0
 
@@ -269,7 +273,7 @@ def spread(args) -> int:
     canvas = Image.new("RGB", (left.width + right.width - fold, left.height), "white")
     canvas.paste(left, (0, 0))
     blend_into(canvas, right, (left.width - fold, 0), ramp_x=fold)
-    _save(canvas, out)
+    _save(canvas, out, getattr(args, "dry_run", False))
     print(f"fold {fold} px; {canvas.width}x{canvas.height}")
     return 0
 

@@ -7,6 +7,7 @@ is the source's. Never overwrites; re-running skips finished pieces. Needs Pillo
 """
 from __future__ import annotations
 
+import csv
 import io
 import json
 import os
@@ -134,6 +135,15 @@ def in_root(parent_url: str, box, size) -> str:
     return f"{parent_url[:m.start()]}#xywh={X + x0},{Y + y0},{w},{h}"
 
 
+def manifest_rows(folder: Path) -> dict:
+    """file -> row of a folder's manifest.tsv, read without creating anything: a dry run must write no folder."""
+    path = folder / "manifest.tsv"
+    if not path.exists():
+        return {}
+    with open(path, newline="", encoding="utf-8") as f:
+        return {row["file"]: row for row in csv.DictReader(f, delimiter="\t") if row.get("file")}
+
+
 def _ours(folder: Path) -> bool:
     """True when folder has no manifest.tsv, or one with gwt-fetch's columns."""
     m = folder / "manifest.tsv"
@@ -234,7 +244,8 @@ def run(args, client=None) -> int:
               file=sys.stderr)
         return 2
     how = recipe(args)
-    saved = getattr(args, "save_recipe", None)
+    dry = bool(getattr(args, "dry_run", False))
+    saved = None if dry else getattr(args, "save_recipe", None)
     if saved:
         try:
             with open(saved, "x", encoding="utf-8") as fh:
@@ -254,8 +265,8 @@ def run(args, client=None) -> int:
         if not _ours(out):
             raise SystemExit(f"gwt-fetch crop: {out / 'manifest.tsv'} has other columns than gwt-fetch's; "
                              f"write the pieces to another folder with --out DIR")
-        row = Store(src.parent).rows.get(src.name, {}) if _ours(src.parent) else {}
-        store = Store(out)
+        row = manifest_rows(src.parent).get(src.name, {}) if _ours(src.parent) else {}
+        store = None if dry else Store(out)
         here = src.name if out.resolve() == src.parent.resolve() else os.path.relpath(src, out)
         src_sha = sha256_file(src)
         with Image.open(src) as im:
@@ -275,9 +286,15 @@ def run(args, client=None) -> int:
                 box = (im.width - x - w, im.height - y - h, w, h) if turned else (x, y, w, h)  # in the saved file
                 url = in_root(row.get("image_url") or here, box, im.size)
                 print(f"aumento {view_width / w:.1f}x (recorte de {w} px a {view_width}): {stem}", file=sys.stderr)
+                if dry:
+                    wide, tall = develop(im.crop((x, y, x + w, y + h)), how).size
+                    print(f"would write {out / (stem + '.jpg')}  {wide}x{tall} px  box {x},{y},{w},{h} of {src.name}")
+                    continue
                 if store.done(stem, label, url, row.get("manifest_url", "")):
                     continue
                 p = store.write(stem, [piece_bytes(im, (x, y, w, h), how)], "image/jpeg", label, url,
                                 row.get("manifest_url", ""))
                 print(p)
+    if dry:
+        print(f"dry run: {len(args.images)} image(s) read, nothing written", file=sys.stderr)
     return 0

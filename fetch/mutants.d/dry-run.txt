@@ -1,0 +1,2 @@
+gwt_fetch/crop.py | store = None if dry else Store(out) | store = Store(out) | a dry run writes nothing, not even the output folder or its manifest
+gwt_fetch/mosaic.py | if dry: | if False: | a dry run says what it would write instead of writing the image

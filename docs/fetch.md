@@ -645,6 +645,20 @@ Pieces are named `<original>_box-x-y-w-h.jpg`, `<original>_grid2x3-r1c2.jpg` or 
 - `--save-recipe unit.json` writes the processing used (a new file); `--recipe unit.json` applies it to the next image of the unit, and a flag given on top wins. What was learned about a paper and an ink is then read, not worked out again.
 - Every cut prints its magnification on stderr: the view width (`--view-width`, default 1300, what a reader's viewer shows at most) over the cut's width in source pixels. `--min-zoom 8` (800 %) refuses, before writing anything from that image, a cut that does not reach it.
 
+### `--dry-run`: walk the whole image chain before it writes anything
+
+Every command of the local image chain writes files, and a wrong box, a wrong fold or a wrong region costs a look at the output to notice. `--dry-run` takes the same arguments, does the same work, and says what it would write instead of writing it: the file it would make and the pixels it would hold. Nothing is created, not even the output folder or a `manifest.tsv`, and `--save-recipe` writes no recipe.
+
+```
+$ gwt-fetch crop /tmp/reg/0012_f12.jpg --box 100,200,900,1200 --contrast 1.5 --dry-run
+would write /tmp/reg/0012_f12_box-100-200-900-1200_c1.5.jpg  900x1200 px  box 100,200,900,1200 of 0012_f12.jpg
+dry run: 1 image(s) read, nothing written
+```
+
+- The flag is on `crop`, `mosaic`, `stitch`, `spread` and `fs-crop`, so a chain can be walked step by step (cut, join, level) and looked at before the first byte is written.
+- `enhance`, `straighten` and `refetch` are already dry unless `--apply` is given, so the whole chain can be run without writing.
+- Exit codes are the ones the command gives without the flag: a box that reaches past the image is still refused in a dry run, because that is what would happen.
+
 ## `digibib`: DIGIBIB viewers without IIIF
 
 DIGIBÍS's DIGIBIB runs BVPH, the Biblioteca Virtual de Defensa, Galiciana and many regional digital libraries. None of these installs serve IIIF. The viewer URL is `.../catalogo_imagenes/grupo.do?path=N`. Each page view (`&presentacion=pagina&posicion=K`) names one image as `imagen_id.do?idImagen=M`, and that URL with `&formato=jpg` returns the full JPEG. `gwt-fetch digibib` walks those page views. When the object is a single file, `grupo.do` serves the file itself (often a PDF); it is saved as `0001_document.pdf`.
