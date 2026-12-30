@@ -45,6 +45,22 @@ Without network, `--stamp` writes the file only when the checkout is exactly wha
 
 That is the whole mechanism: a file in the state dir, no server, no new service. A lane that starts with `gwt-update --check` finds out from the others instead of from a person.
 
+## A box on Python 3.10
+
+The wheel asks for Python 3.11 or newer (`requires-python` in `pyproject.toml`): the rest of the toolkit reads TOML with the standard library module that arrived in 3.11, so `pip install` refuses a 3.10 interpreter. `gwt-update` itself has nothing 3.11-only in it, and two routes are in use on 3.10 boxes:
+
+```
+# 1. a 3.12 virtual environment, and install the toolkit in it
+uv venv --python 3.12 .venv && . .venv/bin/activate && pip install -e .
+
+# 2. install nothing: run the module from the clone, on the box's own 3.10
+python3 /path/to/clone/update/gwt_update.py --repo /path/to/clone --check
+```
+
+The second route updates and reports the version, which is all a lane needs at the start of a turn; the other tools still want 3.11, so a 3.10 box that has to run them takes the first route. Neither route writes anything outside the checkout and the state file.
+
+Verified on a 3.10.12 box against this checkout: `pip install -e .` stops with `ERROR: Package 'gramps-web-toolkit' requires a different Python: 3.10.12 not in '>=3.11'`, and `python3 update/gwt_update.py --repo . --offline --check` answers `no stamped main yet; this checkout is 0+checkout+g<sha>` with exit 0.
+
 ## Flags
 
 | Flag | What it does |
