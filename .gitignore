@@ -20,3 +20,6 @@ out/
 # docs build output, and Zensical's build cache
 site/
 .cache/
+
+# gwt-books writes this sidecar beside whatever log it is given: a run inside the repo leaves one here
+notas.tsv

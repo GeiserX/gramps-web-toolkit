@@ -749,7 +749,11 @@ gwt-check find "maria dolores" dump.json.gz    # every word must be in the name;
 gwt-check find I1989 dump.json.gz              # a Gramps ID
 gwt-check show I1989 dump.json.gz              # parents, spouses, children, events with place and citations, notes
 gwt-check show I1989 dump.json.gz --json
+gwt-check show I1989 dump.json.gz --cites      # each citation: id, source title and page
+gwt-check show I1989 dump.json.gz --locators   # only the citation locators, no note or event text
 ```
+
+`--cites` adds each citation with its id, source title and page. `--locators` prints only the locators: the public citation and source ids are kept even without a valid page, and the page appears only when it is one strict locator. The two are exclusive; both read, neither writes.
 
 Names are compared as `gwt-check` compares them everywhere else (accents and case gone, b/v and i/y folded, «de» dropped), so "Zorvalo" also finds "Zorbalo" spelled with a v. `find` exits 1 when nobody matches and `show` exits 1 for an ID the tree does not have. A `.gramps` backup is refused: it keeps no event details.
 
