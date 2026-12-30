@@ -97,6 +97,8 @@ Known municipal links can also be classified as a `ficha`, a `buscador_manual`, 
 
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
 
+Every provider the router can answer for has one invented fixture in `fetch/tests/test_provider_conformance.py`, and a test fails when a profile in its tables has none: a new catalogue page or published reference cannot land without its fixture. The suite also asks each fixture's URL and checks that no other provider claims it, and that a URL belonging to none is reported as no route.
+
 ## `archive-meta`: one public Gallica or Memòria Digital de Catalunya manifest
 
 Pass the exact public manifest link to `gwt-fetch archive-meta URL --vista 1`. The selector recognizes the documented Gallica API on `openapi.bnf.fr` (Presentation 3) and the CSUC service on `mdc.csuc.cat` (Presentation 2). The command requests at most one manifest and reports the number of canvases and the selected canvas's advertised size. The ordinal is its position in the manifest, not a printed folio. References to an image service or to the observed CONTENTdm identifier are not followed. A refusal, challenge or redirect stops access. No download, image URL, credentials, automatic alternate route or permission to reuse an image.
