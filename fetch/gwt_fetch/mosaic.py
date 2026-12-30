@@ -11,6 +11,7 @@ MAX_TILES = 400  # a region, never a whole film, unless --tiles-budget says othe
 TILES_BUDGET = 1200  # what --tiles-budget may raise the cap to
 MIN_OVERLAP = 20  # rows two screenshots must share for the offset to be found
 MAX_DIFF = 4.0  # mean grey difference above which two screenshots do not overlap
+FOLD_SEARCH = 40  # columns searched for the fold of two halves, at most
 
 
 def descriptor(text: str) -> dict:
@@ -211,5 +212,53 @@ def stitch(args) -> int:
     return 0
 
 
+def detect_fold(left, right, search: int = FOLD_SEARCH) -> int:
+    """How many columns the two halves of one opening share at the fold, or 0 when they share none.
+
+    Two halves cut for reading butt together at the fold and share nothing. Two halves that kept the gutter
+    carry the same strip of paper twice, once from each side; pasted one over the other that strip reads as a
+    band of doubled letters, so it is found here and cross-faded instead of stacked."""
+    from PIL import ImageChops, ImageStat
+    a = left.convert("L")
+    b = right.convert("L")
+    height = min(a.height, b.height)
+    best, best_score = 0, float("inf")
+    for overlap in range(1, min(search, a.width, b.width) + 1):
+        strip_a = a.crop((a.width - overlap, 0, a.width, height))
+        strip_b = b.crop((0, 0, overlap, height))
+        if ImageStat.Stat(strip_a).stddev[0] < 5:  # blank paper matches anywhere
+            continue
+        score = ImageStat.Stat(ImageChops.difference(strip_a, strip_b)).mean[0]
+        if score < best_score:
+            best, best_score = overlap, score
+    return best if best_score <= MAX_DIFF else 0
+
+
+def spread(args) -> int:
+    """The two halves of one opening, joined at the fold: an open book read as the spread it is."""
+    from PIL import Image
+    left_path, right_path = Path(args.left), Path(args.right)
+    try:
+        with Image.open(left_path) as one, Image.open(right_path) as two:
+            left, right = one.convert("RGB"), two.convert("RGB")
+    except OSError as exc:
+        raise SystemExit(f"gwt-fetch spread: {exc}") from None
+    if left.height != right.height:
+        raise SystemExit(f"gwt-fetch spread: the halves are {left.height} and {right.height} px tall; "
+                         f"one opening is cut at one height")
+    fold = detect_fold(left, right) if args.fold is None else args.fold
+    if not 0 <= fold < min(left.width, right.width):
+        raise SystemExit(f"gwt-fetch spread: --fold is from 0 to {min(left.width, right.width) - 1} px")
+    out = Path(args.out) if args.out else left_path.parent / f"spread_{left_path.stem}_{right_path.stem}.png"
+    canvas = Image.new("RGB", (left.width + right.width - fold, left.height), "white")
+    canvas.paste(left, (0, 0))
+    blend_into(canvas, right, (left.width - fold, 0), ramp_x=fold)
+    _save(canvas, out)
+    print(f"fold {fold} px; {canvas.width}x{canvas.height}")
+    return 0
+
+
 def run(args, client=None) -> int:
+    if args.cmd == "spread":
+        return spread(args)
     return mosaic(args) if args.cmd == "mosaic" else stitch(args)

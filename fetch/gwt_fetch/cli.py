@@ -237,6 +237,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--offset", type=int, help="row of the first where the second begins (default: found)")
     s.add_argument("--out", help="folder (default: beside the first)")
 
+    s = sub.add_parser("spread", help="join the two halves of an open book into one double page at the fold "
+                                      "(needs Pillow)")
+    s.add_argument("left", help="the left half, cut at the fold")
+    s.add_argument("right", help="the right half, cut at the fold")
+    s.add_argument("--fold", type=int, help="columns the two halves share at the fold (default: found)")
+    s.add_argument("--out", help="the PNG to write (default: beside the left half)")
+
     s = sub.add_parser("crop", help="cut a saved image into a box, a grid or a half (needs Pillow)")
     s.add_argument("images", nargs="+", metavar="IMG")
     how = s.add_mutually_exclusive_group(required=True)
@@ -458,7 +465,7 @@ def main(argv=None, bucket=None) -> int:
         return variants.run(args)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "stitch": mosaic}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "spread": mosaic, "stitch": mosaic}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue

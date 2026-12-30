@@ -181,3 +181,42 @@ def test_the_cli_keeps_the_400_tile_cap_unless_the_flag_raises_it(tmp_path):
         cli.main(["mosaic", str(tmp_path / "image.xml"), "--region", big])
     assert "tiles-budget" in str(exc.value)
     assert cli.main(["mosaic", str(tmp_path / "image.xml"), "--region", big, "--tiles-budget", "1200"]) == 0
+
+
+def _halves(tmp_path, page, left_box, right_box):
+    from PIL import Image
+    page.crop(left_box).save(tmp_path / "left.png")
+    page.crop(right_box).save(tmp_path / "right.png")
+
+
+def test_a_double_page_comes_back_from_its_two_halves(tmp_path):
+    """Las dos mitades de una apertura, cortadas con el pliegue dentro de las dos: la banda compartida se mezcla."""
+    from PIL import Image
+    page = Image.effect_noise((300, 200), 60).convert("RGB")
+    _halves(tmp_path, page, (0, 0, 160, 200), (140, 0, 300, 200))
+    assert run("spread", tmp_path / "left.png", tmp_path / "right.png", "--out", tmp_path / "s.png") == 0
+    with Image.open(tmp_path / "s.png") as got:
+        assert got.size == (300, 200)
+        assert got.convert("RGB").tobytes() == page.tobytes()
+
+
+def test_halves_cut_clean_at_the_fold_butt_together(tmp_path):
+    """Dos mitades sin banda compartida no se recortan: se pegan, y el pliegue es cero."""
+    from PIL import Image
+    page = Image.effect_noise((300, 200), 60).convert("RGB")
+    _halves(tmp_path, page, (0, 0, 150, 200), (150, 0, 300, 200))
+    assert run("spread", tmp_path / "left.png", tmp_path / "right.png", "--out", tmp_path / "s.png") == 0
+    with Image.open(tmp_path / "s.png") as got:
+        assert got.size == (300, 200)
+        assert got.convert("RGB").tobytes() == page.tobytes()
+
+
+def test_halves_of_two_heights_and_a_fold_wider_than_them_are_refused(tmp_path):
+    from PIL import Image
+    page = Image.effect_noise((300, 200), 60).convert("RGB")
+    _halves(tmp_path, page, (0, 0, 160, 200), (140, 0, 300, 190))
+    with pytest.raises(SystemExit, match="200 and 190 px tall"):
+        run("spread", tmp_path / "left.png", tmp_path / "right.png", "--out", tmp_path / "s.png")
+    page.crop((140, 0, 300, 200)).save(tmp_path / "right.png")
+    with pytest.raises(SystemExit, match="--fold is from 0 to 159"):
+        run("spread", tmp_path / "left.png", tmp_path / "right.png", "--fold", "400", "--out", tmp_path / "s.png")

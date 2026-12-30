@@ -74,6 +74,7 @@ viewer or an authorized archive route instead.
 - The paste is pixel for pixel by default. Two flags are for the pages where the tiles are not consistent. `--detect-overlap` compares a pair of neighbouring tiles and uses the overlap they really share instead of the one `image.xml` declares, saying in the run when the two differ: servers round the tile grid at the edges, and a strip pasted by fixed arithmetic lands the seam a few pixels off, which reads as doubled letters. `--blend` cross-fades the overlap strip instead of pasting it, so a seam that shows as a line disappears; it changes those pixels, so it is off unless asked for.
 - `--tiles-budget N` raises the 400-tile cap of one region, to at most 1200; the cap is 400 unless you ask for more, and the refusal names the flag and the number it refused.
 - An act taller than the screen: take two overlapping screenshots and `gwt-fetch stitch top.png bottom.png --ark <ARK>`. It finds the overlap, or asks for `--offset` when it is not unique, and names the file by the ARK. Crop away any fixed toolbar first.
+- The two halves of an open book: `gwt-fetch spread left.png right.png --out spread.png` joins them at the fold. A half that kept the gutter carries the same strip of paper twice, so the strip whose copies match is found and cross-faded instead of stacked one over the other, which reads as a band of doubled letters; `--fold N` gives the width by hand. The halves must be cut at one height, and the fold is printed with the size of the spread. Offline; needs Pillow.
 
 ## Browser-tab JavaScript note
 

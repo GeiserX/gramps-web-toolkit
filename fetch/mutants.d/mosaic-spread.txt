@@ -1,0 +1,5 @@
+# mosaic spread: el pliegue se busca, la banda compartida se mezcla, y dos mitades que no son una apertura se rechazan
+gwt_fetch/mosaic.py | fold = detect_fold(left, right) if args.fold is None else args.fold | fold = 0 | el pliegue no se busca y la banda compartida se apila
+gwt_fetch/mosaic.py | return best if best_score <= MAX_DIFF else 0 | return best | dos mitades que no cuadran se cortan por un pliegue que no existe
+gwt_fetch/mosaic.py | if left.height != right.height: | if False: | dos mitades de alturas distintas se unen como una apertura
+gwt_fetch/mosaic.py | if not 0 <= fold < min(left.width, right.width): | if False: | un pliegue mas ancho que las mitades se acepta
