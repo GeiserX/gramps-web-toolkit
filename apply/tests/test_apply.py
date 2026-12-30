@@ -5544,3 +5544,26 @@ def test_an_iiif_region_is_added_to_an_existing_citation_and_nothing_else_change
     cit = fake.store["citations"]["cit0"]
     assert (cit["page"], cit["source_handle"]) == ("folio DEMO, no. 4", "src1")
     assert [(a["type"], a["value"]) for a in cit["attribute_list"]] == [("IIIF", url)]
+
+
+def test_apply_refuses_a_list_that_would_leave_an_act_attached_to_nothing(fake, tmp_path, env, capsys):
+    # el caso que la puerta existe para parar: el lote suelta el acta y la deja sin ninguna ficha que la muestre
+    cit = fake.add("citations", {"source_handle": "src1", "page": "f. 3", "confidence": 2})
+    anna = fake.store["people"]["anna"]
+    anna["citation_list"] = [cit["handle"]]
+    snap = tmp_path / "tree.json.gz"
+    assert main(["--save-snapshot", str(snap)]) == 0
+    changes = tmp_path / "loose.jsonl"
+    changes.write_text(json.dumps({"op": "detach", "key": "d-1", "ruling": R, "object": {"citation": cit["gramps_id"]},
+                                   "target": {"person": "I0001"}}) + "\n")
+    before = json.loads(json.dumps(fake.store))
+    assert main([str(changes), "--snapshot", str(snap), "--apply"]) == 1
+    err = capsys.readouterr().err
+    assert "orphan-citation" in err and "attached to nothing" in err, err
+    assert fake.store["citations"] == before["citations"]  # nada escrito: la puerta es antes de escribir
+    assert fake.store["people"] == before["people"]
+    capsys.readouterr()
+    # con el motivo escrito, el lote pasa
+    assert main([str(changes), "--snapshot", str(snap), "--apply", "--allow-loose", "the reader wants it loose"]) == 0
+    said = capsys.readouterr()
+    assert "the reader wants it loose" in said.out + said.err  # el motivo queda impreso con la pasada

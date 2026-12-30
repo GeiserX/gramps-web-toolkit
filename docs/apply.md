@@ -417,6 +417,19 @@ A dry run writes nothing, so its `done` only means "would write", and the tally 
 
 Use `--verify --snapshot` with a fresh snapshot to verify offline ([Checking an apply quickly](#checking-an-apply-quickly)).
 
+## A list that leaves an act attached to nothing (`--allow-loose`)
+
+With `--snapshot`, an `--apply` refuses a list that would leave a citation, note, media object or event with nothing pointing at it, or a citation whose own page or note says it is unattributed or pending. The tree is read as the list would leave it, before anything is written, and the run stops with the objects named:
+
+```
+[orphan-citation] C0001234: nothing refers to it
+this list would leave these attached to nothing; attach them in the same list, or say why with --allow-loose WHY
+```
+
+It is the case an act saved and read, attached to nobody, is: nothing in the tree shows it, so nobody reads it and nobody links it. `--allow-loose WHY` writes the list anyway and prints the reason with the run; it exists for the deliberate case (an act kept aside until its person is decided), not for a list that forgot the `attach`.
+
+Without `--snapshot` there is no tree to compare against, so the check cannot run; take a snapshot and run the list on it, which is what a batch over a whole book does anyway.
+
 ## Snapshots
 
 A dry run against the server reads the tree op by op, which takes hours for a list of thousands of ops. With a snapshot it reads nothing from the server:

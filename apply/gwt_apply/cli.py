@@ -112,8 +112,26 @@ def _separate_server_backup(conf: dict, writer: Client, args, lock) -> str | Non
         backup.session.close()
 
 
+def _loose_in_plan(snap: dict, planner: Client) -> list[str]:
+    """What the list would leave attached to nothing: a citation, note, media object or event nobody refers to, and
+    a citation marked unattributed or pending. Read on the tree as the plan leaves it, so nothing is written first.
+
+    The scan lives in the check package, which ships in the same wheel; a source run with only apply/ on the path
+    does not have it, and there the gate says it could not run instead of dying with a trace. That is loud, not
+    silent: the line names the missing package and the run continues only because gwt-apply is usable on its own."""
+    try:
+        from gwt_check import loose as loose_check
+    except ImportError:
+        print("loose: the check package is not on this Python path, so the unattributed-act gate did not run; "
+              "install the wheel or put check/ on PYTHONPATH to have it", file=sys.stderr)
+        return []
+    after = snapshot.overlay(snap, planner.pending, planner.deleted)
+    return [f"[{f['check']}] {f['key']}: {f['detail'] or 'nothing refers to it'}" for f in loose_check.new_loose(
+        snap["objects"], after)]
+
+
 def _plan_on_snapshot(ops: list[dict], snap: dict, client: Client, *, tag: str | None = None,
-                      landed: frozenset = frozenset()) -> list[str]:
+                      landed: frozenset = frozenset(), allow_loose: str | None = None) -> list[str]:
     """Plan the whole list on the snapshot, offline; then what stops the plan or changed since the snapshot."""
     planner = Client(client.base[: -len("/api")], "", "", dry_run=True)
     planner.use_snapshot(snap, offline=True)
@@ -126,6 +144,12 @@ def _plan_on_snapshot(ops: list[dict], snap: dict, client: Client, *, tag: str |
     if changed:
         more = [f"... and {len(changed) - 40} more"] if len(changed) > 40 else []
         return changed[:40] + more + ["the tree changed since the snapshot; take a new one"]
+    if allow_loose is None:  # the case the whole gate exists for: an act saved, and nobody's ficha shows it
+        left = _loose_in_plan(snap, planner)
+        if left:
+            return left[:40] + ([f"... and {len(left) - 40} more"] if len(left) > 40 else []) + [
+                "this list would leave these attached to nothing; attach them in the same list, or say why with "
+                "--allow-loose WHY"]
     return []
 
 
@@ -336,6 +360,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     ap.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
     ap.add_argument("--log", help="JSONL log of every API call; the run id is added to the name (default: a real run "
                     "logs under $XDG_STATE_HOME/gwt-apply/<tree>/, a dry run keeps no log)")
+    ap.add_argument("--allow-loose", metavar="WHY",
+                    help="with --apply and --snapshot: write even if the list would leave a citation, note, media "
+                         "object or event attached to nothing; WHY is printed with the run")
     ap.add_argument("--snapshot", metavar="FILE",
                     help="a tree snapshot or gwt-check dump: a dry run reads only it, with no server; --apply checks it "
                     "is current, then reads it")
@@ -406,6 +433,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--apply and --save-snapshot are separate modes: save the snapshot first, then apply")
     if args.server_backup and not args.apply:
         ap.error("--server-backup goes with --apply: a dry run writes nothing, so it needs no backup")
+    if args.allow_loose and not args.snapshot:
+        ap.error("--allow-loose needs --snapshot: the check reads the tree as the list would leave it, and only a "
+                 "snapshot gives it that tree")
     if args.verify and (args.apply or args.save_snapshot):
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
     if args.reloop and not args.apply:
@@ -696,13 +726,15 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
                 print(msg, file=sys.stderr)
                 _write_json(args.json, ops, [], "not run: the snapshot check refused the list")
                 return 1
-            refused = _retried("snapshot check", lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag, landed=landed),
+            refused = _retried("snapshot check", lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag, landed=landed, allow_loose=args.allow_loose),
                                client, args, lock)
             if refused:
                 client.log(event="refused", reason="snapshot-plan", problems=refused)
                 print("\n".join(refused) + "; nothing was written", file=sys.stderr)
                 _write_json(args.json, ops, [], "not run: the snapshot check refused the list")
                 return 1
+            if args.allow_loose:
+                print(f"loose: writing although the list may leave an object attached to nothing: {args.allow_loose}")
             client.use_snapshot(snap)
         problems = _retried("preflight", lambda: preflight(ops, client), client, args, lock)
         if problems:

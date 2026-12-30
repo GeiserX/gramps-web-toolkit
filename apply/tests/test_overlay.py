@@ -1,9 +1,11 @@
 """--save-overlay: the tree as a dry run would leave it, for gwt-check to read. Invented tree and lists."""
+import copy
 import gzip
 import json
 import os
 import subprocess
 import sys
+import types
 
 import pytest
 
@@ -87,3 +89,38 @@ def test_an_overlay_never_overwrites_a_file(tmp_path):
     out = str(tmp_path / "after.json.gz")
     assert cli.main([GOOD, "--snapshot", TREE, "--save-overlay", out]) == 0
     assert cli.main([GOOD, "--snapshot", TREE, "--save-overlay", out]) == 2
+
+
+def _snapshot():
+    return json.load(gzip.open(TREE, "rt"))
+
+
+def _citation(handle="hC9001"):
+    return {"handle": handle, "gramps_id": None, "source_handle": "hS0001", "page": "f. 9", "confidence": 2,
+            "date": {"_class": "Date", "dateval": [0, 0, 0, False], "modifier": 0, "text": "", "year": 0},
+            "attribute_list": [], "media_list": [], "note_list": []}
+
+
+def test_a_plan_that_leaves_a_citation_attached_to_nothing_is_refused():
+    # el caso que la puerta existe para parar: el acta entra en el arbol y ninguna ficha la muestra
+    planner = types.SimpleNamespace(pending={("Citation", "hC9001"): _citation()}, deleted=set())
+    problems = cli._loose_in_plan(_snapshot(), planner)
+    assert any("orphan-citation" in p for p in problems), problems
+    assert any("nothing refers to it" in p for p in problems), problems
+
+
+def test_a_plan_that_attaches_what_it_creates_is_not_refused():
+    snap = _snapshot()
+    person = copy.deepcopy(snap["objects"]["Person"][0])
+    person["citation_list"] = list(person.get("citation_list") or []) + ["hC9001"]
+    planner = types.SimpleNamespace(pending={("Citation", "hC9001"): _citation(),
+                                             ("Person", person["handle"]): person}, deleted=set())
+    assert cli._loose_in_plan(snap, planner) == []
+
+
+def test_the_gate_says_so_when_the_check_package_is_not_on_the_path(monkeypatch, capsys):
+    # gwt-apply se puede usar solo: sin el paquete de chequeo la puerta no corre, y lo dice en voz alta
+    monkeypatch.setitem(sys.modules, "gwt_check", None)
+    planner = types.SimpleNamespace(pending={}, deleted=set())
+    assert cli._loose_in_plan(_snapshot(), planner) == []
+    assert "not on this Python path" in capsys.readouterr().err

@@ -1,6 +1,14 @@
-# keeps apply/ on sys.path so the tests import gwt_apply without installing it
+# keeps apply/ on sys.path so the tests import gwt_apply without installing it, and check/ because the loose
+# gate uses gwt_check: the two packages ship in the same wheel, and a source run has to see both
+
+import sys
+from pathlib import Path
 
 import pytest
+
+_CHECK = Path(__file__).resolve().parent.parent / "check"
+if str(_CHECK) not in sys.path:
+    sys.path.insert(0, str(_CHECK))
 
 
 @pytest.fixture(autouse=True)

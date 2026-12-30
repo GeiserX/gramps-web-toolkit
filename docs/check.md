@@ -298,6 +298,8 @@ first line reads the writer's own markers on each citation's `page` and notes; t
 nothing refers to and, of those, the ones whose note names a person of the tree with the kin the act gives, which
 `orphan-citation-candidate` lists by ID. None of it links anything: read the act and decide.
 
+[`gwt-apply`](apply.md) runs the same comparison on the tree as a list would leave it, and refuses to write a list that would leave one of these behind: the check is the same code, so nothing passes the write path and then shows up here.
+
 A run with `--known` writes a baseline of the findings it accepted; after that only new ones come out as `FAIL`,
 so a batch that adds a new orphan citation, note or media object fails instead of passing quietly.
 

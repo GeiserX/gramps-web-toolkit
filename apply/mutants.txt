@@ -180,7 +180,7 @@ gwt_apply/ops.py | return re.sub(r"[\s._-]", "", fold(system)) == "familysearch"
 gwt_apply/ops.py | if cls == "Person" and self._alt_matches(obj.get("primary_name") or {}, cls, {"first_name": "", "surnames": [], **f}): | if False: | add_alternate_name refuses a copy of the primary name
 gwt_apply/ops.py | not (self.verify or self._lost or op["key"] in self.landed): | not (self.verify or self._lost): | a rerun of the same list skips the link its earlier --apply made with attach_existing expect: absent
 gwt_apply/cli.py | or lines[0].get("dry_run"): | : | a dry run's log never counts as an earlier apply of the list
-gwt_apply/cli.py | lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag, landed=landed), | lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag), | the plan on a --snapshot of a rerun skips the removals that landed too
+gwt_apply/cli.py | lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag, landed=landed, allow_loose=args.allow_loose), | lambda: _plan_on_snapshot(ops, snap, client, tag=args.tag), | the plan on a --snapshot of a rerun skips the removals that landed too
 gwt_apply/cli.py | e.get("event") == "op" and e.get("status") == "done" and e.get("key")} | e.get("event") == "op" and e.get("key")} | only the ops an earlier apply logged as done count as landed
 gwt_apply/ops.py | if not at: | if False: | reorder_refs refuses a reference the list lacks
 gwt_apply/ops.py | if len(at) > 1: | if False: | reorder_refs refuses a reference the list holds twice

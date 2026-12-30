@@ -1,0 +1,2 @@
+gwt_apply/cli.py | if allow_loose is None:  # the case the whole gate exists for: an act saved, and nobody's ficha shows it | if False: | a list that leaves an act attached to nothing is refused
+gwt_apply/cli.py | left = _loose_in_plan(snap, planner) | left = [] | a list that leaves an act attached to nothing is refused

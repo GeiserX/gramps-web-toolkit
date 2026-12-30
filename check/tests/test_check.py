@@ -14,7 +14,7 @@ import urllib.parse
 
 import pytest
 
-from gwt_check import checks, repos as repositories, selftest
+from gwt_check import checks, loose, repos as repositories, selftest
 from gwt_check.cli import main
 from gwt_check.client import ApiError, Client
 from gwt_check.tree import Tree, load
@@ -2101,3 +2101,32 @@ def test_an_act_that_qualifies_the_child_names_the_parents_all_the_same(tmp_path
         findings, _ = checks.run_checks(load(_write(tmp_path, "t.json", data)))
         got = {(f["check"], f["key"]) for f in findings}
         assert ("orphan-citation-candidate", "C0092") in got, phrase
+
+
+def test_a_batch_that_leaves_a_new_orphan_is_a_new_loose_object():
+    # lo que un lote deja suelto: el acta creada y no enlazada
+    before = selftest.clean_tree()
+    after = copy.deepcopy(before)
+    after["citations"].append({"handle": "hC0094", "gramps_id": "C0094", "page": "folio 9", "confidence": 2,
+                               "date": selftest._date(), "attribute_list": [], "media_list": [], "note_list": [],
+                               "source_handle": "hS0001", "private": False, "tag_list": []})
+    got = loose.new_loose(before, after)
+    assert [(f["check"], f["key"]) for f in got] == [("orphan-citation", "C0094")], got
+
+
+def test_a_batch_that_attaches_what_it_creates_leaves_nothing_loose():
+    before = selftest.clean_tree()
+    after = copy.deepcopy(before)
+    after["citations"].append({"handle": "hC0093", "gramps_id": "C0093", "page": "folio 9", "confidence": 2,
+                               "date": selftest._date(), "attribute_list": [], "media_list": [], "note_list": [],
+                               "source_handle": "hS0001", "private": False, "tag_list": []})
+    after["people"][0].setdefault("citation_list", []).append("hC0093")
+    assert loose.new_loose(before, after) == []
+
+
+def test_a_batch_that_leaves_an_act_marked_pending_is_a_new_loose_object():
+    before = selftest.clean_tree()
+    after = copy.deepcopy(before)
+    after["citations"][0]["page"] = "No atribuido a ninguna ficha o familia"
+    got = loose.new_loose(before, after)
+    assert [(f["check"], f["key"]) for f in got] == [("citation-marked-unattributed", "C0001")], got
