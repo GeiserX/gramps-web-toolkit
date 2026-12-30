@@ -33,6 +33,16 @@ gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--countr
 gwt-fetch archive-map fuentes.json --sha256 HASH [--territory CODE] [--municipality INE] [--year YEAR] [--level LEVEL]
 gwt-fetch notarial-plan CATALOGUE.json --locality PLACE --from YEAR --to YEAR
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
+gwt-fetch ocr-screen --tsv PAGE.tsv [--bands N] [--min-conf 60] [--band-conf 70] [--json]
+gwt-fetch ocr-vote --first A.tsv --second B.tsv [--json]
+gwt-fetch ocr-expect (--tsv PAGE.tsv | --text PAGE.txt) [--name NAME]... [--year Y]... [--formula 'hija de']... [--json]
+gwt-fetch ocr-nouns (--tsv PAGE.tsv | --text PAGE.txt) [--variants TABLE.json] [--json]
+gwt-fetch ocr-formulas (--tsv PAGE.tsv | --text PAGE.txt) [--json]
+gwt-fetch ocr-mark --folder DIR --view N --tsv PAGE.tsv [--json]
+gwt-fetch ocr-years --image VIEW [--where top|bottom] [--share 0.15] [--lang spa] [--json]
+gwt-fetch ocr-twice --first A.txt --second B.txt [--json]
+gwt-fetch ocr-cost --folder DIR [--max N] [--budget-seconds S] [--lang spa] [--json]
+gwt-fetch ocr-unsure --tsv PAGE.tsv [--min-conf 70] [--json]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
 gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: images go to the bucket
 ```
@@ -523,9 +533,11 @@ gwt-fetch quality --report --folder /tmp/reg-1835 --folder /tmp/reg-1840 --folde
 | `ink_contrast` | Paper minus ink over the full grey range, taken from the page's own 95th and 5th percentiles, so one speck does not decide it. `1.000` is black on white; `0.200` is a faded entry on grey paper. |
 | `skew` | The rotation, in degrees, that makes the rows of ink line up best. Measured in half-degree steps within three degrees. |
 | `px_per_line` | The distance between two lines of text, in the pixels the file was saved in: the rows of ink are grouped into bands, one per line, and the column is the median distance between two band centres. Empty when the page has fewer than two lines to measure. 9 px type is a page a reader can only guess at, 30 px is comfortable. |
-| `flag` | `soft`, `faint`, both, or empty. A file that is not an image at all (a refusal body saved as `.jpg`) is `unreadable` and is left out of the folder median. |
+| `flag` | `blank`, `soft`, `faint`, `pitch?`, in any combination, or empty. A file that is not an image at all (a refusal body saved as `.jpg`) is `unreadable` and is left out of the folder median. |
 
 Softness is asked twice, against `--blur-threshold` (default 120) and against half the folder's own median, because a register scanned at a lower resolution is soft as a whole and that is not a fault of one view. The stderr line carries the counts and the median the comparison used.
+
+Three things the numbers cannot say for themselves are named instead of being left to the reader. A view with almost no ink is `blank`: the plate a viewer serves between two registers is not a page, it is not called soft for having no edges, and it stays out of the folder's medians. A page whose ink is a title or a stamp is measured on that ink and not on the white around it, so a crisp cover is not soft for being almost empty. And `pitch?` marks a line pitch that is not a measurement to use: a page a degree or more off level smears its rows of ink and reads a pitch larger than it has, and a page whose rows did not group into two lines has none, so both are said rather than published as a number. `--report` counts them: `blank` and `pitch_unreliable`, and its `px_per_line` is the median of the pages that can support one. On a printed form the pitch measures the form's layout, not the size of the type.
 
 ### `--report`: one row per folder
 
@@ -550,6 +562,144 @@ gwt-fetch quality --report --folder /tmp/reg-a --folder /tmp/reg-b --out folders
 The stderr line sums the report and names the tightest folder (`the tightest folder is 12.0 px per line, in reg-1844`), which is the one whose acts will be hardest to read. `--report` with no `--folder` measures the current directory, one row. Several `--folder` without `--report` is refused: one folder at a time, or `--report` for the comparison.
 
 The command reads local files only: it never opens the network, and an `unreadable` view is reported, never measured as if it were blank. Treat file names as private, as with `viewmap`. Needs Pillow. Exit 2 on a missing folder or a write error.
+
+## `ocr-screen`: what an OCR pass over a page is worth
+
+An OCR pass over a register is a screen, never a reading: it says where to look. `ocr-screen` reads the word table Tesseract writes and says what that pass is worth, without pretending to transcribe the page.
+
+```
+tesseract page.jpg stdout -l fra --psm 11 tsv > page.tsv   # the table ocr-screen reads
+gwt-fetch ocr-screen --tsv page.tsv                        # which bands can be trusted
+gwt-fetch ocr-screen --tsv page.tsv --bands 6 --min-conf 50 --band-conf 65 --json
+## `ocr-vote`: two engines, one page, a vote per word
+
+Two engines make different mistakes, and on one page they rarely fail on the same word: what they agree on is worth more than either alone, and what they disagree on is where a reader should look. `ocr-vote` reads the same page twice, as two word tables in the shape Tesseract writes (another engine's output is converted to that shape first), and lines them up by position.
+
+```
+gwt-fetch ocr-vote --first tesseract.tsv --second other.tsv
+gwt-fetch ocr-vote --first a.tsv --second b.tsv --json
+## `ocr-expect`: whether the OCR fits the act it claims to be
+
+A screened pass is worth reading only if it looks like the act it came from. An entry that should name one person, carry one year and hold the formula of the act ("hija de", "viudo de") either holds them or it does not, and an OCR that fits none of them is not a poor reading of that act: it is a reading of something else, or of a page half in shadow.
+
+```
+gwt-fetch ocr-expect --tsv page.tsv --name "Juan Corbela" --year 1732 --formula "hija de"
+gwt-fetch ocr-expect --text page.txt --name "Juan Corbela" --year 1732 --json
+## `ocr-nouns`: the names a pass read, and which of them the toolkit knows
+
+Before anyone reads the ink, a screened pass can say which names are on the page and whether those names are already in the tree: a surname the table holds is a spelling to look for in the entries already read, one of its known spellings is a variant to link with it, and anything else is a name nobody has entered yet.
+
+```
+gwt-fetch ocr-nouns --tsv page.tsv --variants variants.json
+gwt-fetch ocr-nouns --text page.txt --variants variants.json --json
+## `ocr-formulas`: what the act says it is
+
+An act says what it is in formulas, and a name means nothing until the formula around it is known: the same surname is a father after "hijo de" and a godfather after "fue su padrino". Reading the names first reads the act backwards. `ocr-formulas` reads the pass for its formulas over a text with accents, case and punctuation folded.
+
+```
+gwt-fetch ocr-formulas --tsv page.tsv
+gwt-fetch ocr-formulas --text page.txt --json
+## `ocr-mark`: the record of a screen, beside the views
+
+A folder of downloads keeps its own manifest, one row per file with the address it came from and its checksum. What an OCR pass made of a view had nowhere to go, so it travelled in a note or in someone's memory, and a word the OCR read could end up quoted as if the ink had been read. `ocr-mark` keeps that record where the views are.
+
+```
+gwt-fetch ocr-mark --folder /tmp/reg --view 12 --tsv page.tsv
+gwt-fetch ocr-mark --folder /tmp/reg --view 12 --tsv page.tsv --json
+## `ocr-years`: the year in the band of a view, to put a series in order
+
+A register is a series of views in an order nobody wrote down, and on most of them the only thing that says where a view belongs is the year in the band at the top or the bottom of the page. Reading that band is cheap and reading the act is not.
+
+```
+gwt-fetch ocr-years --image 0012.jpg
+gwt-fetch ocr-years --image 0012.jpg --where bottom --share 0.1 --lang spa --json
+## `ocr-twice`: two passes over one page, and where they differ
+
+Where a series has a view twice, or a page was read once by hand and once by a machine, the two passes over the same page are the cheapest check an OCR has: a word both passes read is a word to trust a little more, and a word they read differently is a word to look at on the ink.
+
+```
+gwt-fetch ocr-twice --first pass-a.txt --second pass-b.txt
+gwt-fetch ocr-twice --first a.txt --second b.txt --json
+## `ocr-cost`: what a pass costs a page, and a run that stops on a budget
+
+An OCR pass over a folder is work nobody can see: a register of 300 views is a few minutes on one machine and most of an afternoon on another, and the run that starts at nine says nothing until it ends. `ocr-cost` reads the views one at a time and prints what each one cost.
+
+```
+gwt-fetch ocr-cost --folder /tmp/reg
+gwt-fetch ocr-cost --folder /tmp/reg --budget-seconds 600 --max 40 --json
+## `ocr-unsure`: the few words worth a reader's turn
+
+A pass over a page of a register is 400 words, and a reader who goes through them one by one spends the afternoon on the words the machine read well. `ocr-unsure` names the few worth the turn, and where they are.
+
+```
+gwt-fetch ocr-unsure --tsv page.tsv
+gwt-fetch ocr-unsure --tsv page.tsv --min-conf 60 --json
+```
+
+| Column | What it is |
+|---|---|
+| `band` | One of `--bands` horizontal bands (default 4), numbered from the top. The bands divide the page's own height as the table declares it, or the stretch the words occupy when it does not. |
+| `words`, `kept` | The words the engine read in that band, and the ones kept. A word whose confidence is under `--min-conf` (default 60) is dropped rather than joined into a text that reads as if every word had been seen. |
+| `mean` | The mean confidence of the kept words. |
+| `verdict` | `read` when the kept words average at least `--band-conf` (default 70), `doubt` when they do not or when every word was dropped, `empty` when the band holds no word at all. |
+
+The words it keeps are printed under the table, band by band, so a reader sees which part of the page the pass is worth before trusting the rest. The engine's own page, block and line rows hold no word and are not counted. `--json` marks the result `"kind": "screen"` and `"reading": false`: a word the OCR missed is not a word that is not on the page, and the ink is what counts. It reads a local file or `-` for stdin, fetches nothing, and needs only the standard library.
+| `kind` | `agreed` when the two readings fold to the same word, `disagreed` when they do not, `first-only` or `second-only` for a word just one engine saw. |
+| `text` | The reading kept: for a pair, the one with the higher confidence. On a tie the first table's reading stands and the pair is still `disagreed`. |
+| `first`, `second` | Both readings, so a disagreement can be read without going back to the tables. |
+| `conf_first`, `conf_second` | Their confidences. |
+| `x`, `y` | The box the word stands in, in pixels, ready for `crop --box`. |
+
+A word of one engine pairs with the word of the other whose box covers at least half of the smaller of the two, so the engines may draw their boxes differently. One box of the second table is claimed by one word only: where one engine read two words inside a box of the other, the first pairs and the second is listed as its own engine's alone. A word only one engine saw never enters the voted text, because one engine is not a majority. The voted text is printed under the table and is a screen like any other: agreement makes a word likelier, it does not make it the ink. Offline, standard library only.
+| `what` | `name`, `year` or `formula`. |
+| `expected` | What the act should hold. |
+| `verdict` | `found` word for word, `broken` when every word is there with the damage OCR does, `missing` when the phrase is not on the page. |
+| `read` | The words of the page the expectation was matched against. |
+
+Damage is measured per word: one edit per six letters, so a four letter name may lose one letter and a nine letter one only one. A word further off is not that word, and a name or a formula held only with damage is `broken`, never `found`. A year is only ever `found` when its four digits are there, and a year one digit away is `broken` with both years printed. The last line says what the page is worth as a whole: `matches` when everything was found (exit 0), `partial` when something is broken or missing (exit 1), `nothing` when nothing expected is on the page at all (exit 1). A pass that fits the act deserves the ink read; it does not replace it. Offline, standard library only.
+| `noun` | The noun as the page reads it, the first spelling when the page reads it more than once. |
+| `count` | How many times the pass reads it. |
+| `link` | `known` when the surname table holds that surname, `variant` when the noun is one of a surname's spellings, `new` when it holds neither. |
+| `surname` | The surname a `known` or `variant` noun belongs to. |
+
+The table is the one `variants` reads: a JSON object of surname to the spellings of that surname, compared with accents and case folded. A proper noun is taken as a word that starts with a capital letter and is not a word an act capitalises for its own reasons: a sentence's first word, the headings of a register (`Item`, `Testigo`, `Bautismo`, `Ano`), the months. That rule is a screen and it is wrong in both directions, which the caution on stderr says every run: a name written in lower case is not seen, and a word that only looks like a heading is dropped. Offline, standard library only.
+| `kind` | What the formula says: `filiation`, `marital`, `legitimacy`, `origin`, `witness`, `godparent` or `consent`. |
+| `formula` | The formula as the table writes it, e.g. `hija de`. |
+| `read` | The words of the page it was found on, so a damaged one can be seen. |
+| `after` | Up to four words that follow it: enough to say which father, which witness. |
+| `verdict` | `found` when the words are the formula's own, `broken` when they are the formula with the damage OCR does (one edit per six letters). |
+| `count` | How many times the page reads it. |
+
+Two formulas can fit the same words: `hijo de` and `hija de` are one letter apart, and that letter says whether the act names a son or a daughter. So at each place on the page the formula with the least damage wins, and an exact reading always wins over a damaged one. A formula held only with damage is `broken`, never `found`: a formula is the one part of an act whose shape is known in advance, and a shape that does not fit is a page to read again. Offline, standard library only.
+| `view` | The view the screen is of, as the manifest names it. |
+| `source` | The word table the screen was read from. |
+| `words`, `kept` | The words the engine read and the ones kept: a word under 60 of confidence is not part of what the screen keeps. |
+| `mean` | The mean confidence of the kept words. |
+| `verdict` | `read` when the kept words average at least 60, `doubt` otherwise or when nothing was kept. |
+| `screened_at` | When the record was made, in UTC. |
+
+The record is `screen.tsv`, beside `manifest.tsv`, and the download manifest is never touched: it says where a file came from, and a screen is not a fact about the file. A view screened twice keeps one row, the last screen, and the other views keep theirs. Every row says `screen` and none says `read`, so a folder found later shows which pages a machine guessed at and which nobody has read yet. A folder with no `manifest.tsv` is refused. Offline, standard library only.
+| `year` | A four-digit word between 1500 and 2100, the years a parish or notary series carries. |
+| `count` | How many times the band reads it: a band that repeats its year is one way a series says it is a title page. |
+| `read` | The word as the OCR read it. |
+
+The band is the top or the bottom `--share` of the page height (default 0.15, never less than a pixel), and the JSON carries the box in pixels. A view with no year in its band is not a view of another year: it is a band that was not read, it exits 1 and says so, and it is left out of the order instead of being dropped into it. Needs Pillow and Tesseract; the result is marked a screen and never a reading.
+| `kind` | `replace` when one word was read for another, `delete` when the first pass read a word the second did not, `insert` when the second read one the first did not. |
+| `first`, `second` | What each pass made of that place on the page. |
+
+The comparison is on folded words, so an accent or a capital letter is not a difference: two passes of one page disagree on letters, not on spelling. The stderr line carries both word counts, how many places differ and the share of words the two passes read the same, and the exit code is 0 when they agree and 1 when they do not, so a lane can branch on it. Offline, standard library only; the result is marked a screen and never a reading.
+| `file` | The view read. |
+| `seconds` | What that page took, measured around the OCR call. |
+| `peak_mb` | How much the process's peak memory grew while reading it. |
+| `note` | `error: ...` when the page could not be read at all; the run goes on and the summary counts it. |
+
+`--budget-seconds` stops the run before starting a page that would begin past the budget, and the stderr line says how many views were left: a run cut short on purpose knows what it did not do. `--max` reads at most that many views. Needs Tesseract, and the result is marked a screen and never a reading.
+| `word` | The word as the engine read it. |
+| `conf` | Its confidence. |
+| `reason` | `faint` when the confidence is under `--min-conf` (default 70), `mixed` when the word holds a letter and a digit at once (an `l` read for a `1`, an `o` for a `0`), `odd` when no word of an act looks like it (a run of three of the same letter, or four letters with no vowel). A word can be unsure for more than one reason, and the reasons are not ranked. |
+| `x`, `y`, `width`, `height` | Its box in pixels, ready for `crop --box`. |
+
+The least sure comes first, so a reader who has ten minutes reads the ten worst. A word that is not listed is not a word that was read well: it is a word this screen has no reason to doubt. Offline, standard library only; the result is marked a screen and never a reading.
 
 ## `coverage`: which views of a register a sweep read
 

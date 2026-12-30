@@ -1,0 +1,7 @@
+# ocr-screen: las filas del motor no son palabras, el umbral se respeta y una banda floja no se da por leida
+gwt_fetch/ocr_screen.py | if text:  # the engine's own page, block and line rows hold no word at all | if True: | las filas de pagina del motor se cuentan como palabras
+gwt_fetch/ocr_screen.py | kept = [w for w in band if w["conf"] >= min_conf] | kept = [w for w in band if w["conf"] > min_conf] | una palabra justo en el umbral se descarta
+gwt_fetch/ocr_screen.py | elif kept and mean >= band_conf: | elif kept: | una banda con palabras flojas se da por leida
+gwt_fetch/ocr_screen.py | cut[min(count - 1, max(0, int(middle * count / height)))].append(word) | cut[0].append(word) | todas las palabras caen en la primera banda
+gwt_fetch/ocr_screen.py | "reading": False, | "reading": True, | la criba se anota como lectura
+gwt_fetch/ocr_screen.py | if top is None or abs(word["top"] - top) > max(1, height) / 2: | if top is None: | dos columnas se juntan en una sola frase

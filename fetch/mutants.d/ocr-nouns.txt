@@ -1,0 +1,7 @@
+# ocr-nouns: las palabras que el acta capitaliza no son nombres, y un nombre se enlaza con lo que ya hay
+gwt_fetch/ocr_nouns.py | if len(bare) < 2 or not bare[:1].isupper() or not any(c.isalpha() for c in bare): | if len(bare) < 2 or not any(c.isalpha() for c in bare): | una palabra en minuscula se cuenta como nombre
+gwt_fetch/ocr_nouns.py | if any(c.isdigit() for c in bare) or fold(bare) in stop: | if any(c.isdigit() for c in bare): | las palabras que el acta capitaliza se cuentan como nombres
+gwt_fetch/ocr_nouns.py | if folded in known: | if False: | un apellido que la tabla tiene se da por nuevo
+gwt_fetch/ocr_nouns.py | elif folded in spellings: | elif False: | una variante conocida se da por nombre nuevo
+gwt_fetch/ocr_nouns.py | found.setdefault(fold(bare), bare) | found[fold(bare)] = bare | la ultima lectura se queda con la grafia en vez de la primera
+gwt_fetch/ocr_nouns.py | rows.sort(key=lambda row: (-row["count"], row["noun"])) | rows.sort(key=lambda row: row["noun"]) | el orden deja de ser por veces leido

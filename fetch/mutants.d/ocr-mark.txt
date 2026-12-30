@@ -1,0 +1,6 @@
+# ocr-mark: una fila por vista, una criba dudosa no se anota como leida y el manifiesto no se toca
+gwt_fetch/ocr_mark.py |             rows = [kept for kept in csv.DictReader(f, delimiter="\t") if kept.get("view") != view] |             rows = [kept for kept in csv.DictReader(f, delimiter="\t")] | la vista cribada dos veces deja dos filas
+gwt_fetch/ocr_mark.py |             "verdict": "read" if kept and mean >= min_conf else "doubt"} |             "verdict": "read"} | una criba dudosa se anota como leida
+gwt_fetch/ocr_mark.py |         if not (folder / "manifest.tsv").is_file(): |         if False: | una carpeta que no es de descargas acepta la fila
+gwt_fetch/ocr_mark.py |         if text:  # the engine's own page, block and line rows hold no word at all |         if True: | las filas de pagina del motor se cuentan como palabras
+gwt_fetch/ocr_mark.py |     os.replace(part, path) |     pass | el registro se queda en el fichero temporal

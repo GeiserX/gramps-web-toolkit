@@ -1,0 +1,5 @@
+# ocr-unsure: la duda por confianza, por letra y digito juntos, y por palabra que no lo parece
+gwt_fetch/ocr_unsure.py |     if word["conf"] < min_conf: |     if False: | una palabra de la que el motor no estaba seguro no se lista
+gwt_fetch/ocr_unsure.py |     if letters and any(c.isdigit() for c in word["text"]): |     if False: | una palabra leida como letra y digito no se lista
+gwt_fetch/ocr_unsure.py |     if len(folded) >= 4 and not any(c in "aeiou" for c in folded): |     if False: | una palabra sin vocal no se lista
+gwt_fetch/ocr_unsure.py |     rows.sort(key=lambda row: (float(row["conf"]), row["word"])) |     rows.sort(key=lambda row: row["word"]) | la menos segura deja de ir primero

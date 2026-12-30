@@ -1,0 +1,6 @@
+# ocr-years: la banda es arriba o abajo, el ano esta en la serie y una banda sin ano sale con uno
+gwt_fetch/ocr_years.py |     return (0, 0 if where == "top" else height - taken, width, taken) |     return (0, 0, width, taken) | la banda de abajo se lee arriba
+gwt_fetch/ocr_years.py |     if not 0 < share <= 1: |     if not 0 < share: | una banda mayor que la pagina se acepta
+gwt_fetch/ocr_years.py |         if len(text) == 4 and text.isdigit() and FIRST_YEAR <= int(text) <= LAST_YEAR: |         if len(text) == 4 and text.isdigit(): | un numero de cuatro cifras fuera de la serie cuenta como ano
+gwt_fetch/ocr_years.py |             found[text]["count"] += 1 |             pass | un ano leido dos veces cuenta una
+gwt_fetch/ocr_years.py |     return 0 if found else 1 |     return 0 | una banda sin ano sale con cero

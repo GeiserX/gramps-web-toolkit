@@ -1,0 +1,7 @@
+# ocr-formulas: cada palabra con su margen, la formula mas cercana gana y una rota no es hallada
+gwt_fetch/ocr_formulas.py | if any(gap > limit for gap, limit in zip(gaps, limits)):  # cada palabra, con su propio margen | if False: | una palabra muy lejos cuenta como la de la formula
+gwt_fetch/ocr_formulas.py | best[place] = (score, kind, formula, "found" if score == 0 else "broken", len(parts)) | best[place] = (score, kind, formula, "found", len(parts)) | una formula leida con dano se da por hallada
+gwt_fetch/ocr_formulas.py | if place not in best or score < best[place][0]: | if place not in best: | gana la primera formula y no la mas cercana
+gwt_fetch/ocr_formulas.py | "after": " ".join(read[place + size:place + size + AFTER]), "count": 1} | "after": " ".join(read[place + size:]), "count": 1} | se queda con todo el texto en vez de las palabras siguientes
+gwt_fetch/ocr_formulas.py |         if formula in seen: |         if False: | la misma formula se lista dos veces
+gwt_fetch/ocr_formulas.py |     return {"kind": "screen", "reading": False, "found": len(rows), "rows": rows} |     return {"kind": "screen", "reading": True, "found": len(rows), "rows": rows} | la criba se anota como lectura

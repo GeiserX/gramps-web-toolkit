@@ -1,0 +1,6 @@
+# ocr-cost: el presupuesto corta, dice lo que quedo y un error no se pierde
+gwt_fetch/ocr_cost.py |         if args.budget_seconds and number and spent >= args.budget_seconds: |         if False: | el presupuesto no corta y se come la tarde
+gwt_fetch/ocr_cost.py |             left = len(pages) - number |             left = 0 | el corte no dice cuantas vistas quedaron
+gwt_fetch/ocr_cost.py |             pages = pages[:args.max] |             pages = pages | --max se ignora
+gwt_fetch/ocr_cost.py |             note = f"error: {exc}" |             note = "" | una vista que no se puede leer no se anota
+gwt_fetch/ocr_cost.py |     total = sum(float(row["seconds"]) for row in rows) |     total = 0.0 | el coste no se suma

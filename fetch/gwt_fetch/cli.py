@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, crop, coverage, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, quality, refetch, replay, straighten, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, quality, refetch, replay, straighten, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -168,6 +168,64 @@ def parser() -> argparse.ArgumentParser:
                    help="take out the fold curvature of an open book: each column is moved back up to line its rows of ink up")
     s.add_argument("--no-split", action="store_true", help="do not look for a fold")
     s.add_argument("--json", action="store_true", help="one JSON array on stdout")
+
+    s = sub.add_parser("ocr-screen", help="screen a page's OCR words: confidence per band, and what to discard")
+    s.add_argument("--tsv", required=True, help="the word table tesseract writes (--psm 11 tsv), or - for stdin")
+    s.add_argument("--bands", type=int, default=ocr_screen.BANDS,
+                   help=f"horizontal bands to judge the page by (default {ocr_screen.BANDS})")
+    s.add_argument("--min-conf", type=float, default=ocr_screen.MIN_CONF,
+                   help=f"a word read below this is dropped (default {ocr_screen.MIN_CONF:g})")
+    s.add_argument("--band-conf", type=float, default=ocr_screen.BAND_CONF,
+                   help=f"a band whose kept words average below this is not trusted (default {ocr_screen.BAND_CONF:g})")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-vote", help="read one page with two engines and let them vote, word by word")
+    s.add_argument("--first", required=True, help="the word table of the first engine")
+    s.add_argument("--second", required=True, help="the word table of the second engine, in the same shape")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-expect", help="check the OCR against the act it claims to be: names, years, formulas")
+    s.add_argument("--tsv", help="the word table tesseract writes")
+    s.add_argument("--text", help="the text the pass produced instead of a word table")
+    s.add_argument("--name", action="append", default=[], help="a name the act should hold; repeatable")
+    s.add_argument("--year", action="append", type=int, default=[], help="a year the act should hold; repeatable")
+    s.add_argument("--formula", action="append", default=[],
+                   help="a formula the act should hold, e.g. 'hija de'; repeatable")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-nouns", help="the proper nouns an OCR pass read, linked with the surname table")
+    s.add_argument("--tsv", help="the word table tesseract writes")
+    s.add_argument("--text", help="the text the pass produced instead of a word table")
+    s.add_argument("--variants", help="the surname table variants reads: surname to its spellings")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-formulas", help="the notarial formulas an OCR pass holds, and what follows each one")
+    s.add_argument("--tsv", help="the word table tesseract writes")
+    s.add_argument("--text", help="the text the pass produced instead of a word table")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-mark", help="record what an OCR screen made of a view, beside the views")
+    s.add_argument("--folder", default=".", help="the download folder: it needs its manifest.tsv")
+    s.add_argument("--view", required=True, help="the view the screen is of, as the manifest names it")
+    s.add_argument("--tsv", required=True, help="the word table tesseract writes for that view")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-years", help="read the year in the band of a view, to put a series in order")
+    s.add_argument("--image", required=True, help="the saved view")
+    s.add_argument("--where", choices=("top", "bottom"), default="top", help="which band holds the year")
+    s.add_argument("--share", type=float, default=0.15, help="the part of the page height the band takes (default 0.15)")
+    s.add_argument("--lang", default="spa", help="the language tesseract reads the band in (default spa)")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-twice", help="compare two OCR passes over the same page, word by word")
+    s.add_argument("--first", required=True, help="the text of the first pass")
+    s.add_argument("--second", required=True, help="the text of the second pass over the same page")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-cost", help="what an OCR pass costs a page, and a run that stops on a budget")
+    s.add_argument("--folder", default=".", help="the folder of saved views")
+    s.add_argument("--max", type=int, help="read at most this many views")
+    s.add_argument("--budget-seconds", type=float, default=0.0,
+                   help="stop before starting a page past this many seconds (default: no budget)")
+    s.add_argument("--lang", default="spa", help="the language tesseract reads in (default spa)")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s = sub.add_parser("ocr-unsure", help="the few words of a pass worth a reader's turn, with their boxes")
+    s.add_argument("--tsv", required=True, help="the word table tesseract writes")
+    s.add_argument("--min-conf", type=float, default=70,
+                   help="a word read below this is one the engine was not sure of (default 70)")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
 
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")
     s.add_argument("url", help=".../catalogo_imagenes/grupo.do?path=N")
@@ -559,6 +617,35 @@ def main(argv=None, bucket=None) -> int:
             return 2
     if args.cmd == "variants":
         return variants.run(args)
+    if args.cmd == "ocr-screen":
+        return ocr_screen.run(args, None)
+    if args.cmd == "ocr-vote":
+        from . import ocr_vote
+        return ocr_vote.run(args, None)
+    if args.cmd == "ocr-expect":
+        from . import ocr_expect
+        return ocr_expect.run(args, None)
+    if args.cmd == "ocr-nouns":
+        from . import ocr_nouns
+        return ocr_nouns.run(args, None)
+    if args.cmd == "ocr-formulas":
+        from . import ocr_formulas
+        return ocr_formulas.run(args, None)
+    if args.cmd == "ocr-mark":
+        from . import ocr_mark
+        return ocr_mark.run(args, None)
+    if args.cmd == "ocr-years":
+        from . import ocr_years
+        return ocr_years.run(args, None)
+    if args.cmd == "ocr-twice":
+        from . import ocr_twice
+        return ocr_twice.run(args, None)
+    if args.cmd == "ocr-cost":
+        from . import ocr_cost
+        return ocr_cost.run(args, None)
+    if args.cmd == "ocr-unsure":
+        from . import ocr_unsure
+        return ocr_unsure.run(args, None)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
     mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap, "quality": quality, "refetch": refetch, "enhance": enhance, "straighten": straighten, "mosaic": mosaic, "spread": mosaic, "stitch": mosaic, "square": straighten}[args.cmd]

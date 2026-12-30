@@ -1,0 +1,4 @@
+# ocr-twice: las dos pasadas no se cambian de lado, cada diferencia se lista y dos iguales salen con cero
+gwt_fetch/ocr_twice.py |     matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=False) |     matcher = difflib.SequenceMatcher(a=right, b=left, autojunk=False) | las dos pasadas se comparan cambiadas de lado
+gwt_fetch/ocr_twice.py |         rows.append({"kind": kind, "first": " ".join(first[i1:i2]), "second": " ".join(second[j1:j2])}) |         rows.append({"kind": kind, "first": " ".join(first[i1:i2]), "second": ""}) | lo que leyo la segunda pasada no se lista
+gwt_fetch/ocr_twice.py |     return 0 if not report["rows"] else 1 |     return 0 | dos pasadas que no coinciden salen con cero

@@ -1,0 +1,8 @@
+# ocr-vote: las filas del motor no son palabras, el voto no se inventa y una sola lectura no entra en el texto
+gwt_fetch/ocr_vote.py | if text:  # the engine's own page, block and line rows hold no word at all | if True: | las filas de pagina del motor se cuentan como palabras
+gwt_fetch/ocr_vote.py | return best if share >= SAME else None | return best | una palabra se empareja con una caja que solo la roza
+gwt_fetch/ocr_vote.py | kind = "agreed" if same else "disagreed" | kind = "agreed" | dos lecturas distintas se dan por acuerdo
+gwt_fetch/ocr_vote.py | winner = word if word["conf"] >= other["conf"] else other | winner = word | el desempate ignora la confianza
+gwt_fetch/ocr_vote.py | same = fold(word["text"]) == fold(other["text"]) | same = word["text"] == other["text"] | un acento o una mayuscula se toma por desacuerdo
+gwt_fetch/ocr_vote.py | report["text"] = " ".join(row["text"] for row in report["rows"] if row["kind"] in ("agreed", "disagreed")) | report["text"] = " ".join(row["text"] for row in report["rows"]) | una palabra que solo leyo un motor entra en el texto
+gwt_fetch/ocr_vote.py |         taken.add(id(other)) |         pass | una caja del segundo motor la reclaman dos palabras

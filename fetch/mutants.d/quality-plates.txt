@@ -1,0 +1,6 @@
+# quality: una lamina no es una pagina, una portada no es blanda y un paso que la pagina no sostiene no se usa
+gwt_fetch/quality.py |     if ink_share < INK_SHARE_FLOOR: |     if False: | una lamina sin tinta se mide como pagina
+gwt_fetch/quality.py |     if abs(turned) >= SKEW_PITCH_MAX or not pitch: |     if False: | un paso que la pagina no sostiene se publica como bueno
+gwt_fetch/quality.py |         if share < COVER_SHARE:  # a title or a stamp: measured where its ink is, not on the white around it |         if False: | una portada con un titulo se llama blanda por estar casi vacia
+gwt_fetch/quality.py |     pages = [row for row in data if row["flag"] not in ("unreadable", "blank")] |     pages = [row for row in data if row["flag"] != "unreadable"] | las laminas entran en las medianas de la carpeta
+gwt_fetch/quality.py |         "pitch_unreliable": str(sum(1 for row in pages if "pitch?" in row["flag"] or not row["px_per_line"])), |         "pitch_unreliable": str(0), | la fila de carpeta no dice cuantas vistas no dan un paso que valga

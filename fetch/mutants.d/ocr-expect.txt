@@ -1,0 +1,8 @@
+# ocr-expect: una formula rota no es hallada, un ano a un digito no vale y una duda no sale con cero
+gwt_fetch/ocr_expect.py | return "near" if distance(a, b, allowed) <= allowed else "" | return "near" if distance(a, b, allowed) <= allowed + 1 else "" | un dano mayor que la tolerancia se da por lectura cercana
+gwt_fetch/ocr_expect.py | allowed = max(1, len(a) // 6) | allowed = 2 | la tolerancia no depende del largo de la palabra
+gwt_fetch/ocr_expect.py | verdict = "found" if all(kind == "exact" for kind in kinds) else "broken" | verdict = "found" | una formula leida con una letra mal se da por hallada
+gwt_fetch/ocr_expect.py | if all(kinds): | if kinds: | una formula con una palabra que falta cuenta como presente
+gwt_fetch/ocr_expect.py | if damaged: | if False: | un ano a un digito se da por ausente en vez de roto
+gwt_fetch/ocr_expect.py | elif not rows or all(verdict == "missing" for verdict in verdicts): | elif not rows: | un acto sin nada de lo esperado no se distingue de uno a medias
+gwt_fetch/ocr_expect.py | return EXIT_MATCHES if report["verdict"] == "matches" else EXIT_DOUBT | return EXIT_MATCHES | una duda sale con cero

@@ -36,9 +36,12 @@ SKEW_STEPS = (-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 
 LAPLACIAN = (-1, -1, -1, -1, 8, -1, -1, -1, -1)
 LINE_PEAK_SHARE = 0.2  # a row this dark, against the darkest row of the page, may be the middle of a line
 LINE_MIN_PITCH = 4  # two lines closer together than this many pixels are one line
+INK_SHARE_FLOOR = 0.001  # a view with less ink than this share of its pixels is a plate, not a page to read
+SKEW_PITCH_MAX = 1.0  # a page this far off level does not give a line pitch to trust
+COVER_SHARE = 0.05  # below this share of ink the page holds a title or a stamp, and its sharpness is read on it
 COLUMNS = ["file", "sharpness", "ink_contrast", "skew", "px_per_line", "flag"]
-REPORT_COLUMNS = ["folder", "views", "unreadable", "px_per_line", "sharpness", "ink_contrast", "skew",
-                  "soft", "faint"]
+REPORT_COLUMNS = ["folder", "views", "unreadable", "blank", "px_per_line", "pitch_unreliable", "sharpness",
+                  "ink_contrast", "skew", "soft", "faint"]
 
 
 def _load_measured(p: Path):
@@ -62,6 +65,16 @@ def _sharpness_of(im) -> float:
     return round(float(ImageStat.Stat(edges).var[0]), 2)
 
 
+def _percentile(hist, total: int, share: float) -> int:
+    """The grey level under which that share of the page sits."""
+    target, seen = share * total, 0
+    for level, count in enumerate(hist):
+        seen += count
+        if seen >= target:
+            return level
+    return 255
+
+
 def contrast_of(im) -> float:
     """Paper minus ink over the full grey range, both taken from the page's own histogram.
 
@@ -69,17 +82,25 @@ def contrast_of(im) -> float:
     decide the answer."""
     hist = im.histogram()
     total = sum(hist) or 1
-
-    def percentile(share: float) -> int:
-        target, seen = share * total, 0
-        for level, count in enumerate(hist):
-            seen += count
-            if seen >= target:
-                return level
-        return 255
-
-    paper, ink = percentile(0.95), percentile(0.05)
+    paper, ink = _percentile(hist, total, 0.95), _percentile(hist, total, 0.05)
     return round(max(0, paper - ink) / 255, 3)
+
+
+def ink_box(im):
+    """The box that holds the ink of a page, so a page with a title on it is measured on the title and not on the
+    white around it: a crisp cover is not soft for being almost empty."""
+    mask = im.point(lambda level: 255 if level < 128 else 0)
+    return mask.getbbox()
+
+
+def ink_share_of(im) -> float:
+    """The share of the page that is ink: the pixels darker than the middle between the page's own ink and
+    paper. A plate the viewer serves between two registers, and a cover with a title on it, both come out here
+    with almost nothing, and neither is a page a reader has to look at."""
+    hist = im.histogram()
+    total = sum(hist) or 1
+    middle = (_percentile(hist, total, 0.95) + _percentile(hist, total, 0.05)) / 2
+    return round(sum(count for level, count in enumerate(hist) if level < middle) / total, 4)
 
 
 def _row_variance(im) -> float:
@@ -192,34 +213,48 @@ def median(values: list[float]) -> float:
 
 
 def flag(sharp: float, contrast: float, blur_threshold: float, contrast_threshold: float,
-         median_sharp: float = 0.0) -> str:
-    """The one word a reader needs: `soft`, `faint`, both, or nothing.
+         median_sharp: float = 0.0, ink_share: float = 1.0, turned: float = 0.0, pitch: float = 1.0) -> str:
+    """The one word a reader needs: `blank`, `soft`, `faint`, `pitch?`, in any combination, or nothing.
 
-    Softness is asked twice: against the threshold, and against the folder's own median, because one register
-    scanned at a lower resolution is soft as a whole and that is not a fault of the view."""
+    A view with almost no ink is a plate the viewer served, not a page: it is not called soft, because a plate
+    has no edges to be soft about, and it is not called faint, because it has no ink to be faint. Softness is
+    asked twice, against the threshold and against the folder's own median, because one register scanned at a
+    lower resolution is soft as a whole and that is not a fault of the view. `pitch?` says the line pitch is
+    not a measurement to use: the page is off level enough for the rows of ink to smear, or the rows did not
+    group into two lines at all, and a page that cannot give a pitch is not a page of large type."""
+    if ink_share < INK_SHARE_FLOOR:
+        return "blank"
     marks = []
     if sharp < blur_threshold or (median_sharp and sharp < median_sharp * SOFT_AGAINST_THE_FOLDER):
         marks.append("soft")
     if contrast < contrast_threshold:
         marks.append("faint")
+    if abs(turned) >= SKEW_PITCH_MAX or not pitch:
+        marks.append("pitch?")
     return "+".join(marks)
 
 
 def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
          contrast_threshold: float = CONTRAST_THRESHOLD) -> list[dict]:
     from .viewmap import _files  # the same list viewmap reads: manifest.tsv first, then the folder
-    measured = []  # (path, sharpness, contrast, skew, px per line) in the folder's own order; Nones when it is not an image
+    measured = []  # (path, sharpness, contrast, skew, px per line, ink share); Nones when it is not an image
     for p in _files(folder):
         try:
             im, scale = _load_measured(p)
         except Exception:  # a refusal body or a file that is not an image at all: not a view to measure
-            measured.append((p, None, None, None, None))
+            measured.append((p, None, None, None, None, None))
             continue
-        measured.append((p, _sharpness_of(im), contrast_of(im), _skew_of(im),  # decoded once per file
-                         round(line_pitch(im) * scale, 1)))
+        share = ink_share_of(im)
+        sharp = _sharpness_of(im)
+        if share < COVER_SHARE:  # a title or a stamp: measured where its ink is, not on the white around it
+            box = ink_box(im)
+            if box and box[2] - box[0] > 2 and box[3] - box[1] > 2:
+                sharp = _sharpness_of(im.crop(box))
+        measured.append((p, sharp, contrast_of(im), _skew_of(im),  # decoded once per file
+                         round(line_pitch(im) * scale, 1), share))
     folder_median = median([item[1] for item in measured if item[1] is not None])
     out = []
-    for p, sharp, contrast, turned, pitch in measured:
+    for p, sharp, contrast, turned, pitch, share in measured:
         if sharp is None:
             out.append({"file": p.name, "sharpness": "", "ink_contrast": "", "skew": "", "px_per_line": "",
                         "flag": "unreadable"})
@@ -230,7 +265,8 @@ def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
             "ink_contrast": f"{contrast:.3f}",
             "skew": f"{turned:.1f}",
             "px_per_line": f"{pitch:.1f}" if pitch else "",
-            "flag": flag(sharp, contrast, blur_threshold, contrast_threshold, folder_median),
+            "flag": flag(sharp, contrast, blur_threshold, contrast_threshold, folder_median, share, turned,
+                         pitch),
         })
     return out
 
@@ -243,18 +279,22 @@ def folder_row(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
     in three hundred rows, and `px_per_line` is the median distance between two lines, which is what decides
     whether the acts in it can be read."""
     data = rows(folder, blur_threshold, contrast_threshold)
-    readable = [row for row in data if row["flag"] != "unreadable"]
-    pitches = [float(row["px_per_line"]) for row in readable if row["px_per_line"]]
+    unreadable = [row for row in data if row["flag"] == "unreadable"]
+    plates = [row for row in data if row["flag"] == "blank"]
+    pages = [row for row in data if row["flag"] not in ("unreadable", "blank")]
+    pitches = [float(row["px_per_line"]) for row in pages if row["px_per_line"] and "pitch?" not in row["flag"]]
     return {
         "folder": folder.name or str(folder),
         "views": str(len(data)),
-        "unreadable": str(len(data) - len(readable)),
+        "unreadable": str(len(unreadable)),
+        "blank": str(len(plates)),
         "px_per_line": f"{median(pitches):.1f}" if pitches else "",
-        "sharpness": f"{median([float(row['sharpness']) for row in readable]):.0f}" if readable else "",
-        "ink_contrast": f"{median([float(row['ink_contrast']) for row in readable]):.3f}" if readable else "",
-        "skew": f"{max((abs(float(row['skew'])) for row in readable), default=0.0):.1f}" if readable else "",
-        "soft": str(sum(1 for row in readable if "soft" in row["flag"])),
-        "faint": str(sum(1 for row in readable if "faint" in row["flag"])),
+        "pitch_unreliable": str(sum(1 for row in pages if "pitch?" in row["flag"] or not row["px_per_line"])),
+        "sharpness": f"{median([float(row['sharpness']) for row in pages]):.0f}" if pages else "",
+        "ink_contrast": f"{median([float(row['ink_contrast']) for row in pages]):.3f}" if pages else "",
+        "skew": f"{max((abs(float(row['skew'])) for row in pages), default=0.0):.1f}" if pages else "",
+        "soft": str(sum(1 for row in pages if "soft" in row["flag"])),
+        "faint": str(sum(1 for row in pages if "faint" in row["flag"])),
     }
 
 
@@ -263,11 +303,13 @@ def _report_summary(data: list[dict]) -> str:
         return "gwt-fetch quality: no folders"
     views = sum(int(row["views"]) for row in data)
     unreadable = sum(int(row["unreadable"]) for row in data)
+    plates = sum(int(row["blank"]) for row in data)
     soft = sum(int(row["soft"]) for row in data)
     faint = sum(int(row["faint"]) for row in data)
+    unreliable = sum(int(row["pitch_unreliable"]) for row in data)
     measured = [(float(row["px_per_line"]), row["folder"]) for row in data if row["px_per_line"]]
-    head = (f"gwt-fetch quality: {len(data)} folders, {views} views ({unreadable} unreadable), "
-            f"{soft} soft, {faint} faint")
+    head = (f"gwt-fetch quality: {len(data)} folders, {views} views ({unreadable} unreadable, {plates} plates), "
+            f"{soft} soft, {faint} faint, {unreliable} with no pitch to trust")
     if not measured:
         return head + "; no line pitch measured in any of them"
     pitch, where = min(measured)
