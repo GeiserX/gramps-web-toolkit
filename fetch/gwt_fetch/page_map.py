@@ -405,3 +405,40 @@ def run(args) -> int:
               f"(gap {args.gap} px); a page of prose is not a padrón", file=sys.stderr)
         return 1
     return 0
+
+
+COMMANDS = ("columns", "page-map", "page-kind")
+
+
+def register(sub) -> tuple[str, ...]:
+    """Add this module's subparsers and answer the names it registered."""
+    s = sub.add_parser("columns", help="the columns of a tabulated page, as boxes on the page (needs Pillow)",
+                       description="Find the columns of a padrón, an index or a census as the stretches of ink "
+                                   "between the vertical corridors where the page carries none, and print each "
+                                   "one's box and its ink. Reads no letter: which datum sits in a column is the "
+                                   "reader's to say. Exit 0 two or more columns, 1 one column, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--band", help="top,bottom as fractions of the height to look at (default the whole page)")
+    s.add_argument("--gap", type=int, default=GAP, help=f"pixels a corridor needs to separate two columns (default {GAP})")
+    s.add_argument("--order", action="store_true",
+                   help="say how the page is read: row by row across, or one column down and then the next")
+    s.add_argument("--direction", choices=("ltr", "rtl"), default="ltr",
+                   help="the way the columns follow each other, which the reader says and the ink does not (default ltr)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("page-map", help="the header, body, margin and stamp of a page, as boxes (needs Pillow)",
+                       description="Say where the parts of a page are, so the header is cut for the year, the "
+                                   "body for the act and the margin for the note, instead of guessing a fraction "
+                                   "of the sheet for each one. A part the page does not carry comes back as none, "
+                                   "and no letter is read. Exit 0 a body found, 1 no body, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("page-kind", help="whether a page is an index, a title page or an act (needs tesseract)",
+                       description="Say which kind of page this is, so an index or a title page is skipped instead "
+                                   "of read: an index is dotted leaders with numbers at the end of the rows, a title "
+                                   "page is a few lines, an act is many lines of running text. Anything else is "
+                                   "undecided, which is an answer. Exit 0 decided, 1 undecided, 2 error.")
+    s.add_argument("image", metavar="IMG")
+    s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
+    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
+    s.add_argument("--json", action="store_true")
+    return COMMANDS

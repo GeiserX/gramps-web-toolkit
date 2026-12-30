@@ -60,3 +60,27 @@ def test_no_subcommand_is_registered_twice():
     names = re.findall(r'sub\.add_parser\("([^"]+)"', source)
     twice = sorted({name for name in names if names.count(name) > 1})
     assert not twice, f"registered twice: {', '.join(twice)}"
+
+
+def test_a_self_registering_module_gets_every_command_it_names_into_the_parser():
+    """Un modulo que registra sus comandos nombra en COMMANDS los que de verdad anade: si no, el parser
+    pierde uno y el comando desaparece sin que nadie lo note."""
+    parser = cli.parser()
+    for action in parser._actions:
+        if getattr(action, "choices", None):
+            registered = set(action.choices)
+            break
+    else:
+        raise AssertionError("the parser has no subcommands")
+    for module in cli.SELF_REGISTERING:
+        for name in module.COMMANDS:
+            assert name in registered, f"{module.__name__} names {name} and does not add it"
+
+
+def test_no_command_is_registered_both_in_cli_and_by_its_module():
+    """Un comando en los dos sitios se registra dos veces: argparse se queda con el ultimo y el primero
+    desaparece. Es el choque que trajo el paquete, y se ve en el fuente."""
+    source = (HERE / "cli.py").read_text(encoding="utf-8")
+    inline = set(re.findall(r'sub\.add_parser\("([^"]+)"', source))
+    by_module = {name for module in cli.SELF_REGISTERING for name in module.COMMANDS}
+    assert not (inline & by_module), f"registered twice: {', '.join(sorted(inline & by_module))}"

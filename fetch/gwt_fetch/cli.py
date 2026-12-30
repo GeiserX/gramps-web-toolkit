@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, pxline, quality, refetch, replay, straighten, strip, touraine, unread, variants, viewmap
+from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, page_map, pxline, quality, refetch, replay, straighten, strip, touraine, unread, variants, viewmap
+
+SELF_REGISTERING = (page_map, pxline)  # modules that add their own subparsers: a new command is a new file
 
 
 def _max_images(text: str) -> int:
@@ -53,6 +55,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--stop-on-refusal", action="store_true",
                    help="stop the batch without fallback or retry on HTTP 403 or 429 (IIIF only)")
     sub = p.add_subparsers(dest="cmd", required=True)
+    for module in SELF_REGISTERING:  # each command adds its own parser
+        module.register(sub)
 
     def pick(sp, labels=True):
         sp.add_argument("--pages", help="1-based canvas positions, e.g. 1-5,9,12-")
@@ -246,13 +250,6 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--min-conf", type=float, default=70,
                    help="a word read below this is one the engine was not sure of (default 70)")
     s.add_argument("--json", action="store_true", help="one JSON object on stdout")
-    s = sub.add_parser("pxline", help="how many pixels a line of writing gets, before anyone reads it")
-    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
-    s.add_argument("--min-x", type=float, default=pxline.MIN_X,
-                   help=f"height in pixels below which a line is too small to read with confidence "
-                        f"(default {pxline.MIN_X:g})")
-    s.add_argument("--json", action="store_true", help="one JSON array on stdout")
-
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")
     s.add_argument("url", help=".../catalogo_imagenes/grupo.do?path=N")
     pick(s, labels=False)
@@ -573,35 +570,6 @@ def parser() -> argparse.ArgumentParser:
                                    "follows, 1 some do not, 2 error.")
     s.add_argument("file", help="the log: one row per view, the folio in the last column")
     s.add_argument("--allow", action="append", metavar="N", help="a leaf known to be missing; repeatable")
-    s.add_argument("--json", action="store_true")
-    s = sub.add_parser("columns", help="the columns of a tabulated page, as boxes on the page (needs Pillow)",
-                       description="Find the columns of a padrón, an index or a census as the stretches of ink "
-                                   "between the vertical corridors where the page carries none, and print each "
-                                   "one's box and its ink. Reads no letter: which datum sits in a column is the "
-                                   "reader's to say. Exit 0 two or more columns, 1 one column, 2 error.")
-    s.add_argument("image", metavar="IMG")
-    s.add_argument("--band", help="top,bottom as fractions of the height to look at (default the whole page)")
-    s.add_argument("--gap", type=int, default=8, help="pixels a corridor needs to separate two columns (default 8)")
-    s.add_argument("--order", action="store_true",
-                   help="say how the page is read: row by row across, or one column down and then the next")
-    s.add_argument("--direction", choices=("ltr", "rtl"), default="ltr",
-                   help="the way the columns follow each other, which the reader says and the ink does not (default ltr)")
-    s.add_argument("--json", action="store_true")
-    s = sub.add_parser("page-map", help="the header, body, margin and stamp of a page, as boxes (needs Pillow)",
-                       description="Say where the parts of a page are, so the header is cut for the year, the "
-                                   "body for the act and the margin for the note, instead of guessing a fraction "
-                                   "of the sheet for each one. A part the page does not carry comes back as none, "
-                                   "and no letter is read. Exit 0 a body found, 1 no body, 2 error.")
-    s.add_argument("image", metavar="IMG")
-    s.add_argument("--json", action="store_true")
-    s = sub.add_parser("page-kind", help="whether a page is an index, a title page or an act (needs tesseract)",
-                       description="Say which kind of page this is, so an index or a title page is skipped instead "
-                                   "of read: an index is dotted leaders with numbers at the end of the rows, a title "
-                                   "page is a few lines, an act is many lines of running text. Anything else is "
-                                   "undecided, which is an answer. Exit 0 decided, 1 undecided, 2 error.")
-    s.add_argument("image", metavar="IMG")
-    s.add_argument("--tsv", metavar="FILE", help="read a saved Tesseract TSV instead of running it")
-    s.add_argument("--lang", default="fra", help="Tesseract language (default fra)")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("band-align", help="whether two consecutive views carry the same header (needs Pillow)",
                        description="Compare the header strip of two views, allowing for the few pixels a scanner "

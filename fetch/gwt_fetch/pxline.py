@@ -142,3 +142,20 @@ def run(args, _client) -> int:
     print(f"gwt-fetch pxline: {len(data)} views, {tight} with fewer than {args.min_x:g} pixels to a line "
           f"(a reader would be guessing), {unreadable} unreadable", file=sys.stderr)
     return 0
+
+
+COMMANDS = ("pxline",)
+
+
+def register(sub) -> tuple[str, ...]:
+    """Add this command's subparser and answer the names it registered.
+
+    A command that registers itself is one file to touch. Two pull requests that add two commands used to meet
+    in `cli.py`, in the same hundred lines, and that is where the bundle conflicts came from."""
+    s = sub.add_parser("pxline", help="how many pixels a line of writing gets, before anyone reads it")
+    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s.add_argument("--min-x", type=float, default=MIN_X,
+                   help=f"height in pixels below which a line is too small to read with confidence "
+                        f"(default {MIN_X:g})")
+    s.add_argument("--json", action="store_true", help="one JSON array on stdout")
+    return COMMANDS
