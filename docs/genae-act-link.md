@@ -7,6 +7,20 @@ description: "Take saved Genae candidates and get a review table that shows whet
 
 A [Genae](https://genae.org) row is an index lead, not the parish book. `read/gwt_genae_act_link.py` turns the candidates `gwt_genae` produces into a checklist for finding and reading the original act, and writes a review TSV and JSON for [gwt-acts](acts.md). It is offline: it fetches nothing, runs no OCR and writes no tree.
 
+A Genae row is a lead a person found in their own browser: `gwt read genae` refuses before any request, because
+`genae.org/robots.txt` disallows automated access. `gwt-genae-page` is the other half of that rule: it reads the
+results page a person kept (a saved `.html` file, or `-` for stdin) and prints its rows as citable leads, offline.
+See [Site readers](site-readers.md) for the shape every site's reader gives back.
+
+```sh
+gwt-genae-page saved-results.html --tsv rows.tsv --json rows.json
+gwt-genae-page - --url 'https://genae.org/buscar?a1=Zorvalo&a2=Quirell&r=mu&d=1850&h=1855' < saved.html
+```
+
+The address is copied verbatim from `--url` (never built from a field), every row carries `provenance:
+indexed-lead`, and a page that is the search form, a block the page does not carry, or a block the site answers
+with its "no indexed books" notice is refused or said as the answer, never read as rows.
+
 ```sh
 python3 read/gwt_genae_act_link.py candidates.json --evidence evidence.json --tsv review.tsv --json review.json
 ```

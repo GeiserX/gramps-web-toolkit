@@ -120,6 +120,7 @@ nav = [
       { "act-packet" = "act-packet.md" },
       { "pagination-audit" = "pagination-audit.md" },
       { "genae-act-link" = "genae-act-link.md" },
+      { "site-readers" = "site-readers.md" },
       { "transcription-review" = "transcription-review.md" },
       { "Military records" = "military.md" },
       { "Finding church and civil registers" = "finding-registers.md" },

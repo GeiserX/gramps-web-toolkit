@@ -165,6 +165,7 @@ gramps-web-toolkit is released under the [GPL-3.0-or-later](https://github.com/H
 - [act-packet](act-packet.md): review-only evidence and completeness checks; no network or tree writes.
 - [pagination-audit](pagination-audit.md): review-only evidence and completeness checks; no network or tree writes.
 - [genae-act-link](genae-act-link.md): review-only evidence and completeness checks; no network or tree writes.
+- [site-readers](site-readers.md): how a site's reader works, what a reader gives back, and which sites are manual-assisted.
 - [transcription-review](transcription-review.md): review-only evidence and completeness checks; no network or tree writes.
 
 ## Offline maintenance checks

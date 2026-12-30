@@ -1,0 +1,7 @@
+gwt_genae_page.py |     if asked != 'auto': |     if False: | se lee el primer bloque que aparezca aunque se pida otro
+gwt_genae_page.py |         if m.group(1) != block: |         if False: | una sepultura se lee como bautismo en una pagina con varios bloques
+gwt_genae_page.py |     cut = gwt_genae.is_cut(rows) |     cut = False | un bloque que llena su primera pagina pasa por completo
+gwt_genae_page.py |     if problem: |     if False: | una direccion que no es del sitio se copia tal cual
+gwt_genae_page.py |     return "'" + out if out[:1] in ('=', '+', '-', '@') else out |     return out | una celda con formula se escribe como formula
+gwt_genae_page.py |     if not page.strip(): |     if False: | una pagina vacia se lee como si tuviera bloques
+gwt_genae_page.py |         cand['provenance'] = PROVENANCE |         cand['provenance'] = 'verified' | una pista de indice se publica como acta

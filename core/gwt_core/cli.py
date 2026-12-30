@@ -15,6 +15,7 @@ TOOLS = {
     "act-packet": ("gwt_act_packet", "offline evidence review, never writes to a tree"),
     "pagination-audit": ("gwt_pagination_audit", "offline evidence review, never writes to a tree"),
     "genae-act-link": ("gwt_genae_act_link", "offline evidence review, never writes to a tree"),
+    "genae-page": ("gwt_genae_page", "offline read of a Genae page a person kept, never a request"),
     "transcription-review": ("gwt_transcription_review", "offline evidence review, never writes to a tree"),
   # name: (module with main(argv), one line)
     "surname-clusters": ("gwt_fetch.surname_clusters", "offline human-maintained surname suggestions, never identity evidence"),
