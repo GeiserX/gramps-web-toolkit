@@ -462,7 +462,9 @@ def main(argv=None, bucket=None) -> int:
             return mod.run(args, None)
         if args.cmd == "refetch":
             from .net import Client
-            return mod.run(args, Client(delay=args.wait))
+            # the command spaces its own requests with --wait, so the client gets no delay of its own:
+            # the same wait in both places is a wait applied twice between two requests
+            return mod.run(args, Client(delay=0.0))
         if args.cmd in ("coverage", "notarial-plan", "index-locate"):
             return mod.run(args, None)
         from .net import Client

@@ -353,7 +353,7 @@ gwt-fetch refetch --folder /tmp/reg --apply --max 10 --wait 5
 
 - It reads the folder's `manifest.tsv`, takes the `image_url` of each refused file, and asks that URL again.
 - What arrives is judged before anything is written: an error body, an empty answer or a small square challenge is a refusal, and a refusal is **never** written over the file. Only a plausible view replaces it.
-- `--max N` stops the run after N views (default 20) and the rest are reported as left for the next run. `--wait SECONDS` spaces the requests to the same host (default 2): the point is to be let back in, not to insist.
+- `--max N` stops the run after N views (default 20) and the rest are reported as left for the next run. `--wait SECONDS` spaces the requests to the same host (default 2): the point is to be let back in, not to insist. The wait is applied once: the command spaces its own requests, and the client it uses is built without a delay of its own, so a run does not wait twice between two requests. A body that is neither text nor an image a reader could use counts as a refusal, so it is never written over a view.
 - Without `--apply` nothing is written; `--json` gives the same rows for a lane.
 
 A run ends with the counts on stderr: refused views found, fetched (or would fetch), still refused, and left for the next run. Exit 2 when the folder is missing or has no `manifest.tsv` with an `image_url` column.

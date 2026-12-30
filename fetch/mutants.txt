@@ -261,3 +261,4 @@ gwt_fetch/probe.py | client.stop_on_refusal = True | pass | a 403 is not a stop
 gwt_fetch/viewmap.py | "flag": refusal(p) or ("suspect_blank" if ratio < threshold else ""), | "flag": "suspect_blank" if ratio < threshold else "", | a refusal is filed as a blank view and the act is recorded as never seen
 gwt_fetch/viewmap.py | return min(width, height) / max(width, height) >= REFUSAL_SQUARE | return True | any small image is called an anti-bot challenge
 gwt_fetch/viewmap.py | if body.startswith(b'<') or body.startswith(b'<!doctype') or body.startswith(b'<html'): | if False: | an HTML refusal body is measured as a view
+gwt_fetch/cli.py | return mod.run(args, Client(delay=0.0)) | return mod.run(args, Client(delay=args.wait)) | la espera de refetch se aplica dos veces

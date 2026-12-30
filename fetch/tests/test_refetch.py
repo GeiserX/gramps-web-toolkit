@@ -94,3 +94,28 @@ def test_a_folder_without_a_manifest_is_refused(tmp_path, capsys):
     args = type("A", (), {"folder": str(folder), "max": 5, "wait": 0.0, "apply": False, "json": False})()
     assert refetch.run(args, Fake({})) == 2
     assert "manifest.tsv" in capsys.readouterr().err
+
+
+def test_a_body_that_is_neither_text_nor_an_image_is_a_refusal():
+    """PIL cannot open it and it is not text: nothing a reader could use, so it is not a view."""
+    assert refetch.looks_like_a_refusal(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64) is True
+
+
+def test_the_command_does_not_put_the_wait_on_the_client_as_well(tmp_path, monkeypatch):
+    """--wait spaces the requests from the loop; a client built with the same delay would wait twice."""
+    from gwt_fetch import net
+
+    view = _view_bytes(tmp_path)
+    folder = _folder(tmp_path, {"0001.jpg": b"<html>403</html>"}, {"0001.jpg": "https://x/0001.jpg"})
+    seen = {}
+
+    class Stub:
+        def __init__(self, delay=1.0, **kw):
+            seen["delay"] = delay
+
+        def get(self, url):
+            return Answer(view)
+
+    monkeypatch.setattr(net, "Client", Stub)
+    assert cli.main(["refetch", "--folder", str(folder), "--wait", "2"]) == 0
+    assert seen["delay"] == 0.0

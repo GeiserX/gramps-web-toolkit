@@ -56,7 +56,7 @@ def looks_like_a_refusal(body: bytes) -> bool:
         with Image.open(io.BytesIO(body)) as im:
             width, height = im.size
     except Exception:
-        return False  # not text and not a readable image: it may still be a view worth keeping
+        return True  # nothing a reader could use: not text, not a decodable image
     return max(width, height) <= CHALLENGE_PX and min(width, height) / max(width, height) >= 0.9
 
 
