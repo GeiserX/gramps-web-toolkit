@@ -121,6 +121,14 @@ missing=$(git ls-tree -r origin/main -- <paths> | awk '{print $3}' |
 
 **Rule.** In a partial clone, merge packs only with `git repack --geometric=2 -d`, on git 2.53 or newer, in the foreground, on a quiet disk and never while a backup runs; then `git multi-pack-index write`. Never `git multi-pack-index repack` or `git maintenance run --task=incremental-repack` there. `gwt-rawstore doctor` warns at 500 packs and when more than 50 packs are outside the multi-pack-index.
 
+### 71. A bundle merged with the conflict markers still in the page
+
+**What happened.** `docs/familysearch-viewer.md` reached `main` through the bundle #1087 (`65137277`) with `<<<<<<< HEAD`, `=======` and `>>>>>>> origin/main` still in it. The published page showed the markers as text, and the two bullets of the right-hand side - the `.json` record written beside the PNG, and the spread for the two halves of an open book - were buried inside the conflict block, where a reader looking for them would not find them.
+
+**Why.** The conflict was resolved by hand and the markers were never removed, and nothing looked for them: the tests do not read prose, and the docs build renders a marker line as ordinary text instead of failing.
+
+**Rule.** Before merging a bundle, look at its diff for conflict markers and refuse it if any appear: `git diff <base>...<head> | grep -n '^<<<<<<< \|^=======$\|^>>>>>>> '`. A conflict is resolved when the markers are gone, not when the page reads right.
+
 ## Gramps Web
 
 ### 11. Page URLs use the `gramps_id`, not the handle

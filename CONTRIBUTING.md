@@ -33,6 +33,7 @@ A test that passes whether or not the code works proves nothing. So:
 - Commits and titles follow Conventional Commits. The title says why the change matters, not a list of files.
 - Behaviour that changes updates the tool's page under `docs/` in the same pull request.
 - Every change reaches `main` with green CI. Do not force push a branch someone is reviewing.
+- Before merging a bundle, grep its diff for conflict markers (`git diff <base>...<head> | grep -n '^<<<<<<< '`) and refuse it if any appear: a marker left in a page ships to the site (see [docs/hard-won.md](docs/hard-won.md)).
 
 ## Privacy
 
