@@ -1,0 +1,2 @@
+gwt_books.py | '|decembre|décembre') | '|decembre') | an accented décembre still gives a day
+gwt_books.py | |aout|août| | |aout| | an accented août still gives a day

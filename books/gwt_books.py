@@ -315,11 +315,15 @@ DECIDING_WORDS = {
     'estado civil': ('viuda', 'viudo', 'soltera', 'soltero', 'doncella', 'casada', 'casado', 'veufve',
                      'veuve', 'veuf', 'widow', 'widower', 'single', 'married'),
 }
+# the French months are written both ways in the same book: the accented form is the one in print and the
+# unaccented one is the one a reader types, and a gate that only knows one of them lets the other half through
 MONTHS = ('enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre'
-          '|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre')
+          '|janvier|fevrier|février|mars|avril|mai|juin|juillet|aout|août|septembre|octobre|novembre'
+          '|decembre|décembre')
 # `11 de enero` and `6 avril 1676` are the same fact in two languages: the French act says the day and the month
 # without a preposition, so the `de` is optional or half the acts of a French book go unflagged
-DAY_WORD = re.compile(rf'\b\d{{1,2}}\s+(?:de\s+)?(?:{MONTHS})\b', re.IGNORECASE)
+# `1er janvier` and `1.º janvier` are how the first of the month is written in a French and a Spanish book
+DAY_WORD = re.compile(rf'\b\d{{1,2}}(?:er|e|\u00ba|\u00b0)?\s+(?:de\s+)?(?:{MONTHS})\b', re.IGNORECASE)
 DAY_FULL = re.compile(r'\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b')
 DAY_SHORT = re.compile(r'\b\d{1,2}[/-]\d{1,2}\b')
 # what a number pair is when it is not a day: a range of views, which a log is full of

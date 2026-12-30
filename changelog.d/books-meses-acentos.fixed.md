@@ -1,0 +1,1 @@
+- `gwt-books`: the gate that asks for the crop when a reading decides a day now knows the accented French months (`février`, `août`, `décembre`) and the `1er`/`1.º` form of the first of the month, so an act written either way is no longer read without one.
