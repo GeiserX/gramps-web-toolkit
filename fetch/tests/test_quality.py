@@ -182,7 +182,6 @@ def test_the_illegible_flag_reaches_the_table_and_the_summary(tmp_path, capsys):
 
 def test_quality_reads_no_network(tmp_path, monkeypatch):
     from gwt_fetch import net
-
     def boom(*a, **kw):
         raise AssertionError("quality must not build a client")
 
@@ -225,3 +224,135 @@ def test_a_photo_saved_on_its_side_is_measured_the_way_a_viewer_turns_it(tmp_pat
     assert abs(float(turned["skew"])) < quality.SKEW_PITCH_MAX  # medida ya enderezada, no de lado
     # la misma pagina, el mismo paso de linea: sin girarla, la linea de texto es una columna y el paso se pierde
     assert turned["px_per_line"] and abs(float(turned["px_per_line"]) - float(rows["0001_view.png"]["px_per_line"])) <= 1
+
+
+def test_the_view_table_keeps_its_pixels_per_line_column(tmp_path, capsys):
+    """La tabla por vista llevaba px_per_line desde #1031; una fusion lo dejo fuera y la columna desaparecia."""
+    _page(tmp_path, "0001_view.png")
+
+
+def _folder_with_a_manifest(tmp_path):
+    """Una carpeta con su manifiesto, como la deja una descarga: hash de lo que se trajo, fuente y fecha."""
+    import hashlib
+    path = _page(tmp_path, "0001_view.png", ink=0)
+    recorded = hashlib.sha256(path.read_bytes()).hexdigest()
+    (tmp_path / "manifest.tsv").write_text(
+        "file\tlabel\timage_url\tmanifest_url\tsha256\tfetched_at\n"
+        f"0001_view.png\tv0001\thttps://example.test/0001.jpg\t\t{recorded}\t2026-12-30T10:00:00\n",
+        encoding="utf-8")
+    return path, recorded
+
+
+def test_sha_says_where_a_view_came_from_and_whether_it_still_matches(tmp_path, capsys):
+    path, recorded = _folder_with_a_manifest(tmp_path)
+    args = type("A", (), {"folder": str(tmp_path), "blur_threshold": quality.BLUR_THRESHOLD,
+                          "contrast_threshold": quality.CONTRAST_THRESHOLD, "out": None, "json": True,
+                          "sha": True})()
+    assert quality.run(args, None) == 0
+    out = capsys.readouterr()
+    row = json.loads(out.out)[0]
+    assert row["source"] == "https://example.test/0001.jpg" and row["fetched_at"] == "2026-12-30T10:00:00"
+    assert row["sha256"] == recorded[:12] and "changed" not in row["flag"]
+    assert "0 view(s) whose bytes" in out.err
+    _page(tmp_path, "0001_view.png", ink=200)  # el fichero ya no es el que se descargo
+    assert quality.run(args, None) == 0
+    out = capsys.readouterr()
+    assert "changed" in json.loads(out.out)[0]["flag"]
+    assert "1 view(s) whose bytes" in out.err
+
+
+def test_without_sha_the_table_has_no_provenance_columns(tmp_path, capsys):
+    _folder_with_a_manifest(tmp_path)
+    args = type("A", (), {"folder": str(tmp_path), "blur_threshold": quality.BLUR_THRESHOLD,
+                          "contrast_threshold": quality.CONTRAST_THRESHOLD, "out": None, "json": False})()
+    assert quality.run(args, None) == 0
+    header = capsys.readouterr().out.splitlines()[0].split("\t")
+    assert "px_per_line" in header
+    assert "sha256" not in header and "source" not in header
+
+
+def test_pick_keeps_the_sharper_of_two_downloads(tmp_path):
+    """Dos descargas de la misma vista: la blanda no se puede recuperar, asi que se queda la nitida."""
+    sharp = _page(tmp_path, "a.png", ink=0)
+    soft = _page(tmp_path, "b.png", ink=0, blur=3.0)
+    row = quality.pick(sharp, soft)
+    assert row["keep"] == "a" and "sharper" in row["why"]
+
+
+def test_pick_falls_to_the_ink_contrast_when_both_are_equally_sharp(tmp_path, monkeypatch):
+    """Con la misma nitidez manda el contraste, y da igual en que orden se pasen los ficheros."""
+    monkeypatch.setattr(quality, "_sharpness_of", lambda im: 1000.0)
+    dark = _page(tmp_path, "a.png", ink=0)
+    faint = _page(tmp_path, "b.png", ink=140)
+    row = quality.pick(dark, faint)
+    assert row["keep"] == "a" and "contrast" in row["why"]
+    assert quality.pick(faint, dark)["keep"] == "b"
+
+
+def test_pick_runs_from_the_cli_and_says_which_to_keep(tmp_path, capsys):
+    a = _page(tmp_path, "a.png", ink=0)
+    b = _page(tmp_path, "b.png", ink=0, blur=3.0)
+    assert cli.main(["quality", "--pick", str(a), str(b), "--json"]) == 0
+    out = capsys.readouterr()
+    rows = json.loads(out.out)
+    assert rows[0]["keep"] == "a" and "keep a" in out.err
+
+
+def test_pick_refuses_a_path_that_is_not_a_file(tmp_path, capsys):
+    a = _page(tmp_path, "a.png", ink=0)
+    assert cli.main(["quality", "--pick", str(a), str(tmp_path / "nope.png")]) == 2
+    assert "not a file" in capsys.readouterr().err
+
+
+def test_the_format_is_chosen_by_encoding_the_view_both_ways(tmp_path):
+    """Una pagina de escritura es plana y el PNG la comprime sin perdida; una con grano pide JPEG."""
+    import random
+    flat = _page(tmp_path, "flat.png", ink=20, paper=250)
+    row = quality.preferred_format(flat)
+    assert row["choice"] == "png" and int(row["png_bytes"]) < int(row["jpeg_bytes"])
+    random.seed(3)
+    noisy = Image.new("L", (200, 160))
+    noisy.putdata([random.randint(0, 255) for _ in range(200 * 160)])
+    noisy_path = tmp_path / "noisy.png"
+    noisy.save(noisy_path)
+    row = quality.preferred_format(noisy_path)
+    assert row["choice"] == "jpeg" and int(row["jpeg_bytes"]) < int(row["png_bytes"])
+
+
+def test_the_format_can_be_asked_for_from_the_cli(tmp_path, capsys):
+    flat = _page(tmp_path, "flat.png", ink=20, paper=250)
+    assert cli.main(["quality", "--format-for", str(flat), "--json"]) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out)[0]["choice"] == "png" and "keep flat.png as png" in out.err
+    assert cli.main(["quality", "--format-for", str(tmp_path / "nope.png")]) == 2
+
+
+def test_the_strip_to_fetch_again_is_the_soft_band_and_not_the_page(tmp_path):
+    """Se vuelve a pedir la banda blanda, no la vista entera: el recuadro la cubre y deja fuera el resto."""
+    from PIL import ImageFilter
+    path = _page(tmp_path, "band.png", ink=25, paper=245)
+    page = Image.open(path).convert("L")
+    banded = page.copy()
+    banded.paste(page.crop((0, 280, page.width, 420)).filter(ImageFilter.GaussianBlur(4.0)), (0, 280))
+    soft = tmp_path / "band-soft.png"
+    banded.save(soft)
+    row = quality.redo_strip(soft)
+    assert int(row["y0"]) <= 280 and int(row["y1"]) >= 420
+    assert int(row["x0"]) == 0 and int(row["x1"]) == page.width
+    assert float(row["height_share"]) < 0.5
+    even = quality.redo_strip(path)
+    assert even["y0"] == "" and "no strip" in even["why"]
+
+
+def test_the_strip_can_be_asked_for_from_the_cli(tmp_path, capsys):
+    from PIL import ImageFilter
+    path = _page(tmp_path, "band.png", ink=25, paper=245)
+    page = Image.open(path).convert("L")
+    banded = page.copy()
+    banded.paste(page.crop((0, 280, page.width, 420)).filter(ImageFilter.GaussianBlur(4.0)), (0, 280))
+    soft = tmp_path / "band-soft.png"
+    banded.save(soft)
+    assert cli.main(["quality", "--redo-strip", str(soft), "--json"]) == 0
+    out = capsys.readouterr()
+    assert int(json.loads(out.out)[0]["y0"]) <= 280 and "fetch only this box again" in out.err
+    assert cli.main(["quality", "--redo-strip", str(tmp_path / "nope.png")]) == 2

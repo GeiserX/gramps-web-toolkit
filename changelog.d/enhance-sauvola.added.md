@@ -1,0 +1,1 @@
+`gwt-fetch enhance --mode sauvola` keeps the ink with a cut that follows the page (local mean and spread) instead of one cut for the whole of it, and is kept only when more of the page's quarters keep their strokes than a single Otsu cut leaves them.

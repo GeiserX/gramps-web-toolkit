@@ -1,0 +1,1 @@
+`gwt-fetch quality --pick A B` keeps the better of two downloads of the same view: the sharper one wins, and the paper-to-ink contrast breaks a tie within 5%, so a re-download that came back soft is never the one kept.

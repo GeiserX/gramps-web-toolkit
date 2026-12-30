@@ -42,12 +42,20 @@ SKEW_AT_LIMIT = 2.0  # at or beyond this the page is at the edge of the search (
 # so the number may be smaller than the tilt: it is named as at the limit instead of passed off as a measurement
 COVER_SHARE = 0.05  # below this share of ink the page holds a title or a stamp, and its sharpness is read on it
 COLUMNS = ["file", "sharpness", "ink_contrast", "skew", "px_per_line", "flag"]
+PICK_COLUMNS = ["a", "b", "keep", "why"]
+PICK_SHARPNESS = 0.05  # two downloads this close in sharpness are told apart by their ink contrast
+SHA_COLUMNS = ["sha256", "source", "fetched_at"]
+FORMAT_COLUMNS = ["file", "choice", "png_bytes", "jpeg_bytes", "why"]
+JPEG_QUALITY = 90  # the quality the comparison encodes at: the one a reader would keep
 REPORT_COLUMNS = ["folder", "views", "unreadable", "blank", "px_per_line", "pitch_unreliable", "sharpness",
                   "ink_contrast", "skew", "soft", "faint"]
-COLUMNS = ["file", "sharpness", "ink_contrast", "skew", "flag"]
 REGION_COLUMNS = ["regions", "worst"]
 REGIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
 WEAK_QUARTER = 0.6  # a quarter this far below the median of the page's four quarters is the one to fetch again
+STRIP_COUNT = 8  # bands a page is cut into to find the one that came back soft
+WEAK_STRIP = 0.7  # a band this far below the median of the page's bands is soft too
+STRIP_MARGIN = 0.25  # a strip is widened by this share of its own height at each end, to keep the entry whole
+STRIP_COLUMNS = ["file", "x0", "y0", "x1", "y1", "height_share", "why"]
 
 
 def exif_turned(p: Path) -> bool:
@@ -269,6 +277,56 @@ def worst_quarter(quarters: list[float]) -> str:
     return ""
 
 
+def redo_strip(p: Path, strips: int = STRIP_COUNT) -> dict:
+    """The pixel box of the one strip of a page that came back soft, in the file's own pixels.
+
+    Fetching a whole view again to fix a band of it costs a full download and, worse, loses the rest of the page the
+    reader had already got right. The soft part is where the lens was or where a fold stood up, and it is a band
+    across the page, so the page is cut into `strips` bands, each measured the way the page is. The softest band, and
+    the bands next to it that are soft too, become one box; it is widened a little at both ends so the entry that
+    straddles the edge is not cut in half.
+
+    A band that carries almost no ink has no edges to lose, so it is not judged: the foot of a page whose text stops
+    halfway would otherwise be the softest strip on every view.
+
+    The box is in the file's own pixels, so it can be handed straight to a crop of the original download. A page
+    whose bands are all alike has no strip to redo and says so."""
+    copy, factor = _load_measured(p)
+    width, height = copy.size
+    band = max(1, height // strips)
+    boxes = [(0, top, width, min(height, top + band)) for top in range(0, height, band)][:strips]
+    measured = [_sharpness_of(copy.crop(box)) for box in boxes]
+    inks = [ink_share_of(copy.crop(box)) for box in boxes]
+    ink_floor = median(inks) * 0.5  # a band with less ink than this than the page carries is not judged
+    judged = [i for i, ink in enumerate(inks) if ink >= ink_floor]
+    middle = median([measured[i] for i in judged])
+    row = {"file": p.name, "x0": "", "y0": "", "x1": "", "y1": "", "height_share": "",
+           "why": "no strip stands below the rest of the page: the whole view is as good as it gets"}
+    if not judged or not middle:
+        return row
+    lowest = min(judged, key=lambda i: measured[i])
+    if measured[lowest] >= middle * WEAK_STRIP:
+        return row
+    first = last = lowest
+    while first > 0 and first - 1 in judged and measured[first - 1] < middle * WEAK_STRIP:
+        first -= 1
+    while last < len(measured) - 1 and last + 1 in judged and measured[last + 1] < middle * WEAK_STRIP:
+        last += 1
+    top = boxes[first][1]
+    bottom = boxes[last][3]
+    margin = int((bottom - top) * STRIP_MARGIN)
+    top = max(0, top - margin)
+    bottom = min(height, bottom + margin)
+    row.update({
+        "x0": "0", "y0": str(int(round(top * factor))), "x1": str(int(round(width * factor))),
+        "y1": str(int(round(bottom * factor))),
+        "height_share": f"{(bottom - top) / height:.2f}",
+        "why": f"strip {first + 1}-{last + 1} of {len(measured)} is soft ({measured[lowest]:.0f} against "
+               f"{middle:.0f} for the page): fetch only this box again",
+    })
+    return row
+
+
 def flag(sharp: float, contrast: float, blur_threshold: float, contrast_threshold: float,
          median_sharp: float = 0.0, ink_share: float = 1.0, turned: float = 0.0, pitch: float = 1.0,
          quarters: list[float] | None = None) -> str:
@@ -293,8 +351,89 @@ def flag(sharp: float, contrast: float, blur_threshold: float, contrast_threshol
     return "+".join(marks)
 
 
+def pick(a: Path, b: Path) -> dict:
+    """Which of two downloads of the same view to keep, and why.
+
+    Two fetches of one view are rarely identical: a server that served a rescaled copy, a connection that dropped a
+    band, a viewer that answered a different zoom. The sharper one is the one to keep, because softness cannot be
+    recovered and contrast can be stretched; when they are within PICK_SHARPNESS of each other the ink contrast
+    decides, which is the case of two sharp fetches of different quality."""
+    first, second = _load_measured(a)[0], _load_measured(b)[0]
+    sharp_a, sharp_b = _sharpness_of(first), _sharpness_of(second)
+    contrast_a, contrast_b = contrast_of(first), contrast_of(second)
+    if abs(sharp_a - sharp_b) <= max(sharp_a, sharp_b) * PICK_SHARPNESS:
+        keep = "a" if contrast_a >= contrast_b else "b"
+        why = (f"sharpness within {PICK_SHARPNESS:.0%} of each other, so the higher ink contrast decides "
+               f"({contrast_a:.3f} against {contrast_b:.3f})")
+    else:
+        keep = "a" if sharp_a > sharp_b else "b"
+        why = (f"the sharper view ({sharp_a:.0f} against {sharp_b:.0f}): softness cannot be recovered and "
+               f"contrast can be stretched")
+    return {"a": a.name, "b": b.name, "keep": keep, "why": why,
+            "a_sharpness": f"{sharp_a:.2f}", "b_sharpness": f"{sharp_b:.2f}",
+            "a_ink_contrast": f"{contrast_a:.3f}", "b_ink_contrast": f"{contrast_b:.3f}"}
+def sha256_of(p: Path) -> str:
+    """The hash of the bytes as they are on disk now: what a reader of the manifest can compare against."""
+    import hashlib
+    digest = hashlib.sha256()
+    with open(p, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def manifest_rows(folder: Path) -> dict:
+    """The folder's manifest by file name, when it has one: the row that says what was fetched and when."""
+    import csv
+    path = folder / "manifest.tsv"
+    if not path.is_file():
+        return {}
+    with open(path, newline="", encoding="utf-8") as f:
+        return {row["file"]: row for row in csv.DictReader(f, delimiter="\t") if row.get("file")}
+
+
+def provenance(folder: Path) -> dict:
+    """For each file the manifest knows: its hash now, where it came from, when, and whether the bytes still match.
+
+    The manifest records the hash of what was fetched. Recomputing it is the only way to know that the file a
+    reader is about to read is the file that was downloaded, and not one a run, a resize or a hand has replaced."""
+    out = {}
+    for name, row in manifest_rows(folder).items():
+        path = folder / name
+        if not path.is_file():
+            continue
+        current = sha256_of(path)
+        recorded = (row.get("sha256") or "").strip()
+        out[name] = {"sha256": current[:12], "source": row.get("image_url", ""),
+                     "fetched_at": row.get("fetched_at", ""),
+                     "changed": bool(recorded) and recorded != current}
+    return out
+def preferred_format(p: Path, jpeg_quality: int = JPEG_QUALITY) -> dict:
+    """Which format to keep a view in, measured by encoding it both ways and comparing the bytes.
+
+    A page of writing is flat: large areas of one paper level, strokes with hard edges, few distinct greys. That is
+    what PNG compresses well and what JPEG spends its bits on, and the other way round for a photographed page with
+    grain. So the answer is not a rule about documents but two encodings of this file, which is the only evidence
+    that cannot be wrong about it."""
+    import io
+    from PIL import Image
+    with Image.open(p) as im:
+        page = im.convert("L") if im.mode not in ("L", "RGB") else im.copy()
+    png = io.BytesIO()
+    page.save(png, "PNG", optimize=True)
+    jpeg = io.BytesIO()
+    page.save(jpeg, "JPEG", quality=jpeg_quality)
+    png_size, jpeg_size = len(png.getvalue()), len(jpeg.getvalue())
+    choice = "png" if png_size <= jpeg_size else "jpeg"
+    why = (f"PNG {png_size} bytes against JPEG {jpeg_size} at quality {jpeg_quality}: "
+           f"{'flat writing compresses without loss' if choice == 'png' else 'grain and tone cost PNG more than JPEG'}")
+    return {"file": p.name, "choice": choice, "png_bytes": str(png_size), "jpeg_bytes": str(jpeg_size),
+            "why": why}
+
+
 def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
-         contrast_threshold: float = CONTRAST_THRESHOLD, regions: bool = False) -> list[dict]:
+         contrast_threshold: float = CONTRAST_THRESHOLD, regions: bool = False,
+         sha: bool = False) -> list[dict]:
     from .viewmap import _files  # the same list viewmap reads: manifest.tsv first, then the folder
     measured = []  # (path, sharpness, contrast, skew, px per line, ink share, sharp quarters, contrast quarters); Nones when it is not an image
     for p in _files(folder):
@@ -313,6 +452,7 @@ def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
         measured.append((p, sharp, contrast_of(im), _skew_of(im),  # decoded once per file
                          round(line_pitch(im) * scale, 1), share, sharp_quarters, region_contrast(im)))
     folder_median = median([item[1] for item in measured if item[1] is not None])
+    prov = provenance(folder) if sha else {}
     out = []
     for p, sharp, contrast, turned, pitch, share, sharp_quarters, contrast_quarters in measured:
         if sharp is None:
@@ -320,6 +460,8 @@ def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
                    "flag": "unreadable"}
             if regions:
                 row["regions"], row["worst"] = "", ""
+            if sha:
+                row["sha256"], row["source"], row["fetched_at"] = "", "", ""
             out.append(row)
             continue
         at_limit = abs(turned) >= SKEW_AT_LIMIT
@@ -340,6 +482,12 @@ def rows(folder: Path, blur_threshold: float = BLUR_THRESHOLD,
         if regions:
             row["regions"] = " ".join(f"{q:.0f}" for q in sharp_quarters) if sharp_quarters else ""
             row["worst"] = worst_quarter(sharp_quarters) if sharp_quarters else ""
+        if sha:
+            seen = prov.get(p.name, {})
+            row["sha256"], row["source"], row["fetched_at"] = (seen.get("sha256", ""), seen.get("source", ""),
+                                                              seen.get("fetched_at", ""))
+            if seen.get("changed"):
+                row["flag"] = f"{row['flag']}+changed" if row["flag"] else "changed"
         out.append(row)
     return out
 
@@ -415,6 +563,51 @@ def _summary(data: list[dict], blur_threshold: float, contrast_threshold: float,
 
 
 def run(args, _client) -> int:
+    chosen = getattr(args, "pick", None)
+    if chosen:
+        first, second = Path(chosen[0]), Path(chosen[1])
+        for path in (first, second):
+            if not path.is_file():
+                print(f"gwt-fetch quality: not a file: {path}", file=sys.stderr)
+                return 2
+        row = pick(first, second)
+        if args.json:
+            print(json.dumps([row], ensure_ascii=False))
+        else:
+            print("\t".join(PICK_COLUMNS))
+            print("\t".join(row[c] for c in PICK_COLUMNS))
+            print("\t".join(row[c] for c in ("a_sharpness", "b_sharpness", "a_ink_contrast", "b_ink_contrast")))
+        print(f"gwt-fetch quality: keep {row['keep']} ({first.name if row['keep'] == 'a' else second.name}): "
+              f"{row['why']}", file=sys.stderr)
+        return 0
+    asked = getattr(args, "format_for", None)
+    if asked:
+        path = Path(asked)
+        if not path.is_file():
+            print(f"gwt-fetch quality: not a file: {path}", file=sys.stderr)
+            return 2
+        row = preferred_format(path)
+        if args.json:
+            print(json.dumps([row], ensure_ascii=False))
+        else:
+            print("\t".join(FORMAT_COLUMNS))
+            print("\t".join(row[c] for c in FORMAT_COLUMNS))
+        print(f"gwt-fetch quality: keep {path.name} as {row['choice']}", file=sys.stderr)
+        return 0
+    strip = getattr(args, "redo_strip", None)
+    if strip:
+        path = Path(strip)
+        if not path.is_file():
+            print(f"gwt-fetch quality: not a file: {path}", file=sys.stderr)
+            return 2
+        row = redo_strip(path)
+        if args.json:
+            print(json.dumps([row], ensure_ascii=False))
+        else:
+            print("\t".join(STRIP_COLUMNS))
+            print("\t".join(row[c] for c in STRIP_COLUMNS))
+        print(f"gwt-fetch quality: {path.name}: {row['why']}", file=sys.stderr)
+        return 0
     folders = args.folder if isinstance(args.folder, (list, tuple)) else [args.folder]
     folders = [f for f in folders if f] or ["."]
     for name in folders:
@@ -428,8 +621,9 @@ def run(args, _client) -> int:
         return 2
     folder = Path(folders[0])
     regions = bool(getattr(args, "regions", False))
-    data = rows(folder, args.blur_threshold, args.contrast_threshold, regions)
-    columns = COLUMNS + (REGION_COLUMNS if regions else [])
+    sha = bool(getattr(args, "sha", False))
+    data = rows(folder, args.blur_threshold, args.contrast_threshold, regions, sha)
+    columns = COLUMNS + (REGION_COLUMNS if regions else []) + (SHA_COLUMNS if sha else [])
     text = "\t".join(columns) + "\n" + "".join("\t".join(row[c] for c in columns) + "\n" for row in data)
     if args.json:
         print(json.dumps(data, ensure_ascii=False))
@@ -439,6 +633,9 @@ def run(args, _client) -> int:
     else:
         sys.stdout.write(text)
     print(_summary(data, args.blur_threshold, args.contrast_threshold, regions), file=sys.stderr)
+    if sha:
+        changed = sum(1 for row in data if "changed" in row["flag"])
+        print(f"gwt-fetch quality: {changed} view(s) whose bytes no longer match the manifest", file=sys.stderr)
     return 0
 
 

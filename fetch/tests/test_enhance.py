@@ -6,7 +6,7 @@ import pytest
 from gwt_fetch import cli, enhance
 
 PIL = pytest.importorskip("PIL")
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 
 
 def _page(tmp_path, name="0001.png", *, ink=90, paper=150, size=(300, 420)):
@@ -138,6 +138,7 @@ def test_the_copy_written_keeps_every_pixel_of_the_page(tmp_path, capsys):
         assert enhance._measure_copy(original.convert("L")).size == (900, 630)  # solo la medida se reduce
     capsys.readouterr()
 
+
 def _preset_file(tmp_path, data, name="presets.json"):
     path = tmp_path / name
     path.write_text(json.dumps(data) if not isinstance(data, str) else data, encoding="utf-8")
@@ -203,6 +204,8 @@ def test_a_preset_can_clean_a_page_the_defaults_would_leave_alone(tmp_path, caps
     assert enhance.run(args, None) == 0
     assert json.loads(capsys.readouterr().out)[0]["kept"] == "yes"
     assert (tmp_path / "enhanced" / "0001_stretch.png").exists()
+
+
 def _page_with_bleed(tmp_path, name="0001.png"):
     """Una pagina con su propia escritura a la izquierda y el sangrado del reverso, flojo, a la derecha."""
     im = Image.new("L", (300, 200), 230)
@@ -263,6 +266,7 @@ def test_showthrough_is_written_as_one_copy_and_named(tmp_path, capsys):
     assert rows[0]["out"] == "0001_showthrough.png"
     assert (tmp_path / "enhanced" / "0001_showthrough.png").exists()
 
+
 def _page_that_is_only_showthrough(tmp_path, name="0001.png"):
     """Una pagina sin mano propia: lo unico que hay es la tinta del reverso, floja."""
     im = Image.new("L", (300, 200), 230)
@@ -297,6 +301,7 @@ def test_a_page_with_nothing_showing_through_is_left_alone(tmp_path, capsys):
     assert rows[0]["kept"] == "no" and rows[0]["out"] == ""
     assert not (tmp_path / "enhanced").exists()
 
+
 def test_the_measure_is_taken_at_the_saved_size_not_on_the_small_copy(tmp_path, capsys):
     """Una linea de un pixel, muy floja, en una pagina grande: en la copia de 900 px desaparece, y es justo el
     caso para el que existe el modo, asi que la medida se toma en la pagina tal como se guardo."""
@@ -312,6 +317,8 @@ def test_the_measure_is_taken_at_the_saved_size_not_on_the_small_copy(tmp_path, 
                           "json": True})()
     assert enhance.run(args, None) == 0
     assert json.loads(capsys.readouterr().out)[0]["kept"] == "yes"
+
+
 def test_stroke_darkens_the_faint_stroke_and_leaves_dark_ink_and_grain(tmp_path):
     with Image.open(_page_with_a_spent_hand(tmp_path)) as im:
         page = im.convert("L")
@@ -332,6 +339,7 @@ def test_stroke_is_kept_only_when_it_darkens_faint_ink(tmp_path, capsys):
     assert rows["0002.png"]["kept"] == "no"
     assert sorted(p.name for p in (tmp_path / "enhanced").iterdir()) == ["0001_stroke.png"]
 
+
 def test_stroke_reads_a_colour_page_as_grey(tmp_path):
     """En color las capas no cuadran («images do not match»): se pasa a gris dentro de la funcion."""
     rgb = Image.new("RGB", (200, 120), (230, 230, 230))
@@ -349,6 +357,8 @@ def test_the_cli_offers_every_mode_the_module_has(tmp_path, capsys):
     for mode in enhance.MODES:
         assert cli.main(["enhance", "--folder", str(tmp_path), "--mode", mode]) == 0
     capsys.readouterr()
+
+
 def test_debleed_takes_the_other_face_and_leaves_the_hand(tmp_path):
     with Image.open(_page_with_bleed_and_faint_act(tmp_path)) as im:
         page = im.convert("L")
@@ -365,6 +375,7 @@ def test_debleed_is_written_as_one_copy_and_named(tmp_path, capsys):
     rows = json.loads(capsys.readouterr().out)
     assert rows[0]["out"] == "0001_debleed.png"
     assert (tmp_path / "enhanced" / "0001_debleed.png").exists()
+
 
 def test_debleed_reads_a_colour_page_as_grey(tmp_path):
     """Una imagen en color no tiene un nivel de papel: se pasa a gris y se corta ahi, o no haria nada."""
@@ -394,3 +405,180 @@ def test_a_file_that_is_not_an_image_is_refused_and_the_folder_goes_on(tmp_path,
     assert code == 0
     assert "2 unreadable, left out: empty.png, notes.png" in err
     assert "0001.png" in out  # la pagina buena se mide
+
+
+def _page_under_a_shadow(tmp_path, name="0001.png"):
+    """Una pagina de texto con ruido y la mitad de abajo en sombra: el caso de la foto o del microfilm."""
+    import random
+    random.seed(7)
+    im = Image.new("L", (600, 800), 240)
+    d = ImageDraw.Draw(im)
+    for i in range(20):
+        y = 30 + i * 38
+        for x in range(40, 560, 7):
+            d.line([(x, y), (x, y + 14)], fill=40)
+    im = im.filter(ImageFilter.GaussianBlur(0.8))
+    px = im.load()
+    for _ in range(20000):
+        x, y = random.randrange(600), random.randrange(800)
+        px[x, y] = max(0, min(255, px[x, y] + random.randint(-12, 12)))
+    dark = im.point(lambda v: int(v * 0.45))
+    im.paste(dark.crop((0, 400, 600, 800)), (0, 400))
+    path = tmp_path / name
+    im.save(path)
+    return path
+
+
+def _page_in_shadow(tmp_path, name="0001.png", shadow=0.75):
+    """Una pagina con la luz cayendo de arriba abajo: la mitad de abajo, papel y tinta los dos oscurecidos."""
+    im = Image.new("L", (400, 560), 240)
+    d = ImageDraw.Draw(im)
+    for i in range(14):
+        d.rectangle([40, 30 + i * 36, 360, 38 + i * 36], fill=80)
+    px = im.load()
+    for y in range(im.height):
+        factor = 1.0 - shadow * (y / im.height)
+        for x in range(im.width):
+            px[x, y] = int(px[x, y] * factor)
+    path = tmp_path / name
+    im.save(path)
+    return path
+
+
+def test_clahe_brings_up_the_shadowed_part_of_a_page(tmp_path):
+    """Cada tesela se estira con sus propios niveles: la mitad en sombra sube y la que ya se leia no se estropea."""
+    path = _page_under_a_shadow(tmp_path)
+    with Image.open(path) as im:
+        page = im.convert("L")
+    out = enhance.clahe(page)
+    assert out.size == page.size and out.mode == "L"
+    assert enhance.tile_contrast(out) >= enhance.tile_contrast(page) + enhance.CLAHE_MARGIN
+    shadow_before = enhance.contrast(page.crop((0, 400, 600, 800)))
+    shadow_after = enhance.contrast(out.crop((0, 400, 600, 800)))
+    assert shadow_after >= shadow_before + 0.03
+
+
+def test_clahe_leaves_a_page_that_is_already_even_alone(tmp_path, capsys):
+    _page(tmp_path, "0001.png", ink=10, paper=250)  # sin sombra: nada que igualar
+    args = type("A", (), {"folder": str(tmp_path), "mode": "clahe", "out": None, "apply": True, "json": True})()
+    assert enhance.run(args, None) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["kept"] == "no"
+
+
+def test_clahe_can_be_asked_for_through_the_parser(tmp_path, capsys):
+    """El modo tiene que estar en MODES: una prueba que construye el Namespace a mano no ve el parser."""
+    _page(tmp_path, "0001.png", ink=10, paper=250)
+    assert "clahe" in enhance.MODES
+    assert cli.main(["enhance", "--folder", str(tmp_path), "--mode", "clahe", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["measure"] == "tile contrast"
+
+
+def test_the_lut_of_a_tile_is_monotone_and_spans_the_range():
+    """Un nivel mas oscuro no puede salir mas claro, y el extremo bajo sigue siendo el extremo bajo."""
+    lut = enhance._clahe_lut([0] * 100 + [900] * 40 + [0] * 116, enhance.CLAHE_CLIP)
+    assert len(lut) == 256
+    assert all(lut[i] <= lut[i + 1] for i in range(255))
+    assert lut[0] <= 2 and lut[255] >= 250
+
+
+def test_an_enlargement_needs_the_catalogue_to_have_nothing_bigger(tmp_path, capsys):
+    """Ampliar una pagina que existe mas grande inventa detalle: se niega y dice por que."""
+    folder = _page(tmp_path, ink=30, paper=240).parent
+    assert cli.main(["enhance", "--folder", str(folder), "--upscale"]) == 2
+    err = capsys.readouterr().err
+    assert "--nothing-bigger" in err and "no larger copy" in err
+    assert not (folder / "enhanced").exists()
+
+
+def test_the_enlargement_says_it_is_interpolation_and_doubles_the_page(tmp_path, capsys):
+    folder = _page(tmp_path, ink=30, paper=240).parent
+    assert cli.main(["enhance", "--folder", str(folder), "--upscale", "--nothing-bigger", "--json"]) == 0
+    row = json.loads(capsys.readouterr().out)[0]
+    assert row["factor"] == "2" and "interpolated 2x" in row["why"] and row["out"] == ""
+    assert cli.main(["enhance", "--folder", str(folder), "--upscale", "--nothing-bigger", "--apply"]) == 0
+    out = folder / "enhanced" / row["file"].replace(".png", "_upscaled2x.png")
+    assert out.is_file()
+    with Image.open(folder / row["file"]) as before, Image.open(out) as after:
+        assert (after.width, after.height) == (before.width * 2, before.height * 2)
+
+
+def test_the_enlargement_keeps_the_strokes_where_they_were():
+    page = Image.new("L", (60, 80), 240)
+    ImageDraw.Draw(page).rectangle([10, 10, 50, 20], fill=30)
+    big = enhance.upscaled(page)
+    assert big.size == (120, 160)
+    assert big.getpixel((60, 40)) < 120 and big.getpixel((5, 5)) > 200
+
+
+def test_the_local_cut_keeps_the_strokes_a_global_cut_loses(tmp_path, capsys):
+    """El corte local conserva los trazos de la mitad en sombra, donde un unico corte global la deja en negro."""
+    folder = _page_in_shadow(tmp_path).parent
+    with Image.open(folder / "0001.png") as page:
+        measured = page.convert("L")
+    assert enhance.stroke_quarters(enhance.otsu(measured)) < 1.0
+    assert enhance.stroke_quarters(enhance.sauvola(measured)) == 1.0
+    assert cli.main(["enhance", "--folder", str(folder), "--mode", "sauvola", "--json"]) == 0
+    row = json.loads(capsys.readouterr().out)[0]
+    assert row["measure"] == "strokes" and row["kept"] == "yes"
+    assert float(row["after"]) > float(row["before"])
+    assert cli.main(["enhance", "--folder", str(folder), "--mode", "sauvola", "--apply"]) == 0
+    assert (folder / "enhanced" / "0001_sauvola.png").is_file()
+
+
+def test_an_even_page_is_left_alone_by_the_local_cut(tmp_path, capsys):
+    folder = _page(tmp_path, ink=80, paper=240).parent
+    assert cli.main(["enhance", "--folder", str(folder), "--mode", "sauvola", "--json"]) == 0
+    row = json.loads(capsys.readouterr().out)[0]
+    assert row["kept"] == "no" and float(row["before"]) == float(row["after"]) == 1.0
+
+
+def test_the_global_cut_sits_between_the_ink_and_the_paper():
+    page = Image.new("L", (60, 60), 240)
+    ImageDraw.Draw(page).rectangle([0, 0, 29, 59], fill=40)
+    cut = enhance.otsu_cut(page)
+    assert 40 <= cut < 240
+    assert page.point(lambda v: 0 if v <= cut else 255).getpixel((5, 5)) == 0
+    assert page.point(lambda v: 0 if v <= cut else 255).getpixel((50, 5)) == 255
+
+
+def test_two_clean_ups_are_compared_and_the_one_with_more_contrast_is_kept(tmp_path, capsys):
+    """Se prueban dos limpiezas y se guarda la que da mas contraste, con una sola copia escrita."""
+    folder = _page(tmp_path, ink=160, paper=210).parent
+    assert cli.main(["enhance", "--folder", str(folder), "--mode", "normalise",
+                     "--compare", "stretch", "--json"]) == 0
+    row = json.loads(capsys.readouterr().out)[0]
+    assert row["chosen"] == "stretch" and row["out"] == "0001_stretch.png"
+    assert float(row["after"]) > float(row["before"])
+    assert cli.main(["enhance", "--folder", str(folder), "--mode", "normalise",
+                     "--compare", "stretch", "--apply"]) == 0
+    assert sorted(p.name for p in (folder / "enhanced").iterdir()) == ["0001_stretch.png"]
+
+
+def test_the_chosen_clean_up_is_a_column_of_its_own(tmp_path, capsys):
+    folder = _page(tmp_path, ink=160, paper=210).parent
+    assert cli.main(["enhance", "--folder", str(folder), "--mode", "normalise", "--compare", "stretch"]) == 0
+    out = capsys.readouterr()
+    assert out.out.splitlines()[0].endswith("chosen") and "the better of normalise and stretch" in out.err
+
+
+def test_a_clean_up_that_burns_the_strokes_is_not_chosen(tmp_path, monkeypatch):
+    """Una limpieza que deja medio folio en negro mide el contraste mas alto y aun asi pierde frente a una mas suave."""
+    page = Image.open(_page(tmp_path, ink=160, paper=210)).convert("L")
+    burned = Image.new("L", page.size, 255)
+    ImageDraw.Draw(burned).rectangle([0, 0, page.width, page.height // 2], fill=0)  # contraste 1.00, tinta fuera de rango
+    gentle = Image.new("L", page.size, 200)
+    for i in range(10):
+        ImageDraw.Draw(gentle).rectangle([30, 30 + i * 36, 270, 38 + i * 36], fill=80)  # contraste 0.47, trazos
+    real = enhance.clean
+    def fake(im, mode, preset=None):
+        return burned if mode == "normalise" else gentle
+
+    monkeypatch.setattr(enhance, "clean", fake)
+    assert enhance.contrast(burned) > enhance.contrast(gentle)
+    chosen, before, after = enhance.better_of(page, "normalise", "stretch")
+    assert chosen == "stretch" and after == enhance.contrast(gentle)
+    assert not enhance.ink_kept(page, burned)
+    assert enhance.ink_kept(page, gentle) and enhance.ink_kept(page, real(page, "stretch"))
+    assert not enhance.ink_kept(page, Image.new("L", page.size, 255))  # los trazos borrados tampoco valen

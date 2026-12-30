@@ -1,0 +1,1 @@
+`gwt-fetch quality --redo-strip FILE` gives the pixel box of the one strip of a view that came back soft, so only that band is fetched again and not the whole page; a page whose bands are all alike prints an empty box.

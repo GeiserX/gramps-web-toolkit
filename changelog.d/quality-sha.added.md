@@ -1,0 +1,1 @@
+`gwt-fetch quality --sha` checks every view against what the manifest recorded: it recomputes the sha256, prints `source` and `fetched_at` beside it, and flags a view whose bytes no longer match as `changed`.

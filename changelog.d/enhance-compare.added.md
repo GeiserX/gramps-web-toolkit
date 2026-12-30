@@ -1,0 +1,1 @@
+`gwt-fetch enhance --compare MODE` tries two clean-ups on the same page and keeps the one with more contrast that also leaves the page a plausible share of ink; the row gains a `chosen` column and only the chosen copy is written.

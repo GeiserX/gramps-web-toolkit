@@ -3,7 +3,7 @@ gwt_fetch/enhance.py | return before < readable and after >= before + margin | r
 gwt_fetch/enhance.py | return before < readable and after >= before + margin | return after > before | se guarda aunque la pagina ya se leyera
 gwt_fetch/enhance.py | if out_dir.resolve() == folder.resolve(): | if False: | se escribe encima de los originales
 gwt_fetch/enhance.py | if args.apply and keep: | if True: | el modo seco escribe
-gwt_fetch/enhance.py | clean(page, args.mode, preset).save(target) | clean(measured, args.mode, preset).save(target) | la copia sale reducida
+gwt_fetch/enhance.py | clean(page, chosen, preset).save(target) | clean(measured, chosen, preset).save(target) | la copia sale reducida
 # despeckle: el grano se va y el trazo de un pixel se queda entero, con su papel y sus extremos
 gwt_fetch/enhance.py | near_solid = solid.filter(ImageFilter.BoxBlur(1)).point(lambda v: 255 if v else 0) | near_solid = Image.new("L", im.size, 0) | el extremo de un trazo de un pixel se toma por grano
 gwt_fetch/enhance.py | thin = ImageChops.multiply(ink, neighbours.point(lambda v: 255 if v < TWO_INK else 0)) | thin = ink | todo el texto se toma por grano
@@ -35,3 +35,16 @@ gwt_fetch/enhance.py | return im.point(lambda v: paper if v > cut else v) | retu
 
 # debleed: alcanzable desde el CLI y util tambien en color
 gwt_fetch/enhance.py | if im.mode != "L":  # el corte de papel se hace en gris | if False: | una imagen en color no se convierte a gris y el corte no hace nada
+
+# clahe: cada tesela con sus niveles, y solo se guarda si el contraste por tesela gana
+gwt_fetch/enhance.py | out = ImageChops.add(out, ImageChops.multiply(im.point(lut), weight)) | out = ImageChops.add(out, im.point(lut)) | las teselas se suman sin pesos y la pagina se quema
+gwt_fetch/enhance.py | keep = after >= before + CLAHE_MARGIN | keep = True | se guarda un realce local que no gana contraste
+# ampliar: se niega salvo que no haya nada mayor, y el factor se aplica
+gwt_fetch/enhance.py | if not getattr(args, "nothing_bigger", False): | if False: | se amplia sin que nadie diga que no hay nada mayor
+gwt_fetch/enhance.py | return im.resize((im.width * factor, im.height * factor), Image.LANCZOS) | return im | la ampliacion devuelve la pagina como estaba
+# corte local: se guarda solo si conserva mas trazos que un corte global, y el corte mira la dispersion
+gwt_fetch/enhance.py | keep = after > before | keep = True | se guarda el corte local aunque pierda trazos frente al global
+gwt_fetch/enhance.py | product = ImageChops.multiply(mean, spread)  # mean * spread, kept divided by 255 | product = mean | el corte local ignora la dispersion de la pagina
+# dos limpiezas: gana el contraste, salvo que la que gana se coma los trazos
+gwt_fetch/enhance.py | if kept_two and not kept_one: | if False: | se guarda la limpieza que deja la pagina sin trazos
+gwt_fetch/enhance.py | return INK_KEPT[0] * original <= ink_share_of(cleaned) <= INK_KEPT[1] * original | return True | cualquier cantidad de tinta vale como conservar los trazos

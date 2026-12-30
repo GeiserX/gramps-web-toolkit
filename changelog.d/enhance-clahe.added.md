@@ -1,0 +1,1 @@
+`gwt-fetch enhance --mode clahe` brings up the part of a page a shadow left behind: 4x4 tiles, each spread over its own grey levels with a clip limit of 2.0, blended bilinearly, and kept only when the median tile contrast gains 0.02.

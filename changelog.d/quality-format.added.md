@@ -1,0 +1,1 @@
+`gwt-fetch quality --format-for FILE` says which format to keep one view in by encoding it both ways and comparing the bytes: PNG for a flat page of writing, JPEG at quality 90 for a page with grain, with both sizes printed as the reason.

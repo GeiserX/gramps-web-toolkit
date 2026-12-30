@@ -1,0 +1,1 @@
+`gwt-fetch enhance --upscale` enlarges views 2x (or 3x/4x with `--factor`) and refuses unless `--nothing-bigger` says the catalogue has no larger copy; the row says the enlargement is interpolation and not detail.

@@ -137,6 +137,15 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("quality", help="measure a downloaded folder: sharpness, ink contrast, skew and pixels per line (reads no network)")
     s.add_argument("--folder", action="append",
                    help="folder with manifest.tsv and downloaded views; repeat it with --report, one row per folder")
+    s.add_argument("--pick", nargs=2, metavar=("A", "B"),
+                   help="two downloads of the same view: say which to keep and why, and measure nothing else")
+    s.add_argument("--sha", action="store_true",
+                   help="recompute each view's hash and compare it with the manifest: where it came from, when, "
+                        "and whether the bytes still match")
+    s.add_argument("--redo-strip", metavar="FILE",
+                   help="the pixel box of the one strip of a view that came back soft, to fetch only that again")
+    s.add_argument("--format-for", metavar="FILE",
+                   help="say which format to keep one view in, by encoding it both ways and comparing the bytes")
     s.add_argument("--report", action="store_true",
                    help="one row per folder instead of one row per view, to compare folders before opening them")
     s.add_argument("--blur-threshold", type=float, default=quality.BLUR_THRESHOLD,
@@ -172,10 +181,20 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("enhance", help="bring faded ink back, keeping a clean-up only when it measures better")
     s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s.add_argument("--upscale", action="store_true",
+                   help="enlarge the views instead of cleaning them, and only with --nothing-bigger")
+    s.add_argument("--nothing-bigger", action="store_true",
+                   help="say that the catalogue has no larger copy of these views, which is the only case an "
+                        "enlargement is for")
+    s.add_argument("--factor", type=int, default=2, choices=(2, 3, 4),
+                   help="how much to enlarge with --upscale (default 2)")
     s.add_argument("--mode", choices=enhance.MODES, default="normalise",
                    help="which clean-up to try; showthrough mirrors the view and brings out the ink of the other "
                         "face as a hint, stroke pushes a faint stroke away from the paper, and debleed takes the "
                         "marks that came through the sheet back to paper (default normalise)")
+    s.add_argument("--compare", choices=enhance.MODES, metavar="MODE",
+                   help="try this clean-up against --mode and keep the one that gives more contrast without losing "
+                        "the page's strokes; the row gains a `chosen` column")
     s.add_argument("--preset", help="a JSON file of named presets (blur, k, margin, readable) for a series")
     s.add_argument("--preset-name", help="which preset of that file to use (default: the only one it holds)")
     s.add_argument("--out", help="where the copies go (default: an enhanced/ subfolder)")

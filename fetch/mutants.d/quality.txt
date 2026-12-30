@@ -10,3 +10,12 @@ gwt_fetch/quality.py | row["worst"] = worst_quarter(sharp_quarters) if sharp_qua
 gwt_fetch/quality.py | return bool(quarters) and max(quarters) < contrast_threshold | return False | ninguna pagina es ilegible
 gwt_fetch/quality.py | marks.append("illegible" if illegible(quarters or [], contrast_threshold) else "faint") | marks.append("faint") | una pagina sin un cuarto legible se queda en floja
 gwt_fetch/quality.py | share, sharp_quarters, region_contrast(im))) | share, sharp_quarters, [])) | los cuartos se miden y se tiran
+
+# pick: dos descargas igual de nitidas se desempatan por contraste
+gwt_fetch/quality.py | if abs(sharp_a - sharp_b) <= max(sharp_a, sharp_b) * PICK_SHARPNESS: | if False: | el contraste nunca desempata dos descargas igual de nitidas
+# sha: una vista cuyos bytes ya no son los descargados se marca
+gwt_fetch/quality.py | "changed": bool(recorded) and recorded != current} | "changed": False} | una vista cuyos bytes cambiaron pasa por buena
+# formato: se elige midiendo, no por regla
+gwt_fetch/quality.py | choice = "png" if png_size <= jpeg_size else "jpeg" | choice = "png" | siempre se elige PNG sin mirar los bytes
+# banda blanda: se nombra la banda y no la pagina entera
+gwt_fetch/quality.py | if measured[lowest] >= middle * WEAK_STRIP: | if False: | siempre se nombra una banda, aunque la pagina este entera bien
