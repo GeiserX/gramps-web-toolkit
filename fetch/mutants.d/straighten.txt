@@ -1,0 +1,6 @@
+# straighten: el marco se corta, el pliegue se busca de verdad y sin --apply no se escribe
+gwt_fetch/straighten.py | FRAME_DARK = 60  # a scanner frame is near black; paper is not | FRAME_DARK = 0 | el marco negro del escaner no se detecta
+gwt_fetch/straighten.py | if levels[best_x] < paper * FOLD_BRIGHT or levels[best_x] - middle < FOLD_MARGIN: | if False: | cualquier columna clara se toma por pliegue
+gwt_fetch/straighten.py | if args.apply: | if True: | el modo seco escribe
+gwt_fetch/straighten.py | if out_dir.resolve() == folder.resolve(): | if False: | se escribe encima de los originales
+gwt_fetch/straighten.py | if taken: | if False: | se sobrescribe una copia que ya existia

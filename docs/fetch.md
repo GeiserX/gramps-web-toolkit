@@ -379,6 +379,25 @@ The copy that is written is the page at the size it was saved in: only the measu
 
 Nothing is overwritten: `--out` pointing at the folder itself is refused, and so is a name that already exists. Copies go to `enhanced/` (or `--out`), named `<stem>_<mode>.png`; without `--apply` nothing is written. Needs Pillow.
 
+## `straighten`: level a page, cut a scanner frame, split a double page
+
+Three things make a readable page read badly, and all three are geometry rather than ink: a page a degree or two off level, the black frame a flatbed leaves around it, and two pages in one image with the fold near the middle.
+
+```
+gwt-fetch straighten --folder /tmp/reg                    # dry run: says what it finds
+gwt-fetch straighten --folder /tmp/reg --apply            # writes straight/ beside the views
+gwt-fetch straighten --folder /tmp/reg --apply --out /tmp/level
+```
+
+| Column | What it is |
+|---|---|
+| `angle` | The skew `quality` measures, in degrees, applied to the copy. |
+| `frame` | The page box inside a scanner's black frame, or `none`. A frame row has to be dark all the way across, so a line of text is never mistaken for one. |
+| `fold` | The x of the fold of a double page, or empty. The fold is the brightest, emptiest column around the middle, and it has to stand at least 20 grey levels above the window's middle column: a single page has no such column, so it says nothing rather than cutting a page in two. |
+| `out` | The name of the copy. With a fold, `<stem>_left.png` and `<stem>_right.png` are written too. |
+
+Nothing is overwritten, and the command refuses rather than risk it: `--out` pointing at the folder itself is refused (the copies would land on the originals, and a straightened page cannot replace the view it came from), and so is any name that already exists in the output folder. The copies go to `straight/` (or `--out`) and each keeps the name of its original. `--no-deskew`, `--no-frame` and `--no-split` turn each part off; without `--apply` it writes nothing. Needs Pillow.
+
 ## `quality`: whether a saved view can be read at all
 
 `viewmap` says which views are probably blank. `quality` answers the other question, the one that comes before: is there anything in this file a reader could read, and how good is it. It measures every view in a folder, offline, and prints one row per file.
