@@ -142,7 +142,8 @@ def test_one_sided_landmarks_print_the_remaining_zone_to_the_end_or_the_start(tm
     gb.main(['--log', log, 'next', '--book', 'B', '--target', '1950', '--total', '400'])
     assert 'remaining zone: image 101 to image 400 (300 images)' in capsys.readouterr().out
     assert gb.main(['--log', log, 'next', '--book', 'B', '--target', '1950']) == 1
-    assert 'remaining zone: image 101 to the end of the book' in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert 'remaining zone: image 101 onwards (pass --total' in out
     gb.main(['--log', log, 'next', '--book', 'B', '--target', '1800'])
     assert 'remaining zone: image 1 to image 99 (99 images)' in capsys.readouterr().out
 
@@ -204,7 +205,7 @@ def test_an_empty_zone_is_said_plainly_never_as_the_end_of_the_book_or_an_invert
     assert z == (101, 100, 0) and 'none' in gb.zone_line(z) and '101 to 100' not in gb.zone_line(z)
     z = gb.zone(marks((10, '1900-01-01')), D(1950, 1, 1), 10)
     assert 'none' in gb.zone_line(z)
-    assert 'to the end of the book' in gb.zone_line(gb.zone(marks((10, '1900-01-01')), D(1950, 1, 1)))
+    assert 'image 11 onwards' in gb.zone_line(gb.zone(marks((10, '1900-01-01')), D(1950, 1, 1)))
 
 
 def test_export_never_writes_through_a_preexisting_temporary_name(tmp_path, monkeypatch):
@@ -310,3 +311,73 @@ def test_an_add_waits_for_the_writer_holding_the_log(tmp_path):
     with open(log, encoding='utf-8') as fh:
         assert fh.read().count('book\timage') == 1
     assert [r['image'] for r in gb.read_log(log)] == ['1', '2']
+
+
+HEAD = '\t'.join(gb.COLUMNS)
+COMMANDS = [['books'], ['show', '--book', 'B'], ['status', '--book', 'B'], ['export', '--book', 'B'],
+            ['next', '--book', 'B', '--target', '1800'], ['add', '--book', 'B', '--image', '3', '--date', '1800']]
+
+
+def refused(capsys, log, command):
+    """The one stderr line of a command that refuses the log with exit 2, prints nothing else and leaves it as it was."""
+    before = log.read_bytes()
+    assert gb.main(['--log', str(log), *command]) == 2
+    out, err = capsys.readouterr()
+    assert out == '' and err.count('\n') == 1 and err.startswith('gwt-books: ') and str(log) in err
+    assert log.read_bytes() == before
+    return err
+
+
+@pytest.mark.parametrize('command', COMMANDS, ids=lambda c: c[0])
+def test_a_file_of_another_tool_is_refused_by_every_command(command, tmp_path, capsys):
+    log = tmp_path / 'searches.tsv'
+    log.write_text('person\tsource\tquery\tdate\nP1\tExample archive\tZorvalo\t1789\n')
+    assert 'is not a gwt-books log' in refused(capsys, log, command)
+
+
+@pytest.mark.parametrize('head', [
+    'book', 'book\timage\tdate', HEAD.rsplit('\t', 1)[0], HEAD + '\textra', 'book\timage\tdate\tseen',
+    'image\tbook\tdate\tnote', 'B\t5\t1800\t'])
+def test_only_a_whole_log_header_is_a_log(head, tmp_path, capsys):
+    log = tmp_path / 'b.tsv'
+    log.write_text(head + '\nB\t5\t1800\t\n')
+    assert 'its first line must be the columns book, image, date' in refused(capsys, log, ['books'])
+
+
+@pytest.mark.parametrize('columns', [4, 5, 7])
+@pytest.mark.parametrize('bom', ['', '\ufeff'])
+def test_a_log_of_any_version_reads_and_takes_a_new_row(columns, bom, tmp_path):
+    log = tmp_path / 'b.tsv'
+    log.write_text(bom + '\t'.join(gb.COLUMNS[:columns]) + '\nB\t5\t1800\tnote\n', encoding='utf-8')
+    assert gb.main(['--log', str(log), 'add', '--book', 'B', '--image', '9', '--date', '1810', '--acts', 'baptisms']) == 0
+    assert [(r['image'], r['note'], r['acts']) for r in gb.read_log(str(log))] == [('5', 'note', ''), ('9', '', 'baptisms')]
+
+
+@pytest.mark.parametrize('image', ['', 'x', '0', '-4', '1.5', '\u00b2', '9' * 5000])
+def test_a_row_without_an_image_number_names_its_line(image, tmp_path, capsys):
+    log = tmp_path / 'b.tsv'
+    log.write_text(f'{HEAD}\nB\t5\t1800\t\t\t\t\n\nB\t{image}\t1801\t\t\t\t\n', encoding='utf-8')
+    assert 'line 4: image' in refused(capsys, log, ['status', '--book', 'B'])
+
+
+def test_an_empty_log_file_has_no_rows_and_is_not_refused(tmp_path, capsys):
+    log = tmp_path / 'b.tsv'
+    log.write_text('')
+    assert gb.main(['--log', str(log), 'books']) == 1
+    assert 'no books yet' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('command', ['next', 'status'])
+def test_without_a_total_the_book_is_never_said_to_end_at_the_last_landmark(command, tmp_path, capsys):
+    log = str(tmp_path / 'b.tsv')
+    gb.main(['--log', log, 'add', '--book', 'B', '--image', '200', '--date', '1800'])
+    capsys.readouterr()
+    ask = ['--log', log, command, '--book', 'B', '--target', '1850']
+    gb.main(ask)
+    out = capsys.readouterr().out
+    assert 'The log stops at image 200 and does not know how many images the book has: pass --total' in out
+    assert 'remaining zone: image 201 onwards' in out
+    assert 'no image after' not in out and 'the last of the book' not in out and 'end of the book' not in out
+    gb.main(ask + ['--total', '200'])
+    out = capsys.readouterr().out
+    assert 'image 200 is the last of the book' in out and 'pass --total' not in out

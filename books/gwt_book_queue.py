@@ -7,7 +7,10 @@ only when the index does not answer.
 
 Only birth or baptism acts are queued: the year hint of `missing-acts` is a birth estimate, so it cannot pick the book
 of a death, and a couple's marriage has no year hint at all. The people missing a death act and the couples missing a
-marriage act are named on stderr (and in the JSON), never dropped in silence."""
+marriage act are named on stderr (and in the JSON), never dropped in silence.
+
+A book whose log shows a year outside the years of its sheet row is named on stderr and in the JSON. It is queued for
+every year from the earliest to the latest of the two."""
 import argparse
 import datetime
 import json
@@ -61,6 +64,27 @@ def read_books(path):
         row['kind'] = kind
         out.append(row)
     return out
+
+
+def span_text(first, last):
+    return str(first) if first == last else f'{first}-{last}'
+
+
+def widen(books, log):
+    """(books, contradicted): a book whose log shows a year that none of its rows declares covers the declared and the
+    logged years together, and is listed apart with both ranges so a person can check the sheet."""
+    declared = {}
+    for b in books:
+        declared.setdefault(b['book'], []).append((b['first_year'], b['last_year']))
+    out, contradicted = [], []
+    for b in books:
+        years = [day.year for _, day, _ in B.landmarks(log, b['book'])]
+        if any(not any(first <= y <= last for first, last in declared[b['book']]) for y in years):
+            contradicted.append(dict(book=b['book'], sheet_years=[b['first_year'], b['last_year']],
+                                     log_years=[min(years), max(years)]))
+            b = {**b, 'first_year': min(b['first_year'], *years), 'last_year': max(b['last_year'], *years)}
+        out.append(b)
+    return out, contradicted
 
 
 def covers(book, year, span=SPAN):
@@ -118,13 +142,18 @@ def not_queued(missing):
 def run(args):
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
-    books = read_books(args.books)
-    rows, no_year = queue_rows(missing, books, B.read_log(args.log or 'libros.tsv'))
+    log = B.read_log(args.log or 'libros.tsv')
+    books, contradicted = widen(read_books(args.books), log)
+    for c in contradicted:
+        print(f"# {c['book']}: unreliable coverage, the sheet says {span_text(*c['sheet_years'])} and the log shows "
+              f"{span_text(*c['log_years'])}. It is queued for both: check the sheet and the log", file=sys.stderr)
+    rows, no_year = queue_rows(missing, books, log)
     deaths, couples = not_queued(missing)
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     if args.json:
         print(json.dumps(dict(rows=rows, people_without_year=no_year, deaths_not_queued=deaths,
-                              marriages_not_queued=couples), ensure_ascii=False, indent=2))
+                              marriages_not_queued=couples, unreliable_coverage=contradicted),
+                         ensure_ascii=False, indent=2))
         return 0
     print('person\tgeneration\tmissing\tyear\tbook\tkind\timage\twhy')
     for r in rows:
@@ -145,7 +174,11 @@ def main(argv=None):
     p.add_argument('--books', required=True, help='TSV: book, place, first_year, last_year, total, kind (optional)')
     p.add_argument('--log', help='the gwt-books log (default ./libros.tsv)')
     p.add_argument('--json', action='store_true')
-    return run(p.parse_args(argv))
+    try:
+        return run(p.parse_args(argv))
+    except B.LogError as e:
+        print(f'gwt-book-queue: {e}', file=sys.stderr)
+        return 2
 
 
 if __name__ == '__main__':

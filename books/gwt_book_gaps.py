@@ -4,16 +4,31 @@ The sheet is the one `gwt-book-queue` reads (book, place, first_year, last_year,
 with an optional `tipo` column (baptisms, marriages, burials; named so it never collides with the queue's
 `kind` column of indice, transcripcion, imagen). For each place and kind it merges the years the books
 cover and lists the gaps between them, inside --from and --to when given; --map draws the coverage by decade
-(# a year covered, . a year not, one character per year). Nothing is fetched and no tree is read.
+(# a year covered, . a year not, one character per year). Kinds match across languages (bautismos, baptisms). Years
+that a `remarks` or `remarques` column declares missing (lacune 1812-1819) are not covered. Nothing is fetched and no
+tree is read.
 
     gwt-book-gaps --books books.tsv [--kind baptisms] [--place Exampleville] [--from 1700] [--to 1900] [--map] [--json]
 
 Standard library only. Exit 1 when it lists a gap, 0 when there is none, 2 on bad input or when no book of the
 sheet matches the filters: a mistyped place is not a place without gaps.
 """
-import argparse, json, sys
+import argparse, functools, json, re, sys
 
-import gwt_book_queue as Q
+import gwt_book_queue as Q  # in a checkout this also puts core/ on sys.path
+from gwt_core.rules import LOCALES, load_locale
+
+YEAR = r'(?:1\d|20)\d\d'
+# a year or a range (1842, 1812-1819, 1812-19, 1812 a 1819); an ISO date (1842-03-12) is neither
+SPAN = re.compile(rf'(?<!\d)({YEAR})(?:\s*(?:[-\u2013\u2014/]|al?|au|to|hasta)\s*({YEAR}|\d\d))?(?!\d|[-/]\d)')
+BETWEEN = re.compile(rf'\b(?:entre|between) ({YEAR}) (?:y|et|and) ({YEAR})\b')
+# a word for missing pages, then the years that follow it in the same clause; a denial before the word undoes it.
+# The singular Spanish "laguna" is left out: it is also a place name
+LACUNA = re.compile(
+    r'(?P<no>\b(?:no|not|sin|sans|aucune?|pas de|without)\s+)?'
+    r'\b(?:lacun[ae]s?|lagunas|manque(?:nt)?|manquante?s?|faltan?|huecos?|missing|gaps?)\b'
+    rf'[^\d.,;()]*(?:[(]\s*)?(?P<years>{SPAN.pattern}'
+    rf'(?:\s*[,;&]?\s*(?:(?:y|et|and)\s+)?(?:(?:de|from)\s+)?{SPAN.pattern})*)')
 
 
 def tipo_column(header, lines):
@@ -32,7 +47,7 @@ def tipo_column(header, lines):
 def sheet_row(header, cells, n, path):
     """One row of the sheet (book, place, first_year, last_year); a bad year names its line."""
     row = {name: cells[header.index(name)] if name in header and header.index(name) < len(cells) else ''
-           for name in ('book', 'place', 'first_year', 'last_year', 'parish')}
+           for name in ('book', 'place', 'first_year', 'last_year', 'parish', 'remarks', 'remarques')}
     try:
         row.update(first_year=int(row['first_year']), last_year=int(row['last_year']))
     except ValueError:
@@ -85,15 +100,47 @@ def gaps_between(covered, lo, hi):
     return out
 
 
+def declared_lacunae(book):
+    """(spans, other): the years of the book that its remarks declare missing, and the years the remarks name for any
+    other reason (a binding date, a year outside the book). Those stay covered and are shown to the user."""
+    remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}")
+    spans = []
+    for clause in LACUNA.finditer(BETWEEN.sub(r'\1-\2', remarks)):
+        if clause['no']:
+            continue
+        for first, last in SPAN.findall(clause['years']):
+            lo, hi = int(first), int(first[:4 - len(last)] + last)
+            lo, hi = max(lo, book['first_year']), min(hi, book['last_year'])
+            if lo <= hi:
+                spans.append((lo, hi))
+    spans = merge(spans)
+    named = {int(y) for y in re.findall(rf'(?<!\d){YEAR}(?!\d)', remarks)}
+    return spans, sorted(y for y in named if not any(lo <= y <= hi for lo, hi in spans))
+
+
+@functools.lru_cache(maxsize=1)
+def kind_words():
+    """{folded label: act} from the core locale tables. Only the first word of each act, its plain name, with an -s or
+    -es plural: the words after it include banns and betrothals, and a book of banns does not cover marriages."""
+    return {Q.fold(words[0]) + plural: act for code in LOCALES
+            for act, words in load_locale(code)['events'].items() for plural in ('', 's', 'es')}
+
+
+def kind_key(label):
+    """One key for a register kind in any language of the core tables; another label only equals itself."""
+    return kind_words().get(Q.fold(label), Q.fold(label))
+
+
 def groups(books, place=None, kind=None):
-    """{(place, kind): [books]} for the books that match the filters, case and accents ignored."""
+    """{(place, kind): [books]} for the books that match the filters: case, accents and the language of the kind are
+    ignored."""
     out = {}
     for b in books:
         if place and Q.fold(b['place']) != Q.fold(place):
             continue
-        if kind and Q.fold(b['kind']) != Q.fold(kind):
+        if kind and kind_key(b['kind']) != kind_key(kind):
             continue
-        out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b)
+        out.setdefault((Q.fold(b['place']), kind_key(b['kind'])), []).append(b)
     return out
 
 
@@ -101,14 +148,28 @@ def report(books, place=None, kind=None, lo=None, hi=None):
     out = []
     for _, group in sorted(groups(books, place, kind).items()):
         pl, kd = group[0]['place'], group[0]['kind']
-        covered = merge([(b['first_year'], b['last_year']) for b in group])
-        a = lo if lo is not None else covered[0][0]
-        z = hi if hi is not None else covered[-1][1]
+        covered, declared, warnings = [], [], []
+        for b in group:
+            lacunae, other = declared_lacunae(b)
+            covered += gaps_between(lacunae, b['first_year'], b['last_year'])
+            if lacunae:
+                declared.append(dict(book=b['book'], years=[list(s) for s in lacunae]))
+            if other:
+                warnings.append(f"{b['book']}: its remarks name {', '.join(map(str, other))}, not read as missing years of "
+                                f"{b['first_year']}-{b['last_year']}: check them")
+        covered = merge(covered)
+        # the years of the books, not of `covered`: remarks can declare the first years missing, or every year
+        a = lo if lo is not None else min(b['first_year'] for b in group)
+        z = hi if hi is not None else max(b['last_year'] for b in group)
         if a > z:  # one bound given, the other taken from the books: the range can still come out backwards
             raise ValueError(f'{pl or "-"} {kd or "-"}: the range {a}-{z} is backwards (--from after the last book, '
                              f'or --to before the first)')
         out.append(dict(place=pl, kind=kd, books=[b['book'] for b in group], covered=[list(c) for c in covered],
                         gaps=[list(g) for g in gaps_between(covered, a, z)], range=[a, z]))
+        if declared:
+            out[-1]['declared_lacunae'] = declared
+        if warnings:
+            out[-1]['warnings'] = warnings
     return out
 
 
@@ -135,10 +196,17 @@ def draw(item):
     return lines
 
 
+def years_text(spans):
+    return ', '.join(Q.span_text(*s) for s in spans) or 'none'
+
+
 def text(item):
     head = f"{item['place'] or '-'}\t{item['kind'] or '-'}\t{item['range'][0]}-{item['range'][1]}"
-    gaps = ', '.join(f'{a}-{b}' if a != b else str(a) for a, b in item['gaps']) or 'none'
-    return f"{head}\tcovered {', '.join(f'{a}-{b}' for a, b in item['covered'])}\tgaps {gaps}"
+    covered = ', '.join(f'{a}-{b}' for a, b in item['covered']) or 'none'
+    line = f"{head}\tcovered {covered}\tgaps {years_text(item['gaps'])}"
+    if declared := item.get('declared_lacunae'):
+        line += '\tdeclared missing by ' + '; '.join(f"{d['book']}: {years_text(d['years'])}" for d in declared)
+    return line
 
 
 def main(argv=None):
@@ -173,6 +241,8 @@ def main(argv=None):
         print(f'gwt-book-gaps: no book in {a.books}' + (f' matches {asked}' if asked else '') + ': coverage unknown',
               file=sys.stderr)
         return 2
+    for warning in (w for item in got for w in item.get('warnings', ())):
+        print(f'gwt-book-gaps: {warning}', file=sys.stderr)
     if a.json:
         print(json.dumps(got, ensure_ascii=False, indent=1))
     for item in ([] if a.json else got):

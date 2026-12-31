@@ -8,7 +8,7 @@ import gwt_books as books
 @pytest.mark.parametrize('command,code', [('next', 1), ('status', 0), ('show', 0)])
 def test_first_reversal_in_image_order_replaces_the_search_window(command, code, tmp_path, capsys):
     log = tmp_path / 'marks.tsv'
-    log.write_text('book\timage\tdate\nB\t100\t1800\nB\t5\t1790\nB\t110\t1795\nB\t10\t1850\n')
+    log.write_text('book\timage\tdate\tnote\nB\t100\t1800\nB\t5\t1790\nB\t110\t1795\nB\t10\t1850\n')
     assert books.main(['--log', str(log), command, '--book', 'B', '--target', '1825']) == code
     out = capsys.readouterr().out
     assert 'dates go backwards from image 10 (1850-01-01) to image 100 (1800-01-01)' in out

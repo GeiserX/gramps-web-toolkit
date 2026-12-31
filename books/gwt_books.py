@@ -17,6 +17,7 @@ never talks to a site. A person opens the image, then types what it showed.
                                                                of it is indexed, to pick the next book to work
 
 Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS, else ./libros.tsv.
+Exit 2 when that file is not a gwt-books log, or when one of its rows has no image number.
 Standard library only.
 """
 import argparse, csv, datetime, os, re, sys, tempfile
@@ -28,6 +29,8 @@ except ImportError:  # Windows has no flock: there one writer at a time is up to
     fcntl = None
 
 COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest')
+WIDTHS = (4, 5, 7)  # columns in a log header: an old log stops at note or at seen
+IMAGE = re.compile(r'0*[1-9][0-9]{0,8}')
 # a tab, and every character str.splitlines() ends a line at: read_log splits on all of them
 BREAKS = '\t\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029'
 
@@ -46,20 +49,38 @@ def parse_date(text):
         raise SystemExit(f'bad date {text!r}: use YYYY, YYYY-MM or YYYY-MM-DD')
 
 
+class LogError(Exception):
+    """The file is not a gwt-books log, or one of its rows cannot be read."""
+
+
 def log_path(args):
     return args.log or os.environ.get('GWT_BOOKS') or 'libros.tsv'
+
+
+def check_header(line, path):
+    """Refuse a file whose first line is not the header of a log: another tool's TSV has other columns."""
+    head = tuple(line.rstrip('\r\n').split('\t'))
+    if len(head) not in WIDTHS or head != COLUMNS[:len(head)]:
+        raise LogError(f'{path} is not a gwt-books log: its first line must be the columns {", ".join(COLUMNS)} '
+                       '(an old log can stop at note or at seen)')
 
 
 def read_log(path):
     if not os.path.exists(path):
         return []
+    with open(path, encoding='utf-8-sig') as fh:
+        lines = fh.read().splitlines()
+    if not lines:
+        return []
+    check_header(lines[0], path)
     rows = []
-    with open(path, encoding='utf-8') as fh:
-        for line in fh.read().splitlines()[1:]:
-            if not line.strip():
-                continue
-            cells = line.split('\t') + [''] * len(COLUMNS)
-            rows.append(dict(zip(COLUMNS, cells)))
+    for n, line in enumerate(lines[1:], 2):
+        if not line.strip():
+            continue
+        row = dict(zip(COLUMNS, line.split('\t') + [''] * len(COLUMNS)))
+        if not IMAGE.fullmatch(row['image'].strip()):
+            raise LogError(f"{path} line {n}: image {row['image']!r} is not a whole number of 1 or more")
+        rows.append(row)
     return rows
 
 
@@ -106,8 +127,11 @@ def _between(lo, hi, target):
 def _one_side(lo, hi, total):
     """Landmarks on one side of the target only: move toward the unexplored end."""
     if lo:
-        if not total or lo[0] >= total:
-            return None, f'every landmark is earlier than the target and the book has no image after {lo[0]}'
+        if not total:  # the last landmark is not the end of the book
+            return None, (f'every landmark is earlier than the target. The log stops at image {lo[0]} and does not know '
+                          'how many images the book has: pass --total (images in the book)')
+        if lo[0] >= total:
+            return None, f'every landmark is earlier than the target and image {lo[0]} is the last of the book'
         return min(lo[0] + max((total - lo[0]) // 2, 1), total), 'all landmarks are earlier than the target: look later'
     if hi[0] <= 1:
         return None, 'every landmark is later than the target and image 1 is already seen'
@@ -179,6 +203,9 @@ def cmd_add(args):
         lock(fh)  # held from the empty-file check to the last write: two adds give one header
         if os.fstat(fh.fileno()).st_size == 0:
             fh.write('\t'.join(COLUMNS) + '\n')
+        else:  # never add a row to another tool's file
+            with open(path, encoding='utf-8-sig', errors='replace') as log:
+                check_header(log.readline(), path)
         fh.write('\t'.join([book, str(args.image), args.date, note, datetime.date.today().isoformat(),
                              acts, priest]) + '\n')
     print(f'noted: {book} image {args.image} = {args.date}')
@@ -206,8 +233,9 @@ def zone_line(z):
     first, last, count = z
     if count == 0:
         return 'remaining zone: none, no image is left to review between the landmarks'
-    end = 'the end of the book' if last is None else f'image {last}'
-    return f'remaining zone: image {first} to {end}' + ('' if count is None else f' ({count} images)')
+    if last is None:
+        return f'remaining zone: image {first} onwards (pass --total to know where the book ends)'
+    return f'remaining zone: image {first} to image {last} ({count} images)'
 
 
 def check_total(marks, total):
@@ -353,8 +381,12 @@ def main(argv=None):
     e.add_argument('--book', type=book_name, required=True)
     e.add_argument('--out')
     args = ap.parse_args(argv)
-    return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
-            'books': cmd_books, 'export': cmd_export}[args.cmd](args)
+    try:
+        return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
+                'books': cmd_books, 'export': cmd_export}[args.cmd](args)
+    except LogError as e:
+        print(f'gwt-books: {e}', file=sys.stderr)
+        return 2
 
 
 if __name__ == '__main__':

@@ -1,0 +1,52 @@
+# a file that is not a gwt-books log
+gwt_books.py | if len(head) not in WIDTHS or head != COLUMNS[:len(head)]: | if False: | another tool's file is refused, not read as a log
+gwt_books.py | if len(head) not in WIDTHS or head != COLUMNS[:len(head)]: | if head != COLUMNS[:len(head)]: | a header cut at any other column is not a log
+gwt_books.py | if len(head) not in WIDTHS or head != COLUMNS[:len(head)]: | if len(head) not in WIDTHS: | the right number of columns with other names is not a log
+gwt_books.py | WIDTHS = (4, 5, 7) | WIDTHS = (7,) | an old log that stops at note or seen still reads
+gwt_books.py | if not IMAGE.fullmatch(row['image'].strip()): | if False: | a row without an image number is refused with its line
+gwt_books.py | IMAGE = re.compile(r'0*[1-9][0-9]{0,8}') | IMAGE = re.compile(r'\d+') | image 0, a superscript digit or a number too long to read is refused
+gwt_books.py | for n, line in enumerate(lines[1:], 2): | for n, line in enumerate(lines[1:], 1): | the refusal names the real line
+gwt_books.py | check_header(log.readline(), path) | pass | add never writes a row into another tool's file
+gwt_books.py | with open(path, encoding='utf-8-sig') as fh: | with open(path, encoding='utf-8') as fh: | a byte order mark before the header does not make a log foreign
+gwt_books.py | with open(path, encoding='utf-8-sig', errors='replace') as log: | with open(path, encoding='utf-8', errors='replace') as log: | add accepts a log that starts with a byte order mark
+gwt_books.py | if not lines: | if False: | an empty log file has no rows and is not refused
+gwt_books.py | print(f'gwt-books: {e}', file=sys.stderr) | pass | the refusal says why on stderr
+gwt_book_queue.py | print(f'gwt-book-queue: {e}', file=sys.stderr) | pass | the queue says why it refuses the log
+# the size of the book is unknown without --total
+gwt_books.py | if not total:  # the last | if False:  # the last | without --total the log does not know where the book ends
+gwt_books.py | if lo[0] >= total: | if False: | a landmark on the last image of a known book ends the search
+gwt_books.py | if last is None: | if False: | a zone with no known end is not written as an image number
+# register kinds in several languages
+gwt_book_gaps.py | return kind_words().get(Q.fold(label), Q.fold(label)) | return Q.fold(label) | bautismos and baptisms are one kind
+gwt_book_gaps.py | return kind_words().get(Q.fold(label), Q.fold(label)) | return kind_words().get(Q.fold(label), '') | a label outside the core tables keeps its own group
+gwt_book_gaps.py | return {Q.fold(words[0]) + plural: act for code in LOCALES | return {words[0] + plural: act for code in LOCALES | an accent does not split a kind
+gwt_book_gaps.py | for plural in ('', 's', 'es')} | for plural in ('', 's')} | defunciones is the plural of defuncion
+gwt_book_gaps.py | for plural in ('', 's', 'es')} | for plural in ('s', 'es')} | the singular is the same kind
+gwt_book_gaps.py | for act, words in load_locale(code)['events'].items() for plural | for act, ws in load_locale(code)['events'].items() for words in zip(ws) for plural | a book of banns does not cover marriages
+gwt_book_gaps.py | if kind and kind_key(b['kind']) != kind_key(kind): | if kind and Q.fold(b['kind']) != Q.fold(kind): | --kind finds the books labelled in another language
+# a log that contradicts the years of the sheet
+gwt_book_queue.py | 'first_year': min(b['first_year'], *years) | 'first_year': min(years) | the years the sheet declares stay covered
+gwt_book_queue.py | 'last_year': max(b['last_year'], *years)} | 'last_year': b['last_year']} | a later year the log shows is covered
+gwt_book_queue.py | 'first_year': min(b['first_year'], *years) | 'first_year': b['first_year'] | an earlier year the log shows is covered
+gwt_book_queue.py | if any(not any(first <= y <= last for first, last in declared[b['book']]) for y in years): | if years: | a log inside the sheet years is no contradiction
+gwt_book_queue.py | declared.setdefault(b['book'], []).append((b['first_year'], b['last_year'])) | declared[b['book']] = [(b['first_year'], b['last_year'])] | the other row of a split book is no contradiction
+gwt_book_queue.py | for c in contradicted: | for c in (): | the contradicted book is named on stderr
+gwt_book_queue.py | unreliable_coverage=contradicted) | unreliable_coverage=[]) | the JSON lists the contradicted book
+# years that the remarks declare missing
+gwt_book_gaps.py | covered += gaps_between(lacunae, b['first_year'], b['last_year']) | covered += [(b['first_year'], b['last_year'])] | a year declared missing is not covered
+gwt_book_gaps.py | a = lo if lo is not None else min(b['first_year'] for b in group) | a = lo if lo is not None else covered[0][0] | a book with every year declared missing has no first covered year
+gwt_book_gaps.py | z = hi if hi is not None else max(b['last_year'] for b in group) | z = hi if hi is not None else covered[-1][1] | missing years at the end of the last book are a gap
+gwt_book_gaps.py | for a, b in item['covered']) or 'none' | for a, b in item['covered']) | a book that covers nothing says so
+gwt_book_gaps.py | if clause['no']: | if False: | "sans lacune" declares nothing missing
+gwt_book_gaps.py | int(first[:4 - len(last)] + last) | int(last or first) | 1812-19 ends in 1819
+gwt_book_gaps.py | lo, hi = max(lo, book['first_year']), min(hi, book['last_year']) | pass | a missing year outside the book is not a year of the book
+gwt_book_gaps.py | if lo <= hi: | if True: | a range that runs backwards is not read
+gwt_book_gaps.py | (?!\d|[-/]\d)') | (?!\d)') | an ISO date is not a range of years
+gwt_book_gaps.py | [^\d.,;()]*(?:[(]\s*)?(?P<years> | [^\d;]*(?P<years> | a year in another clause is not a missing year
+gwt_book_gaps.py | BETWEEN.sub(r'\1-\2', remarks) | remarks | "between 1831 and 1835" is every year from one to the other
+gwt_book_gaps.py | remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}") | remarks = Q.fold(book.get('remarks', '')) | the remarques column is read
+gwt_book_gaps.py | remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}") | remarks = Q.fold(book.get('remarques', '')) | the remarks column is read
+gwt_book_gaps.py | if other: | if False: | a year in the remarks that is not read as missing is named
+gwt_book_gaps.py | if not any(lo <= y <= hi for lo, hi in spans)) | ) | a year read as missing is not named again as unread
+gwt_book_gaps.py | print(f'gwt-book-gaps: {warning}', file=sys.stderr) | pass | the years left unread are named on stderr
+gwt_book_gaps.py | if declared := item.get('declared_lacunae'): | if declared := None: | the text line names the book that declares the gap
