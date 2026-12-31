@@ -222,6 +222,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "ledger/sources.tsv" = "gwt_ledger_sources.tsv"
 "gate/gwt_gate.py" = "gwt_gate.py"
 "mcp/gwt_mcp.py" = "gwt_mcp.py"
+"mcp/policy.toml" = "policy.toml"
 "gate/profiles.tsv" = "gwt_gate_profiles.tsv"
 "fscache/gwt_fscache.py" = "gwt_fscache.py"
 "queue/gwt_queue.py" = "gwt_queue.py"
