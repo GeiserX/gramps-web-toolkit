@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento setenta y una entradas sobre fallos, huecos y mejoras del toolkit, compilados el 27, el 28, el 29 y el 31 de diciembre de 2026 a partir de lo que
+Ciento setenta y dos entradas sobre fallos, huecos y mejoras del toolkit, compilados el 27, el 28, el 29 y el 31 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -35,7 +35,9 @@ La ultima tanda, entradas 158 a 170, es la ronda de friccion de la noche del 30 
 cuatro carriles leyendo a la vez (FamilySearch, Benezmar, AD41 y Rougnac) y ya deduplicada contra lo anterior: lo
 que repite una entrada vieja se dice en la entrada nueva como pariente y no suma otra. La 170 no es del toolkit,
 es de la CLI del agente que usan los carriles, y se anota aqui para no perderla. La 171 es del escritor de Gramps
-y salio la manana del 31, al quedarse 42 eventos sin dueno que no hay forma de adoptar.
+y salio la manana del 31, al quedarse 42 eventos sin dueno que no hay forma de adoptar (ya resuelto con
+`adopt_event`). La 172 es del mismo escritor y de la misma manana: una nota sin Gramps ID no se puede borrar
+despues.
 
 Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
 enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
@@ -1913,3 +1915,15 @@ y para que nadie las busque en el codigo del toolkit.
 **Coste.** S
 
 **Abierta**. Bloquea la auditoria diaria de evidencia: los 42 eventos no se pueden colocar sin recrearlos.
+
+## 172. Una nota creada sin Gramps ID no se puede borrar en una lista posterior
+
+**Que pasa.** Una nota que nace en un lote sin Gramps ID no se puede nombrar despues: las referencias de `gwt-apply` son un Gramps ID o `key:<key>`, nunca un handle, y la `key:` solo existe dentro de la lista que creo el objeto. Con `delete` el lote contesta `the tree has no Note <handle>`, porque busca por Gramps ID y no lo encuentra; con `detach` ni llega a buscar, porque el handle se rechaza antes con `is neither key:<key> nor a Gramps ID`. El escritor tuvo que borrarla en el mismo lote, con su `key:`, porque en el siguiente ya no habia forma de decir cual era.
+
+**Que haria falta.** Que `delete` (y `detach`) puedan nombrar el objeto por su handle cuando no tiene Gramps ID, por ejemplo `{"note": "handle:<hex>"}`, y que el informe del lote diga cuando algo que ha creado se queda sin Gramps ID. El handle no sirve para una lista que viaja a otro arbol, asi que la ayuda tiene que decir eso: es para deshacer algo que este mismo arbol creo, no para citar.
+
+**Como comprobarlo.** Una nota inventada con `gramps_id` vacio: hoy `delete` con su handle no la encuentra y el lote dice `the tree has no Note <handle>`, y `detach` la rechaza antes con `is neither key:<key> nor a Gramps ID`; con el arreglo se borra, y una nota que aun tiene dueno sigue siendo un conflicto.
+
+**Coste.** S
+
+**Abierta**. Bloquea deshacer en un lote posterior lo que creo un lote anterior.
