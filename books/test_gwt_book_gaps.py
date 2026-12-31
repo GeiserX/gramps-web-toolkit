@@ -354,10 +354,13 @@ def test_open_ended_range_from_is_not_single_missing_year():
     spans, other = G.declared_lacunae(book)
     assert spans == []
     assert other == [1812]
-    # closed range_from still works
+    # closed range_from works with or without filler words
     spans2, other2 = G.declared_lacunae({'first_year': 1800, 'last_year': 1850, 'remarks': 'missing from 1812 to 1820'})
     assert spans2 == [(1812, 1820)]
     assert other2 == []
+    spans3, other3 = G.declared_lacunae({'first_year': 1800, 'last_year': 1876, 'remarks': 'missing from the years 1812 to 1820'})
+    assert spans3 == [(1812, 1820)]
+    assert other3 == []
 
 
 def test_repair_stays_scoped_and_found_distinguishes_discovery_from_recovery():
@@ -369,6 +372,17 @@ def test_repair_stays_scoped_and_found_distinguishes_discovery_from_recovery():
 
     b3 = {'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing pages 1840 found'}
     assert G.declared_lacunae(b3) == ([], [1840])
+
+    # single declarations preserve denial words even when a pooled conjunction appears before the gap word
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'not yet missing 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'não há mais lacunas 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No gaps 1812-1815 but missing 1831-1835'}) == ([(1831, 1835)], [1812, 1815])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1812-1815 and not yet missing 1831-1835'}) == ([(1812, 1815)], [1831, 1835])
+
+
+def test_italian_elided_filler_reads_declared_gaps():
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': "lacuna dell'anno 1830"}) == ([(1830, 1830)], [])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': "lacuna nell'anno 1831"}) == ([(1831, 1831)], [])
 
 
 def test_catalan_cap_and_german_keinerlei_deny_gaps():

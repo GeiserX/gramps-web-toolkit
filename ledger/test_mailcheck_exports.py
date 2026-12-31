@@ -150,3 +150,19 @@ def test_equivalent_timestamps_merge_in_either_order_while_different_instants_co
     assert m_ba is not None and m_ba['date'] == '2026-12-01T15:30:00.000Z'
     assert M.merge_copies([a, c]) is not None
     assert M.merge_copies([a, d]) is None
+
+
+def test_three_copy_date_reconciliation_is_independent_of_copy_order(capsys):
+    import itertools
+    a = dict(SENT, date='2026-12-05T00:30:00+01:00')
+    b = dict(SENT, date='2026-12-04T23:30:00Z')
+    c = dict(SENT, date='2026-12-04')
+    bad = dict(SENT, date='2026-12-03')
+    for order in itertools.permutations((a, b, c)):
+        rows = M.due(list(order), ON)
+        assert len(rows) == 1
+        assert M.moment(rows[0]['date'])[1] == '2026-12-04T23:30:00'
+    assert not capsys.readouterr().err
+    for order in itertools.permutations((a, b, bad)):
+        assert M.due(list(order), ON) == []
+        assert 'conflicting exports' in capsys.readouterr().err

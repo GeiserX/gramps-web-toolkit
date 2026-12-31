@@ -250,11 +250,35 @@ def same_instant(a, b):
         return False
 
 
+def merge_dates(copies):
+    """Reconcile populated dates across copies in any order, keeping the most precise agreeing timestamp."""
+    timed, days = [], []
+    for mail in copies:
+        raw = mail.get('date')
+        if not cell(raw):
+            continue
+        day, time = exported_value('date', raw)
+        (timed if time else days).append((day, time, raw))
+    if not timed:
+        if len({day for day, _, _ in days}) > 1:
+            return None
+        return days[0][2]
+    ref_day, ref_time, _ = timed[0]
+    if any((day, time) != (ref_day, ref_time) and not same_instant(ref_time, time) for day, time, _ in timed[1:]):
+        return None
+    written_days = {day for day, _, _ in timed if day}
+    if any(day not in written_days for day, _, _ in days):
+        return None
+    return max(timed, key=lambda item: len(item[1]))[2]
+
+
 def merge_copies(copies):
     """Fill missing cells from other exports. Two different populated cells need review."""
     merged = copies[0].copy()
     for other in copies[1:]:
         for field in EXPORTED_FIELDS:
+            if field == 'date':
+                continue
             value = exported_value(field, other.get(field))
             if not value:
                 continue
@@ -262,19 +286,12 @@ def merge_copies(copies):
             if not current:
                 merged[field] = other[field]
             elif current != value:
-                if field != 'date':
-                    return None
-                current_day, current_time = current
-                day, time = value
-                if same_instant(current_time, time):
-                    if len(time) > len(current_time):
-                        merged.update(date=other['date'])
-                    continue
-                if not day or day != current_day or (time and current_time):
-                    return None
-                # A sheet day agrees with a timestamp on that written day. Keep the time for replies.
-                if time:
-                    merged['date'] = other['date']
+                return None
+    if any(cell(mail.get('date')) for mail in copies):
+        date = merge_dates(copies)
+        if date is None:
+            return None
+        merged['date'] = date
     return merged
 
 

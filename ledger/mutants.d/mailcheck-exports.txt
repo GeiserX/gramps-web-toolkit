@@ -10,8 +10,9 @@ gwt_mailcheck.py | len(found) == len(matches) and one_request(found) | one_reque
 gwt_mailcheck.py | if counts[key] > 1: | if False: | rows with the same fallback key share a calendar UID
 gwt_mailcheck.py | while key in used: | while False: | separate sends without a mailbox share a calendar UID
 gwt_mailcheck.py | day, instant = moment(value) | day, instant = parse_day(value), '' | timestamps conflict with sheet dates on the same day
-gwt_mailcheck.py | if not day or day != current_day or (time and current_time): | if not day or (time and current_time): | a different sheet day can overwrite the sent date
-gwt_mailcheck.py | if not day or day != current_day or (time and current_time): | if not day or day != current_day: | two distinct times on the same day merge
-gwt_mailcheck.py | merged['date'] = other['date'] | pass | a sheet read first loses the sending time
+gwt_mailcheck.py | if any(day not in written_days for day, _, _ in days): | if False: | a different sheet day can overwrite the sent date
+gwt_mailcheck.py | if any((day, time) != (ref_day, ref_time) and not same_instant(ref_time, time) for day, time, _ in timed[1:]): | if False: | two distinct times on the same day merge
+gwt_mailcheck.py | return max(timed, key=lambda item: len(item[1]))[2] | return days[0][2] if days else timed[0][2] | a sheet read first loses the sending time
 gwt_mailcheck.py | if account: | if False: | an account loses its stable UID when another mailbox records a reply
-gwt_mailcheck.py | if same_instant(current_time, time): | if False: | equivalent timestamps with trailing zeros conflict
+gwt_mailcheck.py | and not same_instant(ref_time, time) |  | equivalent timestamps with trailing zeros conflict
+gwt_mailcheck.py | written_days = {day for day, _, _ in timed if day} | written_days = {ref_day} if ref_day else set() | date reconciliation with equivalent zoned timestamps depends on copy order

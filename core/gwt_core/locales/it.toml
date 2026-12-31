@@ -68,7 +68,7 @@ not_missing = ["non", "senza", "nessun", "nessuna", "nessuno", "restaurato", "re
 after_not_missing = []
 clause_join = ["ma", "però"]
 filler = [
-  "il", "lo", "la", "i", "gli", "le", "l", "del", "della", "dei", "degli", "delle", "nel", "nella", "nei", "negli",
+  "il", "lo", "la", "i", "gli", "le", "l", "del", "dell", "della", "dei", "degli", "delle", "nel", "nell", "nella", "nei", "negli",
   "nelle", "in", "anno", "anni", "registro", "registri", "libro", "libri", "volume", "volumi", "atto", "atti",
   "pagina", "pagine", "foglio", "fogli",
 ]

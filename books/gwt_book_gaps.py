@@ -46,7 +46,7 @@ SPAN = re.compile(rf'(?<!\d)({YEAR})(?:\s*(?:{DASH}|{either(vocabulary("range_to
 # means that the years may date something else, so they stay covered; range_from opens only a two-year range
 FILLER = rf'\b{either([*vocabulary("filler"), *kind_words()])}\b'
 RANGE_FROM = rf'\b{either(vocabulary("range_from"))}\b'
-ITEM = rf'(?:{RANGE_FROM}\s+{RANGE}|{SPAN.pattern})'
+ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{RANGE}|{SPAN.pattern})'
 BETWEEN = re.compile('|'.join(
     rf'\b{either([Q.fold(a)])}\s+(?:{FILLER}\s+)*({YEAR})\s*(?:{DASH}|\b{either([Q.fold(b)])}\b)\s*(?:{FILLER}\s+)*({YEAR})\b'
     for code in LOCALES for a, b in load_locale(code)['books']['between']))
@@ -128,13 +128,13 @@ def gaps_between(covered, lo, hi):
     return out
 
 
-def denied(text, clause):
+def denied(text, clause, prev_end=None):
     """True when a denial or repair word in the same clause says nothing is missing («no known gaps 1830-1840»,
     «restored missing pages 1840») or that it was recovered after the fact («missing pages 1840 found»). A conjunction
     between two declarations splits what belongs to the first from what belongs to the second."""
     before = CLAUSE_END.split(text[:clause.start()])[-1]
-    if CLAUSE_JOIN.search(before):
-        before = CLAUSE_JOIN.split(before)[-1]
+    if prev_end is not None and prev_end == clause.start() - len(before) and CLAUSE_JOIN.search(before):
+        before = CLAUSE_JOIN.split(before, 1)[-1]
     after = CLAUSE_END.split(text[clause.end():])[0]
     other = LACUNA.search(text, clause.end())
     if other and other.start() < clause.end() + len(after):
@@ -149,8 +149,11 @@ def declared_lacunae(book):
     remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}")
     spans = []
     text = BETWEEN.sub(lambda m: '-'.join(filter(None, m.groups())), remarks)
+    prev_end = None
     for clause in LACUNA.finditer(text):
-        if denied(text, clause):
+        skip = denied(text, clause, prev_end)
+        prev_end = clause.end()
+        if skip:
             continue
         for first, last in SPAN.findall(clause['years']):
             lo, hi = int(first), int(first[:4 - len(last)] + last)
