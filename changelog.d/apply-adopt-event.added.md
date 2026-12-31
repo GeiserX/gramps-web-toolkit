@@ -1,0 +1,1 @@
+`gwt-apply adopt_event`: gives an owner to an event the tree already has and nobody lists (a write whose answer was lost leaves one behind), with the event keeping its Gramps ID, date, place, citations and notes; the person's birth or death pointer follows the adopted `Primary` event, and an event another person or family already lists is a conflict that names the owner.

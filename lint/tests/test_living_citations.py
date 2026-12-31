@@ -302,3 +302,12 @@ def test_update_note_follows_attachments_added_by_the_same_list():
          "set": {"text": "She says «I was born at home»."}},
     ]
     assert_reached(found(ops_new, t), "citation C1")
+
+
+def test_adopt_event_owner_reaches_citation_quotes():
+    # an event the writer left with no owner becomes the living I10's: a citation on it reaches him
+    t = tree()
+    t.handles["Event"]["hE41"]["citation_list"] = ["hC1"]
+    ad = {"op": "adopt_event", "key": "ad", "event": "E41", "person": "I10"}
+    got = found([ad, transcript({"citation": "C1"})], t)
+    assert any(c == "living-quote" and k == "t" and "citation C1, which reaches I10" in m for c, k, m in got)

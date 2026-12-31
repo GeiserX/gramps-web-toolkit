@@ -1,0 +1,8 @@
+# adopt_event: an event nobody owns gets an owner. Each row must make a test fail.
+gwt_apply/ops.py | if bool(op.get("person")) == bool(op.get("family")): | if not op.get("person"): | a person and a family together are refused
+gwt_apply/ops.py | if op.get("role") not in (None, want): | if False: | only the role that owns the event is accepted
+gwt_apply/ops.py | role = op.get("role") or ("Primary" if cls == "Person" else "Family") | role = op.get("role") or "Primary" | a family's own event takes the Family role
+gwt_apply/ops.py | others = sorted((c, h) for c, h in self._referrers("Event", handle) if c in ("person", "family")) | others = [] | an event another person or family lists is a conflict
+gwt_apply/ops.py | if mine[0].get("role") == role: | if False: | a rerun that finds the owner holding it is a skip
+gwt_apply/ops.py | if owner.get(index_key, -1) == -1:  # the pointer that had nothing points at the new reference | if False:  # the pointer | the birth pointer follows the adopted event
+gwt_apply/ops.py | if str(ev.get("type") or "") == etype: | if False: | a second Primary birth is a conflict

@@ -474,3 +474,25 @@ def test_quarantine_still_flags_a_new_person_with_the_name_of_one_the_list_merge
                                "surname": "Prieto Gil"}) + "\n")
     code, codes, _ = lint(str(f), "quarantine")
     assert code == 1 and codes == {"quarantine-namesake": ["q-again"]}
+
+
+def test_living_judges_an_event_adopted_by_someone_who_may_be_living():
+    # E81 is a birth on 1925-05-01 at P1; an event of the tree adopted by I10 (born 1990, no death) puts that
+    # date and place on her, exactly as moving it onto her would
+    ops = [{"op": "adopt_event", "key": "ad", "event": "E81", "person": "I10"},
+           {"op": "adopt_event", "key": "ad-ok", "event": "E82", "person": "I4"}]
+    ctx = F.Context([dict(o, _line=1) for o in ops], F.Tree.load(TREE), {"living": {"this_year": 2026}})
+    found = T.Living().check(ctx)
+    assert [(f.code, f.key) for f in found] == [("living-date", "ad"), ("living-place", "ad")]
+    assert "exact date 1925-05-01 for I10" in found[0].message and "place P1 for I10" in found[1].message
+
+
+def test_protect_catches_an_event_adopted_by_a_protected_person():
+    # I10 is the protected person of the fixture; an event of the tree adopted by her adds an event to her
+    ops = [{"op": "adopt_event", "key": "ad", "event": "E81", "person": "I10"},
+           {"op": "adopt_event", "key": "ad-ok", "event": "E82", "person": "I4"}]
+    ctx = F.Context([dict(o, _line=1) for o in ops], F.Tree.load(TREE),
+                    {"protect": {"ids": ["I10"], "locales": ["en", "es"]}})
+    found = T.Protect().check(ctx)
+    assert [(f.code, f.key) for f in found] == [("protect-event", "ad")]
+    assert "adds an event to protected" in found[0].message

@@ -246,6 +246,7 @@ DESCRIBERS = {
     "remove_tag": lambda op, c: f"{'Quita la etiqueta' if c.lang == 'es' else 'Removes the tag'} {op.get('name')} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "remove_alternate_name": lambda op, c: f"{'Quita el nombre alternativo' if c.lang == 'es' else 'Removes the alternate name'} {_alt_name(op)} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "link_event": lambda op, c: f"{'Vincula' if c.lang == 'es' else 'Links'} {c.w['event']} {c.ref(op['event'])} {'a' if c.lang == 'es' else 'to'} {c.w['person']} {c.ref(op['person'])} ({op.get('role')})",
+    "adopt_event": lambda op, c: f"{'Adopta' if c.lang == 'es' else 'Adopts'} {c.w['event']} {c.ref(op['event'])} {'en' if c.lang == 'es' else 'into'} {c.w['person' if op.get('person') else 'family']} {c.ref(op.get('person') or op.get('family'))}",
     "link_repository": lambda op, c: f"{'Vincula' if c.lang == 'es' else 'Links'} {c.w['source']} {c.ref(op['source'])} {'a' if c.lang == 'es' else 'to'} {c.w['repository']} {c.ref(op['repository'])}",
     "merge_person": _merge("person"),
     "merge_family": _merge("family"),

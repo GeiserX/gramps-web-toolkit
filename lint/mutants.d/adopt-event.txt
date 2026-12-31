@@ -1,0 +1,4 @@
+# adopt_event gives an event an owner: the living and protect rules must see it. Each row must make a test fail.
+gwt_lint/rules_tree.py | if eh and who[1]: | if False: | an adopted event's citations reach its new owner
+gwt_lint/rules_tree.py | if kind in ("move_event", "adopt_event"):  # an event of the tree: say its date and place as written | if kind == "move_event":  # an event of the tree | the date and place of an adopted event are judged
+gwt_lint/rules_tree.py | if kind in ("add_event", "move_event", "adopt_event"): | if kind in ("add_event", "move_event"): | an event adopted by a protected person is a finding

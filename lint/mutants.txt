@@ -12,7 +12,7 @@ gwt_lint/rules_tree.py | for side, rel in (("father", "frel"), ("mother", "mrel"
 gwt_lint/rules_tree.py | reach[s] = f"{path} > spouse {view.gid(s)}" | pass | the spouse of a blood relative is in scope
 gwt_lint/rules_tree.py | return reach, fams | return {h: "" for h in view.people}, fams | a person outside the blood line and its spouses is scope-out
 gwt_lint/rules_tree.py | if unknown is not None: | if False: | a reference neither the snapshot nor the list has is scope-unknown
-gwt_lint/rules_tree.py | if kind in ("add_event", "move_event"): | if False: | an event added to a protected person is protect-event
+gwt_lint/rules_tree.py | if kind in ("add_event", "move_event", "adopt_event"): | if False: | an event added to a protected person is protect-event
 gwt_lint/rules_tree.py | code = "protect-date" if "date" in s else | code = "protect-event" if "date" in s else | a date change on a protected person's event is protect-date
 gwt_lint/rules_tree.py | elif kind in ("link_child", "unlink_child", "add_family", "update_child_ref"): | elif False: | a family link to a protected person is protect-link
 gwt_lint/rules_tree.py | for who in (w for cls, ref in targets for w in hit(cls, ref)): | for who in (): | an attachment to a protected person is protect-attach
@@ -51,7 +51,7 @@ gwt_lint/cli.py | return _fail(args, f"{type(e).__name__}: {e}") | raise | an un
 gwt_lint/cli.py | if getattr(args, "json", False): | if False: | --json prints an input error as JSON on stdout too
 gwt_lint/framework.py | "children": "Person", "media": "Media"} | "children": "Person", "media": "Media", "namesake_of": "Person", "new_couple_of": "Family"} | the namesakes an op says it is not are not people or families it touches
 gwt_lint/rules_tree.py | elif kind in UPDATED or kind in MERGED: | elif False: | an update or merge of a protected person is protect-update
-gwt_lint/rules_tree.py | if kind in ("add_event", "update_event", "move_event"): | if kind in ("add_event", "update_event"): | an event moved onto someone who may be living is judged like a new one
+gwt_lint/rules_tree.py | if kind in ("add_event", "update_event", "move_event", "adopt_event"): | if kind in ("add_event", "update_event"): | an event moved onto someone who may be living is judged like a new one
 gwt_lint/rules_tree.py | return bool((text.get("dateval") or [0])[0]) | return False | a moved event's exact date in the snapshot counts
 gwt_lint/framework.py | "add_citation": ("page",), | "add_citation": (), | a citation page is new text the living, protect and count rules read
 gwt_lint/framework.py | if before.status == "nothing": | if False: | --prove fails a rule that has nothing to check under your own settings

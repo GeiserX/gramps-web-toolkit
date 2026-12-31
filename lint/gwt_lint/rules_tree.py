@@ -273,9 +273,9 @@ class Protect(Rule):
 
         for op in ctx.ops:
             kind = op["op"]
-            if kind in ("add_event", "move_event"):
-                owners = [("Person", op.get("person")), ("Family", op.get("family"))] if kind == "add_event" \
-                    else attach_targets({"to": op.get("to")})
+            if kind in ("add_event", "move_event", "adopt_event"):
+                owners = [("Person", op.get("person")), ("Family", op.get("family"))] \
+                    if kind in ("add_event", "adopt_event") else attach_targets({"to": op.get("to")})
                 for who in (w for cls, ref in owners if ref for w in hit(cls, ref)):
                     out.append(self.finding("protect-event", op, f"adds an event to protected {who}"))
             elif kind == "update_event":
@@ -372,6 +372,11 @@ class _Citers:
                 eh = _stored_or_made(view, "Event", op.get("event"))
                 if eh and op.get("person"):
                     self.extra_owners.setdefault(eh, []).append(("Person", op["person"]))
+            elif kind == "adopt_event":
+                eh = _stored_or_made(view, "Event", op.get("event"))
+                who = ("Person", op.get("person")) if op.get("person") else ("Family", op.get("family"))
+                if eh and who[1]:
+                    self.extra_owners.setdefault(eh, []).append(who)
             elif kind == "move_event":
                 eh = _stored_or_made(view, "Event", op.get("event"))
                 dsts = attach_targets({"to": op.get("to")})
@@ -484,9 +489,11 @@ class Living(Rule):
         for op in ctx.ops:
             kind = op["op"]
             s = op.get("set") if isinstance(op.get("set"), dict) else {}
-            if kind in ("add_event", "update_event", "move_event"):
-                ev = view.events.get(view.resolve(op.get("event"), "Event")) or {} if kind == "move_event" else {}
-                owners = [("Person", op.get("person")), ("Family", op.get("family"))] if kind == "add_event" \
+            if kind in ("add_event", "update_event", "move_event", "adopt_event"):
+                ev = view.events.get(view.resolve(op.get("event"), "Event")) or {} \
+                    if kind in ("move_event", "adopt_event") else {}
+                owners = [("Person", op.get("person")), ("Family", op.get("family"))] \
+                    if kind in ("add_event", "adopt_event") \
                     else attach_targets({"to": op.get("to")}) if kind == "move_event" else [("Event", op.get("event"))]
                 who = alive([(c, r) for c, r in owners if isinstance(r, str)])
                 date = op.get("date") if kind == "add_event" else s.get("date") if kind == "update_event" \
@@ -495,7 +502,7 @@ class Living(Rule):
                     else ev.get("place")
                 etype = op.get("type") if kind == "add_event" else s.get("type") if kind == "update_event" \
                     else text_of(ev.get("type"))
-                if kind == "move_event":  # a moved event's date and place come from the snapshot: say them as written
+                if kind in ("move_event", "adopt_event"):  # an event of the tree: say its date and place as written
                     shown_date, shown_place = _ymd(date), (view.tree.handles["Place"].get(place) or {}).get("gramps_id")
                 else:
                     shown_date, shown_place = date, place

@@ -48,6 +48,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "detach": ({"target", "object"}, {"expect"}),
     "fix_ref": ({"target", "list", "handle"}, {"expect"}),
     "link_event": ({"person", "event", "role"}, set()),
+    "adopt_event": ({"event"}, {"person", "family", "role"}),
     "set_vital_pointer": ({"person", "vital", "event"}, set()),
     "add_event": ({"type"}, {"person", "family", "role", "date", "place", "description", "gramps_id"}),
     "add_family": (set(), {"father", "mother", "children", "type", "gramps_id", "allow_new_couple", "new_couple_reason",
@@ -588,6 +589,13 @@ def validate(ops: list[dict]) -> list[str]:
                     raise ValueError("role is a non-empty text, such as Witness")
                 if op["role"] in ("Primary", "Family"):
                     raise ValueError(f"{op['role']} is the role of the event's own person or family: use add_event")
+            if name == "adopt_event":
+                if bool(op.get("person")) == bool(op.get("family")):
+                    raise ValueError("adopt_event needs exactly one of person or family")
+                want = "Primary" if op.get("person") else "Family"
+                if op.get("role") not in (None, want):
+                    raise ValueError(f"adopt_event gives the event an owner, so the role is {want}; "
+                                     f"{op['role']!r} is a role for link_event")
 
             if name == "add_tag" and not (isinstance(op["name"], str) and op["name"].strip()):
                 raise ValueError("name is the non-empty name of the tag")
@@ -1821,6 +1829,56 @@ class Applier:
         before = copy.deepcopy(person)
         person["event_ref_list"] = [*refs, {"_class": "EventRef", "ref": event["handle"], "role": op["role"]}]
         self.save(before, person)
+
+    def _arriving_vital(self, owner: dict, old: list, index_key: str) -> None:
+        """The rule `add_event` and `move_event` keep for a Primary birth or death, for an event that arrives from
+        elsewhere: one of each on the person, and a pointer that had nothing points at the new reference, which is
+        appended last."""
+        etype = next(t for t, k in SINGLE_VITAL.items() if k == index_key)
+        for ev in self.c.get_many("Event", [r["ref"] for r in old if r.get("role") == "Primary" and r.get("ref")]):
+            if str(ev.get("type") or "") == etype:
+                raise Conflict(f"Person {self.label(owner)} already has a Primary {etype} (Event "
+                               f"{self.label(ev)}); merge the two with merge_event, or move that one off first")
+        if owner.get(index_key, -1) == -1:  # the pointer that had nothing points at the new reference
+            owner[index_key] = len(old)
+
+    def adopt_event(self, op):
+        """An event the tree already has and nobody owns is given an owner: the event reference on that person or
+        family, in the role that makes it theirs (Primary for a person, Family for a family). The event keeps its
+        Gramps ID, its date, place, citations and notes, and is never edited: only the owner's own list changes.
+        An event another person or family already lists is a conflict, because an event with an owner is
+        move_event's or link_event's job, not this one's. A person whose birth_ref_index or death_ref_index was -1
+        points it at the adopted Primary event, and a second Primary birth or death is a conflict, the same rules as
+        add_event."""
+        handle = self.resolve("Event", op["event"])
+        event = self.c.get("Event", handle) or {}
+        cls = "Person" if op.get("person") else "Family"
+        owner = self.obj(cls, op.get("person") or op.get("family"))
+        owner.setdefault("_class", cls)
+        role = op.get("role") or ("Primary" if cls == "Person" else "Family")
+        what = f"Event {op['event']}"
+        mine = [r for r in owner.get("event_ref_list") or [] if r.get("ref") == handle]
+        if mine:
+            if mine[0].get("role") == role:
+                self.actions.append(f"skip: {cls} {self.label(owner)} already has {what} as {role}")
+                return
+            raise Conflict(f"{cls} {self.label(owner)} already has {what} in the role {mine[0].get('role')!r}; "
+                           "not changed")
+        others = sorted((c, h) for c, h in self._referrers("Event", handle) if c in ("person", "family"))
+        if others:
+            names = []
+            for c, h in others:
+                obj = self.c.get("Person" if c == "person" else "Family", h) or {}
+                names.append(f"{c.capitalize()} {self.label(obj)}")
+            raise Conflict(f"{what} is already on {', '.join(names)}: adopt_event gives an owner to an event nobody "
+                           "has; move_event or unlink_event it first")
+        before, old = copy.deepcopy(owner), list(owner.get("event_ref_list") or [])
+        owner["event_ref_list"] = [*old, {"_class": "EventRef", "ref": handle, "role": role}]
+        index_key = SINGLE_VITAL.get(str(event.get("type")))
+        if cls == "Person" and index_key and role == "Primary":
+            self._arriving_vital(owner, old, index_key)
+        self.save(before, owner)
+        self.actions.append(f"{what} adopted by {cls} {self.label(owner)} as {role}")
 
     def set_vital_pointer(self, op):
         """Point a person's birth_ref_index or death_ref_index at an event the person already lists as Primary,
