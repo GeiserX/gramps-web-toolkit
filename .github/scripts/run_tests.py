@@ -335,7 +335,7 @@ def scoped_rows(rows, wanted):
 def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
     total = killed = skipped = offset = 0
     problems = row_problems(pkgs)
-    if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
+    if problems:  # a row that cannot apply fails the run now, not after the mutants before it
         for p in problems:
             print(f"FAIL {p}", flush=True)
         print(f"{len(problems)} mutants rows cannot apply; no mutant was run")
