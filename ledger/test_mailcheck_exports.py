@@ -1,0 +1,98 @@
+"""Overlapping sent exports in the follow-up and reply reports."""
+import datetime
+import json
+
+import gwt_mailcheck as M
+
+
+SENT = dict(account='box-a', id='m1', to='desk@example.test', subject='Register Q',
+            date='2026-12-01', followup='2026-12-10')
+ANSWER = {'from': SENT['to'], 'subject': 'Re: Register Q', 'date': '2026-12-06', 'id': 'a1'}
+ON = datetime.date(2026, 12, 15)
+
+
+def test_duplicate_exports_have_one_reminder_and_one_answer(tmp_path, capsys):
+    sheet, export, inbox = (tmp_path / name for name in ('sent.tsv', 'sent.json', 'inbox.json'))
+    sheet.write_text('cuenta\tid_gmail\tdestino\tasunto\tfecha\tseguimiento\trespuesta\n'
+                     'box-a\tm1\tdesk@example.test\tRegister Q\t01/12/2026\t10/12/2026\t\n')
+    export.write_text(json.dumps([dict(SENT, label='first'), dict(SENT, label='extra', reply=None)]))
+    inbox.write_text(json.dumps([ANSWER]))
+    for a, b in ((sheet, export), (export, sheet)):
+        files = ['--sent', str(a), '--sent', str(b)]
+        for args, expected in [(['due', '--all'], '\tm1\tRegister Q'),
+                               (['due', '--all', '--group'], '# desk@example.test (1)'),
+                               (['due', '--all', '--ics'], 'UID:m1-followup@gwt-mailcheck'),
+                               (['replies', '--inbox', str(inbox)], 'm1\tdesk@example.test\tRegister Q\t2026-12-06\ta1')]:
+            assert M.main([*args, *files]) == 0
+            out, err = capsys.readouterr()
+            assert not err
+            assert out.count(expected) == 1
+            if '--ics' in args:
+                assert out.count('BEGIN:VEVENT') == 1
+
+
+def test_one_recorded_reply_closes_every_copy_in_either_order(capsys):
+    open_row = dict(SENT, reply=' ')
+    closed = dict(SENT, reply='2026-12-06', note='extra')
+    for rows in ([open_row, closed], [closed, open_row]):
+        assert M.due(rows, ON) == []
+        assert M.replies(rows, [ANSWER]) == []
+    assert not capsys.readouterr().err
+    assert open_row['reply'] == ' '
+
+
+def test_complementary_copies_keep_the_sender_thread_and_chronology(capsys):
+    sparse = dict(SENT, date='', thread='t1')
+    dated = dict(SENT, date='2026-12-01T12:00:00Z', followup='', **{'from': 'box@example.test'})
+    own = dict(ANSWER, id='m1', thread='t1', **{'from': 'box@example.test'})
+    early = dict(ANSWER, date='2026-12-01T11:59:59Z')
+    reply = dict(ANSWER, thread='t1', subject='Different', **{'from': 'other@example.test'})
+    for rows in ([sparse, dated], [dated, sparse]):
+        [merged] = M.due(rows, ON)
+        assert merged['date'] == dated['date']
+        assert merged['followup'] == SENT['followup']
+        assert M.replies(rows, [early, own, reply]) == [(merged, reply)]
+    assert not capsys.readouterr().err
+
+
+def test_conflicts_are_reported_once_and_never_clear_another_request(tmp_path, capsys):
+    other = dict(SENT, id='m2', thread='t1')
+    conflict = dict(SENT, thread='t2', to='other@example.test', reply='2026-12-06')
+    original = dict(SENT, thread='t1')
+    for copies in ([original, conflict], [conflict, original]):
+        rows = [*copies, original, other]
+        assert M.due(rows, ON) == [other]
+        assert M.replies(copies, [ANSWER]) == []
+        clear, unclear = M.attribute(rows, [ANSWER])
+        assert clear == []
+        assert unclear == [(ANSWER, [other])]
+        err = capsys.readouterr().err
+        assert err.count("conflicting exports for account 'box-a', message 'm1'") == 3
+    path = tmp_path / 'conflicts.json'
+    path.write_text(json.dumps(copies))
+    for cmd in ('check', 'row'):
+        assert M.main([cmd, '--sent', str(path), '--to', SENT['to'], '--subject', SENT['subject']]) == 1
+
+
+def test_distinct_sends_and_uncertain_identities_stay_separate(capsys):
+    for pair in ([SENT, dict(SENT, account='box-b')], [SENT, dict(SENT, id='m2')]):
+        assert M.due(pair, ON) == pair
+    for field in ('account', 'id'):
+        for value in (None, '', ' ', ' padded', 1, ['x']):
+            row = dict(SENT, **{field: value})
+            assert M.due([row, row.copy()], ON) == [row, row]
+    assert not capsys.readouterr().err
+
+
+def test_calendar_uids_distinguish_accounts_and_unscoped_rows(capsys):
+    rows = [SENT, dict(SENT, account='box-b', subject='Register B'),
+            dict(SENT, account=''), dict(SENT, account=''), dict(SENT, id=None), dict(SENT, id=None)]
+
+    def uids(items):
+        M.print_ics(M.due(items, ON), datetime.datetime(2026, 12, 15))
+        lines = capsys.readouterr().out.replace('\r\n ', '').splitlines()
+        return [line for line in lines if line.startswith('UID:')]
+
+    keys = uids(rows)
+    assert len(set(keys)) == len(rows)
+    assert uids(rows[::-1])[-2:] == keys[:2][::-1]

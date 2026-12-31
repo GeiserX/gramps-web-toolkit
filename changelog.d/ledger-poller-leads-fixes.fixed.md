@@ -1,0 +1,1 @@
+`gwt-mailcheck` merges duplicate sent messages, flags conflicting copies and gives each reminder a distinct calendar ID. `gwt-spanish-poller` rejects invalid search periods and timeouts with one error line. The Chilean civil registry catalogue lists separate links for birth, marriage and death certificates.

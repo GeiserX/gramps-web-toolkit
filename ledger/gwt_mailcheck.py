@@ -62,6 +62,7 @@ import json
 import re
 import sys
 import unicodedata
+from collections import Counter
 from email.utils import parsedate_to_datetime
 
 COLUMNS = {'destino': 'to', 'to': 'to', 'asunto': 'subject', 'subject': 'subject', 'id_gmail': 'id', 'id': 'id',
@@ -69,6 +70,7 @@ COLUMNS = {'destino': 'to', 'to': 'to', 'asunto': 'subject', 'subject': 'subject
            'respuesta': 'reply', 'reply': 'reply', 'de': 'from', 'from': 'from', 'hilo': 'thread',
            'thread': 'thread', 'tema': 'topic', 'topic': 'topic', 'referencia': 'ref', 'ref': 'ref',
            'reference': 'ref', 'cuenta': 'account', 'account': 'account'}
+EXPORTED_FIELDS = frozenset(COLUMNS.values())
 FREE_MAIL = {'gmail.com', 'googlemail.com', 'outlook.com', 'outlook.es', 'hotmail.com', 'hotmail.es', 'yahoo.com',
              'yahoo.es', 'icloud.com', 'live.com', 'proton.me', 'protonmail.com'}
 SUBJECT_PREFIX = re.compile(r'^(?:(?:re|rv|fw|fwd|enc)\s*:\s*)+', re.I)
@@ -217,10 +219,68 @@ def parse_day(text):
     return None
 
 
+def sent_identity(mail):
+    """A message id identifies one send within a known mailbox."""
+    key = mail.get('account'), mail.get('id')
+    if all(isinstance(v, str) and v and v == v.strip() for v in key):
+        return key
+    return None
+
+
+def exported_value(field, value):
+    """Compare sheet dates and recipient lists in either export format."""
+    if field in ('to', 'from'):
+        return addresses(value)
+    if field in ('date', 'followup', 'reply'):
+        return parse_day(value) or cell(value)
+    return cell(value)
+
+
+def merge_copies(copies):
+    """Fill missing cells from other exports. Two different populated cells need review."""
+    merged = copies[0].copy()
+    for other in copies[1:]:
+        for field in EXPORTED_FIELDS:
+            value = exported_value(field, other.get(field))
+            if not value:
+                continue
+            current = exported_value(field, merged.get(field))
+            if not current:
+                merged[field] = other[field]
+            elif current != value:
+                return None
+    return merged
+
+
+def reconcile_sent(sent):
+    """Keep first appearance order. Conflicting variants still count when deciding what an inbox mail answers."""
+    groups = {}
+    for index, mail in enumerate(sent):
+        groups.setdefault(sent_identity(mail) or index, []).append(mail)
+    rows, conflicts = [], set()
+    for key, copies in groups.items():
+        if len(copies) == 1:
+            rows.append(copies[0])
+            continue
+        merged = merge_copies(copies)
+        if merged is not None:
+            rows.append(merged)
+        else:
+            account, message_id = key
+            sys.stderr.write(f"gwt-mailcheck: conflicting exports for account {account!r}, message {message_id!r}. "
+                             "Check the sent rows before following up.\n")
+            conflicts.add(key)
+            rows.extend(copies)
+    return rows, conflicts
+
+
 def due(sent, on, every=False):
     """Rows with a follow-up date up to `on` (any date with every) and no reply, oldest date first."""
+    sent, conflicts = reconcile_sent(sent)
     rows = []
     for mail in sent:
+        if sent_identity(mail) in conflicts:
+            continue
         day = parse_day(mail.get('followup'))
         if day is None and str(mail.get('followup', '')).strip():  # never skipped without a word
             sys.stderr.write(f"gwt-mailcheck: {mail.get('id', '') or mail.get('to', '')}: follow-up date "
@@ -433,10 +493,12 @@ def one_request(mails):
 def attribute(sent, inbox):
     """(clear, unclear). clear: (sent mail, its first inbox mail) for every sent row with no reply recorded yet.
     unclear: (inbox mail, the sent rows it may answer) when those are several requests, one at least unanswered."""
+    sent, conflicts = reconcile_sent(sent)
     first, unclear = {}, []
     for incoming in inbox:
-        found = candidates(sent, incoming)
-        if one_request(found):
+        matches = candidates(sent, incoming)
+        found = [m for m in matches if sent_identity(m) not in conflicts]
+        if len(found) == len(matches) and one_request(found):
             for mail in found:
                 first.setdefault(id(mail), incoming)
         elif any(not str(m.get('reply') or '').strip() for m in found):
@@ -557,19 +619,24 @@ def ics_fold(line):
     return '\r\n '.join(out)
 
 
-def ics_event(mail, stamp):
-    day = parse_day(mail.get('followup'))
+def ics_key(mail):
     mail_id = str(mail.get('id') or '').strip()  # a null id is no id
     # Without an id, the UID comes from what the sent mail was (to, subject, day sent), never from the follow-up
     # date: a rescheduled follow-up stays the same calendar event.
     sent = parse_day(mail.get('date')) or str(mail.get('date') or '').strip()  # 01/12/2026 and 2026-12-01 are one day
-    key = mail_id or hashlib.sha256(
+    return mail_id or hashlib.sha256(
         f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:16]
+
+
+def ics_event(mail, stamp, key=None):
+    if key is None:
+        key = ics_key(mail)
+    day = parse_day(mail.get('followup'))
     summary = cell(f"Seguimiento: {mail.get('to', '')} - {mail.get('subject', '')}")
     lines = ['BEGIN:VEVENT', f'UID:{key}-followup@gwt-mailcheck', f'DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}',
              f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}',
              f'SUMMARY:{ics_text(summary)}']
-    if mail_id:
+    if cell(mail.get('id')):
         lines.append(f"DESCRIPTION:{ics_text('Gmail id ' + cell(mail['id']))}")
     lines.append('END:VEVENT')
     return lines
@@ -578,8 +645,21 @@ def ics_event(mail, stamp):
 def print_ics(mails, stamp):
     """The follow-ups as an iCalendar file to import into a calendar: one all-day event each."""
     lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//gwt-mailcheck//follow-ups//EN']
-    for mail in mails:
-        lines += ics_event(mail, stamp)
+    mails = list(mails)
+    keys = [ics_key(mail) for mail in mails]
+    counts = Counter(keys)
+    used = set(keys)
+    for mail, key in zip(mails, keys):
+        if counts[key] > 1:
+            # Keep distinct mailboxes stable across export order. Even unscoped rows need separate events.
+            account = cell(mail.get('account'))
+            base = key + '-' + hashlib.sha256(account.encode('utf-8')).hexdigest()[:16]
+            key, n = base, 1
+            while key in used:
+                n += 1
+                key = f'{base}-{n}'
+            used.add(key)
+        lines += ics_event(mail, stamp, key)
     lines.append('END:VCALENDAR')
     sys.stdout.write(''.join(ics_fold(line) + '\r\n' for line in lines))
 

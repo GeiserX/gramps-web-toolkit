@@ -1,0 +1,11 @@
+gwt_mailcheck.py | v and v == v.strip() for v in key | v for v in key | padded identifiers merge unrelated rows
+gwt_mailcheck.py | sent_identity(mail) or index | sent_identity(mail) or 0 | missing identities collapse separate sends
+gwt_mailcheck.py | for field in EXPORTED_FIELDS: | for field in other: | an extra JSON key creates a false conflict
+gwt_mailcheck.py | merged[field] = other[field] | pass | a later copy cannot close a pending request
+gwt_mailcheck.py | elif current != value: | elif False: | disagreements disappear without warning
+gwt_mailcheck.py | rows.append(merged) | rows.extend(copies) | duplicate copies produce duplicate reminders
+gwt_mailcheck.py | if sent_identity(mail) in conflicts: | if False: | conflicting sends appear in follow-ups
+gwt_mailcheck.py | if sent_identity(m) not in conflicts] | ] | a conflicting copy appears in the reply report
+gwt_mailcheck.py | len(found) == len(matches) and one_request(found) | one_request(found) | a competing conflicting copy lets another send claim its answer
+gwt_mailcheck.py | if counts[key] > 1: | if False: | two mailboxes with the same message id share a calendar UID
+gwt_mailcheck.py | while key in used: | while False: | separate sends without a mailbox share a calendar UID

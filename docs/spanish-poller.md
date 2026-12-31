@@ -71,6 +71,11 @@ Keep the config, the state and the certificates outside this repo.
 | `sede_days`, `sede_slice_days` | 180, 30 | Number of local calendar days including today, and days per slice. Clock changes do not skip or repeat a day. A slice the sede calls too big is split in half. |
 | `timeout_minutes` | 25 | Per person. Past it the browser is closed and the run fails. |
 
+Set `sede_days`, `sede_slice_days` and `timeout_minutes` to positive whole numbers or omit them to use the defaults.
+The poller accepts decimal digits in quotes and caps each slice at 366 days.
+Zero, fractions, empty strings, `null` and booleans cause a configuration error.
+If the poller cannot read or validate the file, it names the file and the problem on stderr and exits with code 2.
+
 ### `chrome` mode needs a certificate policy
 
 Headless Chrome cannot show the certificate chooser, so tell it which certificate to send to each Cl@ve host with the `AutoSelectCertificateForUrls` policy. On macOS (replace the CN with the certificate's subject):

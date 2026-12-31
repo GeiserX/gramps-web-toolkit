@@ -63,7 +63,7 @@ A source that forbids scripts stays in the catalogue as `access` `browser`, so a
 
 ## Countries
 
-For how to order copies and visit the archives in Chile, see [Finding church and civil registers](finding-registers.md#chile-church-civil-and-notarial-records).
+The catalogue has 205 rows. For how to order copies and visit the archives in Chile, see [Finding church and civil registers](finding-registers.md#chile-church-civil-and-notarial-records).
 
 | code | country | rows |
 |---|---|---|
@@ -79,7 +79,7 @@ For how to order copies and visit the archives in Chile, see [Finding church and
 | `by` | Belarus | 1 |
 | `ca` | Canada | 6 |
 | `ch` | Switzerland | 3 |
-| `cl` | Chile | 5 |
+| `cl` | Chile | 7 |
 | `cn` | China | 1 |
 | `co` | Colombia | 1 |
 | `cr` | Costa Rica | 1 |
