@@ -325,6 +325,25 @@ def test_a_boolean_that_asks_for_an_output_is_a_write_only_when_it_is_true(catal
     assert gwt_mcp.is_write(entry, {"agent_json": False}) is False
 
 
+def test_the_doubt_command_is_a_file_command_that_confines_its_crop(catalogue):
+    """doubt lee una imagen local y escribe el recorte de --box: ni red, ni salida sin permiso."""
+    entry = catalogue["fetch_doubt"]
+    assert entry["side_effect"] == "files"
+    assert entry["paths"] == ["image"]
+    assert "box" in entry["writes_with"]
+    assert gwt_mcp.needed_capability(entry, {"image": "/x.png", "box": "1,1,2,2"}) == ["allow_write"]
+    assert gwt_mcp.needed_capability(entry, {"image": "/x.png"}) == []
+
+
+def test_a_doubt_about_an_image_outside_the_roots_is_refused(tmp_path, catalogue):
+    answer = _call({"jsonrpc": "2.0", "id": 21, "method": "tools/call",
+                    "params": {"name": "fetch_doubt",
+                               "arguments": {"image": str(tmp_path.parent / "fuera.png")}}},
+                   tmp_path, catalogue)
+    assert answer["result"]["isError"] is True
+    assert "outside the roots" in answer["result"]["content"][0]["text"]
+
+
 def test_every_network_command_declares_the_path_it_writes(catalogue):
     """Lo que una orden de red escribe queda dentro de las raices: su salida esta declarada y cuenta como escritura."""
     for name, entry in catalogue.items():

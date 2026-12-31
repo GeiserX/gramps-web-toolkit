@@ -8,9 +8,9 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-from . import boe, catalogo_fuentes, coverage, crop, digibib, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, page_map, pxline, quality, refetch, replay, sheet, straighten, strip, tiles, touraine, unread, variants, viewmap
+from . import boe, catalogo_fuentes, coverage, crop, digibib, doubt, enhance, europeana, folio, gazeta, geo, geo_fr, iiif, index_locator, leads, mosaic, murcia, names, notarial, ocr_screen, page_map, pxline, quality, refetch, replay, sheet, straighten, strip, tiles, touraine, unread, variants, viewmap
 
-SELF_REGISTERING = (page_map, pxline, sheet, tiles)  # modules that add their own subparsers: a new command is a new file
+SELF_REGISTERING = (doubt, page_map, pxline, sheet, tiles)  # modules that add their own subparsers: a new command is a new file
 
 
 def _max_images(text: str) -> int:
@@ -718,6 +718,12 @@ def main(argv=None, bucket=None) -> int:
     args = p.parse_args(argv)
     if args.stop_on_refusal and args.cmd != "iiif":
         p.error("--stop-on-refusal is only supported for iiif")
+    if args.cmd == "doubt":
+        return doubt.main([args.image] + (["--script", args.script] if args.script else [])
+                          + (["--floor", str(args.floor)] if args.floor is not None else [])
+                          + (["--box", args.box] if args.box else [])
+                          + (["--as-doubtful"] if args.as_doubtful else [])
+                          + (["--json"] if args.json else []))
     if args.cmd == "archive-meta":
         from . import public_iiif_meta
         return public_iiif_meta.run(args.manifest, args.vista)

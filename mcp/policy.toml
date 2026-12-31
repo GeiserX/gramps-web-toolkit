@@ -562,6 +562,11 @@ side_effect = "net"
 paths = ["out"]
 writes_with = ["out"]
 
+[command."gwt-fetch".doubt]
+side_effect = "files"
+paths = ["image"]
+writes_with = ["box"]
+
 [command."gwt-fetch".duplicates]
 side_effect = "net"
 paths = ["dir"]

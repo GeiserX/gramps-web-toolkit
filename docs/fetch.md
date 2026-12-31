@@ -728,6 +728,32 @@ The command reads local files only: it never opens the network, and an `unreadab
 
 `--regions` measures each quarter of the page as well and names the one to fetch again: a page is rarely soft all over, it is soft where the lens was or where a fold stood up, and the number for the whole page hides that. The `regions` column carries the four sharpness numbers in the order `top-left/top-right/bottom-left/bottom-right`, and `worst` names the quarter that stands below `0.6` of the page's own median, empty when none does. The summary counts the views with a weak quarter.
 
+## `doubt`: whether one crop can be read, and why
+
+`quality` measures a folder. `doubt` judges the thing a reader actually reads: **one crop**, with the numbers behind the answer and a reason from a closed list, so the same crop gets the same answer from any reader and a lane can say why it left a field open instead of saying it felt difficult.
+
+```
+gwt-fetch doubt /tmp/reg/v-042_box-178-240-533-144.png
+gwt-fetch doubt /tmp/reg/v-042.jpg --box 178,240,533,144 --script procesal
+gwt-fetch doubt /tmp/reg/v-042.jpg --json --as-doubtful
+```
+
+The verdict is `LEGIBLE`, `DUDOSO` or `ILEGIBLE`, and it carries the pixels per line against the floor of its script, the ink contrast, the sharpness, the skew and the share of ink it found. Exit 0 for legible, 1 for doubtful, 3 for illegible, 2 for an error, so a lane can branch on it the way it branches on any other command.
+
+| Script | Floor, pixels per line | Why |
+|---|---|---|
+| `humanistic` | 18 | A hand read from wide strokes needs less pitch than a procesal one. |
+| `procesal` | 22 | Dense legal hands lose a letter first at the same pitch. |
+| `printed` | 14 | A form's layout is not the size of the type, and its pitch is not the reading's measure. |
+
+A crop below its floor is `doubtful`; below three quarters of it, `illegible`, because the first asks for a second reading and the second asks for the view to be fetched again rather than read harder. The reasons are a closed list: `blur`, `faint`, `tilt`, `fold`, `bleed`, `crop-edge`, `stain`, `empty`, `hand-change`, `wrong-page`, `unmeasured`. A count by reason only means something if the words are fixed, so nothing outside that list is printed.
+
+`unmeasured` is the reason a crop of one or two lines gets, and it is not a fault: a surname on a slip of paper has no line pitch to measure, and the verdict then rests on what can be measured, the contrast and the sharpness. The same goes for `tilt`, which is read off the rows of ink and is not named when there are no rows to be off level. And the contrast of a crop is taken from its own 1% extremes rather than from the percentiles a whole page is measured with, because a crop is mostly paper when it holds one line and mostly ink when it is cut to the writing: either way the page's percentiles would call black on white a contrast of zero.
+
+Two rules keep the verdict honest. A crop with almost no ink is `empty` and nothing else: a plate the viewer served has no stroke to be soft about. And a page a degree or more off level also says `tilt`, because the pitch of a smeared page is not a measurement. `--as-doubtful` gives the numbers for a crop below its floor and marks the verdict as declared, which is what a lane does when it must read anyway and wants the doubt on the record. The declaration does not change the state or the exit code: the state is what the numbers say, and a lane that treats a declared reading as acceptable branches on the `declared` field, not on the code. The verdict carries its own version, so a threshold that changes later does not make an old verdict unreadable.
+
+`--box x,y,w,h` cuts the crop first, writes it beside the original with the box in its name, and judges that: the reading unit is the crop, and a page can be legible everywhere except the corner where the surname is. A box that does not fit, a file that is not there and a file that is not an image are refused with the reason, not with a traceback.
+
 ## `ocr-screen`: what an OCR pass over a page is worth
 
 An OCR pass over a register is a screen, never a reading: it says where to look. `ocr-screen` reads the word table Tesseract writes and says what that pass is worth, without pretending to transcribe the page.
