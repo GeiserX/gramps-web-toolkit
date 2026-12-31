@@ -163,6 +163,27 @@ class Chart(Base):
         self.assertIn('Nuevo (2)', text)
         self.assertIn('Hueco: no consta (6)', text)
 
+    def test_a_new_ancestor_holding_two_cells_is_counted_as_one_person(self):
+        """Un antepasado que entra por dos lineas (matrimonio entre primos) ocupa dos casillas y es una persona."""
+        data = build(PEOPLE, [('f0', 'I2', 'I3'), ('f1', 'I4', 'I5'), ('f2', 'I4', 'I6'), ('f3', 'I8', None)])
+        newfile = self.path('new.txt')
+        with open(newfile, 'w') as fh:
+            fh.write('I4\n')
+        self.assertEqual(self.run_fan('--new', newfile, data=data), 0)
+        text = self.svg()
+        self.assertIn('Nuevo (1 persona, 2 casillas)', text)   # dos casillas, una persona
+        self.assertIn('Nuevos: 1 (2 casillas).', text)
+        self.assertIn('Repetidos: 2.', text)
+
+    def test_one_cell_per_new_person_says_only_the_number(self):
+        newfile = self.path('new.txt')
+        with open(newfile, 'w') as fh:
+            fh.write('I4\nI5\n')      # el arbol de siempre: cada uno ocupa una sola casilla
+        self.assertEqual(self.run_fan('--new', newfile), 0)
+        text = self.svg()
+        self.assertIn('Nuevo (2)', text)                       # dos personas, dos casillas: no hace falta decirlo
+        self.assertIn('Nuevos: 2.', text)
+
     def test_the_summary_counts(self):
         self.assertEqual(self.run_fan(), 0)
         text = self.svg()

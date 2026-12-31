@@ -613,18 +613,33 @@ def compact_markers(points, cx, cy, background):
     return out
 
 
+def new_count(positions, people):
+    """How the legend says the new ones: the positions, and the people when a person holds more than one.
+
+    A cell is a place in the fan, not a person: a cousin marriage gives the same ancestor two Sosa numbers, so a
+    batch of two new people can fill four cells. Saying only the positions makes that read as four people."""
+    if people == positions:
+        return f'({positions})'
+    return f'({people} {"persona" if people == 1 else "personas"}, {positions} casillas)'
+
+
 def compact_legend(sosa, new, rings, theme, width, cut, states=None, stamp=''):
     """Place the update outside the circle. Count only new positions actually drawn."""
     pal = THEME[theme]
-    visible = Counter(n.bit_length() - 1 for n in new if n in sosa and 1 <= n.bit_length() - 1 <= rings)
+    drawn = [k for k in new if k in sosa and 1 <= k.bit_length() - 1 <= rings]
+    visible = Counter(k.bit_length() - 1 for k in drawn)
     n = sum(visible.values())
+    people = len({sosa[k] for k in drawn})
     if cut > 0:
         text = f'{cut} casillas sin dibujar · usa menos generaciones'
     elif not n:
         text = f'{rings} anillos'
     else:
         detail = f'generación {next(iter(visible)) + 1}' if len(visible) == 1 else f'{len(visible)} generaciones'
-        text = f'{n} {"nuevo" if n == 1 else "nuevos"} · {detail}'
+        count = f'{n} {"nuevo" if n == 1 else "nuevos"}'
+        if people != n:  # one ancestor holding two cells is one person, and the caption says so
+            count = f'{people} {"nuevo" if people == 1 else "nuevos"} ({n} casillas)'
+        text = f'{count} · {detail}'
     ink = ('#fbbf24' if theme == 'dark' else '#92400e') if (n or cut) else pal['ink']
     headline = (f'<text x="{width / 2:.0f}" y="48" text-anchor="middle" font-size="36" '
                 f'font-weight="bold" fill="{ink}">{escape(text)}</text>')
@@ -826,6 +841,7 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
             news[g] = news.get(g, 0) + 1
     again = repeats(sosa)
     total, total_new = len(sosa) - 1, len([n for n in new if n != 1])
+    new_people = {sosa[n] for n in new if n != 1 and n in sosa}
     gaps = sum(1 for n in sosa for k in (2 * n, 2 * n + 1) if k not in sosa and n.bit_length() - 1 < rings)
     y = lh
     title_label = LOOK.get('title') or root_label
@@ -843,7 +859,7 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
         out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["soft"]}">{escape(t)}</text>')
         y += lh
     items = [(colour(i, 3, False, theme), 'Línea de ' + (label_of(tree, sosa, 4 + i))) for i in range(4) if 4 + i in sosa]
-    items += [(AMBER, f'Nuevo ({total_new})'), (GAP[theme], f'Hueco: no consta ({gaps})')]
+    items += [(AMBER, 'Nuevo ' + new_count(total_new, len(new_people))), (GAP[theme], f'Hueco: no consta ({gaps})')]
     if states:
         counts = {}
         for n in sosa:
@@ -871,7 +887,8 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
                    f'Recortado: {cut} casillas sin dibujar (demasiadas). Usa menos generaciones.</text>')
         y += lh
     twice = f' Repetidos: {len(again)}.' if again else ''
-    summary = f'Directos conocidos: {total}. Nuevos: {total_new}.{twice} Anillos: {rings}. Volcado: {dumped or "sin fecha"}.' + (f' marca {mark}.' if mark else '')
+    new_summary = str(len(new_people)) if len(new_people) == total_new else f'{len(new_people)} ({total_new} casillas)'
+    summary = f'Directos conocidos: {total}. Nuevos: {new_summary}.{twice} Anillos: {rings}. Volcado: {dumped or "sin fecha"}.' + (f' marca {mark}.' if mark else '')
     out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["ink"]}">{escape(summary)}</text>')
     y += lh
     if not mobile:

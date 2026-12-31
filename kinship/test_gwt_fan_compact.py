@@ -7,6 +7,18 @@ from test_gwt_fan import Base, chain
 
 
 class CompactFan(Base):
+    def test_the_caption_counts_people_when_a_person_holds_two_cells(self):
+        head, _ = self.caption({2: 'h1', 3: 'h2', 4: 'h3', 5: 'h3'}, {2, 4, 5})
+        self.assertIn('2 nuevos (3 casillas) · 2 generaciones', head)
+
+    def test_the_caption_keeps_the_short_form_when_every_cell_is_a_person(self):
+        head, _ = self.caption({2: 'h1', 3: 'h2'}, {2, 3})
+        self.assertIn('2 nuevos · generación 2', head)
+
+    def caption(self, sosa, new):
+        import gwt_fan as F
+        return F.compact_legend(sosa, new, 3, 'dark', 1080, 0)
+
     def test_compact_keeps_20_rings_one_image_and_escapes_owner_supplied_label(self):
         path = self.path('new.txt')
         with open(path, 'w') as stream:

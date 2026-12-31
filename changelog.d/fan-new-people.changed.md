@@ -1,0 +1,1 @@
+`gwt-fan` says how many people the amber marks are, not only how many cells: when one ancestor holds two cells (a cousin marriage gives the same person two Sosa numbers) the legend reads `Nuevo (2 personas, 4 casillas)` and the summary `Nuevos: 2 (4 casillas)`, and the compact caption says the same. A batch where every cell is a different person keeps the short `Nuevo (2)`.

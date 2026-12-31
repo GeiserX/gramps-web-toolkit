@@ -1,0 +1,7 @@
+# gwt_fan.py -- the amber count says the people, not only the cells. Each row must make a test fail.
+gwt_fan.py | if people == positions: | if True: | the short form is only for one cell per person
+gwt_fan.py | {"persona" if people == 1 else "personas"} | {"personas"} | a single person is called one person
+gwt_fan.py | new_people = {sosa[n] for n in new if n != 1 and n in sosa} | new_people = set(new) | the count is of people, not of cells
+gwt_fan.py | if len(new_people) == total_new else | if True else | the summary names the cells when they differ from the people
+gwt_fan.py | people = len({sosa[k] for k in drawn}) | people = len(drawn) | the compact caption counts people too
+gwt_fan.py | if people != n: | if False: | the compact caption says the cells only when a person holds two
