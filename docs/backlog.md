@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento cincuenta y siete fallos, huecos y mejoras del toolkit, compilados el 27, el 28 y el 29 de diciembre de 2026 a partir de lo que
+Ciento setenta fallos, huecos y mejoras del toolkit, compilados el 27, el 28, el 29 y el 31 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -30,6 +30,11 @@ no da arks y el corte de 115 s. Las 151 a 153 son las de AD41 por IIIF: la doble
 del texto, las hojas sueltas pegadas que parecen actas, y la numeracion de vistas que no sigue las fechas. Las 154 a 157 salen de la primera pasada real de `gwt-leads` sobre el arbol (849 puntas abribles): la serie
 elegida por parroquia y no por anos, la generacion vacia en las colaterales, la columna `url` sin enlaces y la cita
 del acta propia que no viaja a la ficha.
+
+La ultima tanda, entradas 158 a 170, es la ronda de friccion de la noche del 30 al 31 de diciembre, con
+cuatro carriles leyendo a la vez (FamilySearch, Benezmar, AD41 y Rougnac) y ya deduplicada contra lo anterior: lo
+que repite una entrada vieja se dice en la entrada nueva como pariente y no suma otra. La 170 no es del toolkit,
+es de la CLI del agente que usan los carriles, y se anota aqui para no perderla.
 
 Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
 enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
@@ -1465,7 +1470,7 @@ y para que nadie las busque en el codigo del toolkit.
 
 ## 135. La rubrica al pie de cada acta es la firma del cura, no un apellido de la familia
 
-**Que pasa.** En un libro de Reugny, al pie de casi cada acta aparece la rubrica "Demouceaux", y se tomo por un apellido de la familia: es la firma del cura. Una rubrica repetida en todas las hojas no distingue a nadie; si aparece en actas de familias distintas, es del que escribe. Pariente de la 133 (los cuadernillos desordenados) y de la 114 (las hojas en blanco que no son fiables).
+**Que pasa.** En un libro de Rougnac, al pie de casi cada acta aparece la rubrica "Demaucel", y se tomo por un apellido de la familia: es la firma del cura. Una rubrica repetida en todas las hojas no distingue a nadie; si aparece en actas de familias distintas, es del que escribe. Pariente de la 133 (los cuadernillos desordenados) y de la 114 (las hojas en blanco que no son fiables).
 
 **Que haria falta.** La regla escrita en la guia de lectura: una palabra que se repite al pie de actas de familias distintas es la firma del escriba, no filiacion, y no entra en el acta como apellido; y el ano se lee en el acta, nunca se estima por proporcion sobre el numero de vistas.
 
@@ -1738,3 +1743,160 @@ y para que nadie las busque en el codigo del toolkit.
 **Coste.** S
 
 **Abierta**. Pariente de la 12 y de la 148.
+
+
+## 158. `tools read` entrega la imagen reducida y no deja pedir una region a resolucion nativa
+
+**Que pasa.** Una vista de 3553 px llega reducida a 1300, y por encima de unas 4096 px la lectura se rechaza. Para leer una palabra a resolucion nativa hay que sacarla del fichero con un script aparte: no hay `--region x,y,w,h` ni `--max-dim` en `tools read`, ni un recorte, giro o escala nativos. Los cuatro carriles lo pidieron la misma noche, cada uno con su script.
+
+**Que haria falta.** `--region x,y,w,h` y `--max-dim` en `tools read`, para pedir la parte que decide sin reducir la pagina entera, y que el limite de pixeles se diga con el maximo que si cabe en vez de rechazar sin numero.
+
+**Como comprobarlo.** Una vista inventada de 3553x2400: `tools read` hoy la reduce; con `--region` de 600x300 sobre una palabra, la letra sale a su tamano real y la medida de la imagen devuelta lo confirma.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 61 (recorte a nativa, cerrada por otras vias) y de la 86 (el tope de 5800 px del recorte).
+
+## 159. Con seis imagenes en una llamada no vuelve ninguna, y sin error por imagen
+
+**Que pasa.** El tope es de cinco imagenes por llamada, pero con seis no se devuelve ninguna y tampoco un error por imagen: el carril pierde la llamada entera y no sabe cual sobraba. Un barrido de 88 vues son 18 llamadas con ese tope.
+
+**Que haria falta.** Que por encima del tope vuelvan las cinco primeras y un error que diga cuantas se han quedado fuera, o que la llamada acepte un lote y lo parta sola. Y que el tope este dicho en la ayuda.
+
+**Como comprobarlo.** Seis imagenes inventadas en una llamada: hoy vuelve nada; con el arreglo, cinco imagenes y una linea que nombra la sexta.
+
+**Coste.** S
+
+**Abierta**.
+
+## 160. No hay lector IIIF generico para un archivo departamental frances
+
+**Que pasa.** Para leer una vista de un archivo frances por IIIF hay que ir del ark al manifest, sacar el UUID a mano, pedir el JPEG y abrirlo con PIL, con los errores de UUID por el camino. No hay `gwt-read iiif <ark> --view N --crop x,y,w,h` que haga ese recorrido y diga que ha pedido.
+
+**Que haria falta.** Un lector IIIF generico en `gwt-read`: ark o manifest de entrada, vista, recorte opcional, y la cita con el identificador de la vista. `gwt-fetch iiif` ya lee un manifest; lo que falta es la orden que va del ark a la imagen y a la cita en un paso.
+
+**Como comprobarlo.** Un manifest inventado con tres vues: pedir la 2 con recorte y comprobar que se pide la region del nivel correcto y que la cita nombra la vista 2.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 27 y la 28 (referencia IIIF con region) y de la entrada del `info.json` de Touraine que devuelve 404.
+
+## 161. Un manifest que devuelve HTML se lee como pagina, no como error
+
+**Que pasa.** Algunos servidores contestan a un manifest con una pagina HTML (un 404 con forma de pagina, o un aviso de acceso). `web_fetch` la devuelve como contenido y el lector la trata como manifest: el fallo aparece tres pasos despues, como un UUID que no cuadra o una vista que no existe.
+
+**Que haria falta.** Que quien pide un manifest compruebe que lo que vuelve es JSON con `sequences` o `items`, y si es HTML lo diga en ese paso, nombrando la direccion y el tipo que llego.
+
+**Como comprobarlo.** Un manifest inventado que devuelve `text/html`: la orden para en el primer paso y dice "esto es HTML, no un manifest".
+
+**Coste.** S
+
+**Abierta**.
+
+## 162. Un IIIF `profile` level0 no admite regiones y la orden lo pide igual
+
+**Que pasa.** En level0 las peticiones de region contestan HTTP 400: el servidor solo sirve la imagen completa. El lector no mira el `profile` del manifest, pide la region, se come el 400 y no sabe si el fallo es suyo o del servidor.
+
+**Que haria falta.** Leer el `profile` del manifest y, si es level0, pedir la imagen completa y recortar en local, diciendolo en la salida. Un 400 por region en un level0 no es un fallo del archivo.
+
+**Como comprobarlo.** Dos manifests inventados, uno level0 y otro level2: con el primero la orden baja la imagen entera y recorta en local; con el segundo pide la region.
+
+**Coste.** S
+
+**Abierta**.
+
+## 163. No hay donde guardar la ultima vista leida ni una nota por hoja durante un barrido
+
+**Que pasa.** Cada carril lleva en un markdown propio por donde va, y la cobertura del libro la calcula a mano. `gwt-sweep` ya tiene el modelo (checkpoint, pausa, relevo) pero no acepta una lista de URLs ni una nota por hoja (folio, ano, nombres leidos), asi que el estado del barrido no vive en la herramienta.
+
+**Que haria falta.** Que `gwt-sweep` acepte la lista de vistas a recorrer y una nota por hoja, y que el estado quede en un fichero que otro carril pueda retomar: ultima vista, vues que faltan, y lo leido en cada una.
+
+**Como comprobarlo.** Un barrido inventado de cinco vues: parar en la 3, retomarlo en otro proceso y comprobar que empieza en la 4 y que las notas de las tres primeras siguen ahi.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 18 y la 138 (el relevo por libro y su ultima vista).
+
+## 164. Falta la cache compartida de «volumen y vista» a «folio y ano»
+
+**Que pasa.** Cada lector mide otra vez lo que otro ya midio: en que folio cae una vista, que ano cubre, donde empieza el tramo. Es la misma medida repetida por carril y por noche, y dos carriles pueden dar numeros distintos de la misma hoja.
+
+**Que haria falta.** Una cache local por volumen y vista, con lo medido, quien lo midio y cuando, que los lectores lean antes de medir y que una medida nueva contradiga a la vieja diciendolo.
+
+**Como comprobarlo.** Un volumen inventado medido por dos procesos: el segundo lee la cache y no vuelve a medir; con una medida distinta, la salida dice cual manda.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 141 y la 153 (el numero de asiento y el tramo real del libro).
+
+## 165. `gwt-read leaf --quadrants` no existe: los cuatro recortes con solape los hace cada lector a su manera
+
+**Que pasa.** Leer una hoja en cuatro cuartos con un solape para no perder la linea del corte se hace hoy a mano en cada carril, con solapes distintos: dos lecturas de la misma hoja no son comparables.
+
+**Que haria falta.** Una orden que saque los cuatro cuartos con el mismo solape y a resolucion 1:1, con el solape declarado en la salida para que dos lecturas se puedan cotejar.
+
+**Como comprobarlo.** Una hoja inventada: los cuatro cuartos, el solape dicho en la salida, y la comprobacion de que la union de los cuatro vuelve a ser la hoja.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 151 (la doble pagina con el pliegue en medio).
+
+## 166. Falta el mapa de ark a numero de imagen en el visor de FamilySearch
+
+**Que pasa.** El ark de una vista y el numero de imagen que pide el visor no van juntos en ningun sitio: para saltar a la vista de un ark hay que probar numeros. `film-images <owc>` no existe, asi que el mapa se rehace a mano cada vez.
+
+**Que haria falta.** Una orden que, dado el identificador del film, liste los pares ark y numero de imagen, y que el lector la use para saltar sin adivinar.
+
+**Como comprobarlo.** Un film inventado con tres vues: la orden devuelve los tres pares y el lector salta a la 3 por su ark.
+
+**Coste.** M
+
+**Abierta**. Pariente de la 73, la 146 y la 149.
+
+## 167. `viewer-goto --image N` no mueve el visor
+
+**Que pasa.** El JS sintetico que escribe en el campo del visor no cambia la imagen que se muestra: la vista se queda donde estaba y la captura sale bien, asi que el error no se nota hasta que se lee otra hoja creyendo que es la pedida.
+
+**Que haria falta.** Que la orden compruebe, despues de pedir la imagen, cual esta mostrando el visor, y que si no es la pedida pare y lo diga. Lo mismo que la 146 pide para el parametro `&i=`.
+
+**Como comprobarlo.** Un visor inventado que ignora el cambio: la orden para con "el visor sigue en la 1, pedi la 3".
+
+**Coste.** S
+
+**Abierta**. Pariente de la 146.
+
+## 168. Las teselas deepzoom dan 401 a `fetch` y a `HEAD`, y caen en rafaga
+
+**Que pasa.** Las teselas del visor no se pueden pedir con `fetch` ni comprobar con `HEAD`: contestan 401. Solo un `<img>` cargado con calma las trae, y pedidas en rafaga se caen varias. Un montaje con `fetch` falla sin decir por que.
+
+**Que haria falta.** Que el lector pida teselas por `<img>` y de una en una, con la pausa del gate, y que un 401 por `fetch` se lea como "aqui se pide por imagen" y no como sesion caducada.
+
+**Como comprobarlo.** Un visor inventado que solo sirve teselas a `<img>`: el lector las trae; pedidas por `fetch`, dice lo que pasa y cambia de via.
+
+**Coste.** S
+
+**Abierta**. Pariente de la 34 y la 150.
+
+## 169. Falta `for-each` sobre una plantilla de URL para N consultas de formulario
+
+**Que pasa.** Cuando la busqueda es un formulario con un valor por consulta (un apellido, un ano, un folio), las N consultas se piden de una en una a mano. No hay una orden que tome una plantilla y una lista de valores y devuelva una fila por valor.
+
+**Que haria falta.** `gwt-fetch for-each --url-template '...{valor}...' --values fichero` con una fila por valor y el resultado de cada una, respetando el gate y el tope por tanda.
+
+**Como comprobarlo.** Una plantilla inventada y tres valores: tres filas, una por valor, y el fallo de uno no tumba los otros.
+
+**Coste.** S
+
+**Abierta**.
+
+## 170. La CLI del agente no acepta `--attachments a b c` y avisa despues de escribir el cuerpo (fuera del toolkit)
+
+**Que pasa.** Un carril que manda un mensaje con adjuntos escribio `--attachments uno dos tres`; la CLI lo rechazo, pero el error llego despues de que el cuerpo estuviera escrito, asi que el mensaje se quedo a medio mandar. Con comas funciona; con la bandera repetida, no.
+
+**Que haria falta.** Que la bandera se pueda repetir como en el resto de la CLI, o que el error diga la forma correcta antes de escribir nada.
+
+**Como comprobarlo.** Un mensaje de prueba con dos adjuntos por bandera repetida: o sale, o el error llega antes de escribir el cuerpo.
+
+**Coste.** S
+
+**Abierta**. No es del toolkit: es la CLI del agente. Se anota aqui para que la friccion no se pierda.
