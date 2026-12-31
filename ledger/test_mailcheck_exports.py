@@ -158,10 +158,16 @@ def test_three_copy_date_reconciliation_is_independent_of_copy_order(capsys):
     b = dict(SENT, date='2026-12-04T23:30:00Z')
     c = dict(SENT, date='2026-12-04')
     bad = dict(SENT, date='2026-12-03')
+    early_reply = dict(ANSWER, date='2026-12-03')
+    chosen_dates, reply_matches = set(), set()
     for order in itertools.permutations((a, b, c)):
         rows = M.due(list(order), ON)
         assert len(rows) == 1
         assert M.moment(rows[0]['date'])[1] == '2026-12-04T23:30:00'
+        chosen_dates.add(rows[0]['date'])
+        reply_matches.add(len(M.replies(list(order), [early_reply])))
+    assert len(chosen_dates) == 1
+    assert len(reply_matches) == 1
     assert not capsys.readouterr().err
     for order in itertools.permutations((a, b, bad)):
         assert M.due(list(order), ON) == []

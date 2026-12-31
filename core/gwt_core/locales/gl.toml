@@ -69,7 +69,7 @@ placeholder = [
 missing = ["falta", "faltan", "oco", "ocos"]
 not_missing = ["non", "sen", "nin", "nunca", "ningún", "ningunha", "restaurado", "restaurada", "restaurados", "restauradas", "reparado", "reparada", "reparados", "reparadas"]
 after_not_missing = []
-clause_join = ["pero", "mais", "senón"]
+clause_join = ["pero", "senón"]
 filler = [
   "o", "a", "os", "as", "do", "da", "dos", "das", "en", "na", "nos", "nas", "son", "ano", "anos", "rexistro",
   "rexistros", "libro", "libros", "tomo", "tomos", "acta", "actas", "partida", "partidas", "páxina", "páxinas",

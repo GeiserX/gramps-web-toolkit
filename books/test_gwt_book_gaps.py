@@ -373,11 +373,19 @@ def test_repair_stays_scoped_and_found_distinguishes_discovery_from_recovery():
     b3 = {'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing pages 1840 found'}
     assert G.declared_lacunae(b3) == ([], [1840])
 
-    # single declarations preserve denial words even when a pooled conjunction appears before the gap word
+    # single declarations preserve denial words while contrastive connectors start a new clause
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'not yet missing 1830-1840'}) == ([], [1830, 1840])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'não há mais lacunas 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'non hai máis ocos 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No known and verified gaps 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No gaps at all 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No index but missing 1831-1835'}) == ([(1831, 1835)], [])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Sans table mais lacune 1831-1835'}) == ([(1831, 1835)], [])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No index but not missing 1831-1835'}) == ([], [1831, 1835])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No gaps 1812-1815 but missing 1831-1835'}) == ([(1831, 1835)], [1812, 1815])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Gaps 1812-1815 restored and missing 1831-1835'}) == ([(1831, 1835)], [1812, 1815])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1812-1815 and not yet missing 1831-1835'}) == ([(1812, 1815)], [1831, 1835])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1812-1815 e não há mais lacunas 1831-1835'}) == ([(1812, 1815)], [1831, 1835])
 
 
 def test_italian_elided_filler_reads_declared_gaps():

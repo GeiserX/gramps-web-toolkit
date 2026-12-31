@@ -269,7 +269,7 @@ def merge_dates(copies):
     written_days = {day for day, _, _ in timed if day}
     if any(day not in written_days for day, _, _ in days):
         return None
-    return max(timed, key=lambda item: len(item[1]))[2]
+    return max(timed, key=lambda item: (len(item[1]), item[0], item[2]))[2]
 
 
 def merge_copies(copies):

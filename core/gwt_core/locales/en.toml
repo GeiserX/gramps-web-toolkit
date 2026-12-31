@@ -68,7 +68,7 @@ placeholder = [
 missing = ["missing", "gap", "gaps"]
 not_missing = ["no", "not", "none", "never", "nor", "neither", "without", "restored", "repaired", "replaced", "recovered", "filled"]
 after_not_missing = ["found"]
-clause_join = ["but", "yet", "however"]
+clause_join = ["but", "however"]
 filler = [
   "the", "of", "in", "for", "is", "are", "year", "years", "register", "registers", "book", "books", "volume",
   "volumes", "record", "records", "entry", "entries", "act", "acts", "page", "pages", "leaf", "leaves", "folio",
