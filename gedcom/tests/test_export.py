@@ -589,3 +589,50 @@ def test_vitals_with_four_distinct_dates_survive_export_and_reimport():
         'Birth': '1800-03-01', 'Baptism': '1800-03-02',
         'Death': '1880-03-03', 'Burial': '1880-03-04',
     }
+
+
+def test_export_lists_only_cuts_to_written_fields(tmp_path, capsys):
+    long = "q" * 121
+    p = person("p", "I1", "x" * 119 + "@", long, events=["d", "b"])
+    p["primary_name"]["suffix"] = long
+    p["alternate_names"] = [{"first_name": long}, {"surname_list": [{"surname": "x" * 120}]}]
+    data = snap(Person=[p, person("hidden", "I2", long)],
+                Event=[event("d", "E1", "Death", 1870, text=long),
+                       event("b", "E2", "Birth", place="pl", modifier=MOD_TEXTONLY, text=long)],
+                Place=[{"handle": "pl", "name": long}])
+    tree, out, report = (tmp_path / name for name in ("tree.json", "out.ged", "report.json"))
+    tree.write_text(json.dumps(data))
+    assert main(["export", str(tree), "--out", str(out), "--report", str(report)]) == 0
+    assert "texts cut to fit: 5" in capsys.readouterr().out
+    assert json.loads(report.read_text())["text_truncated"] == [
+        {"gramps_id": key, "field": field} for key, field in [
+            ("E2", "date text"), ("E2", "place"), ("I1", "first name"), ("I1", "suffix"), ("I1", "surname")]]
+    lines = out.read_text().splitlines()
+    assert "2 DATE 1870" in lines and "2 DATE (" + "q" * 120 + ")" in lines
+    assert "2 PLAC " + "q" * 120 in lines
+    name = "1 NAME " + "x" * 119 + " /" + "q" * 120 + "/ " + "q" * 120
+    assert name[:255] in lines
+    assert build(snap(), submitter="x" * 120)[1]["text_truncated"] == []
+
+
+def test_export_skips_blank_page_and_event_note_but_keeps_source():
+    e = event("d", "E1", "Death", 1820)
+    e.update(description=" \t\n", citation_list=["c"])
+    data = snap(Person=[person("p", "I1", events=["d"])], Event=[e],
+                Citation=[{"handle": "c", "source_handle": "s", "page": " \n\t"}],
+                Source=[source("s", "S1", "Invented register")])
+    lines, _ = build(data)
+    assert "2 SOUR @S1@" in lines
+    assert not any(line.startswith(("3 PAGE", "2 NOTE")) for line in lines)
+    e["description"] = "A line\nAnother"
+    data["objects"]["Citation"][0]["page"] = "leaf 6"
+    lines, _ = build(data)
+    assert "2 NOTE A line" in lines and "3 CONT Another" in lines and "3 PAGE leaf 6" in lines
+
+
+def test_export_counts_escaped_length_and_reports_fallback_date():
+    assert build(snap(), submitter="z" * 119 + "@")[1]["text_truncated"] == [
+        {"gramps_id": "SUBM", "field": "submitter"}]
+    line, report = _one_date(year=1810, modifier=42, text="w" * 121)
+    assert line == "2 DATE (" + "w" * 120 + ")"
+    assert [cut["field"] for cut in report["text_truncated"]] == ["date text"]

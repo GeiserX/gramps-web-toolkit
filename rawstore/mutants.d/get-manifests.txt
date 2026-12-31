@@ -1,0 +1,4 @@
+gwt_rawstore.py | if previous is not None and previous[0] == revision: | if False: | unchanged rows are parsed for every ref
+gwt_rawstore.py | st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns | st.st_dev, st.st_size, st.st_mtime_ns | atomic replacement with matching size and time is missed
+gwt_rawstore.py | st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns | st.st_dev, st.st_ino, st.st_size | same-size edits leave stale manifest rows
+gwt_rawstore.py | st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns | st.st_dev, st.st_ino, st.st_mtime_ns | new problems are missed when the timestamp stays the same

@@ -1,0 +1,6 @@
+gwt_gedcom/export.py | if len(flat) > limit: | if len(flat) >= limit: | a value that fits is reported as a cut
+gwt_gedcom/export.py | truncated.add((record_id, field)) | pass | the report loses fields that were cut
+gwt_gedcom/export.py | mod = date.get("modifier", MOD_NONE) | phrase(); mod = date.get("modifier", MOD_NONE) | an unused phrase on a numeric date counts as a cut
+gwt_gedcom/export.py | and str(c["page"]).strip() | and True | whitespace alone becomes a citation PAGE
+gwt_gedcom/export.py | and str(e["description"]).strip() | and True | whitespace alone becomes an event NOTE
+gwt_gedcom/cli.py | len(rep['text_truncated']) | 0 | the summary hides cuts

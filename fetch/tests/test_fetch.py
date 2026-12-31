@@ -1177,3 +1177,21 @@ def test_names_does_not_hide_other_ocr_read_errors(monkeypatch, tmp_path):
     args = cli.parser().parse_args(['names', 'Alma/Zorvalo Quirell', '--out', str(tmp_path)])
     with pytest.raises(IsADirectoryError):
         names.run(args, None)
+
+
+def test_names_fold_marks_but_keep_enye_distinct():
+    assert names.fold_chars("\u0301N\u0303ÉnÑ") == "ñenñ"
+    assert names.fold_chars("Nu\u0301vix") == "nuvix"
+    assert names.context("Zev Qina. Zev Qin\u0303a.", ["Qiña"], "Zev", width=0) == "Zev Qin\u0303a"
+    assert names.context("Zev Qiña", ["Qina"], "Zev") == ""
+
+
+def test_names_map_both_excerpt_edges_to_original_ocr():
+    prefix = "Va\u0301le\u0301x! "
+    hit = "Zu\u0301mi Qin\u0303a\u0301"
+    assert names.context(prefix + hit + ".", ["Qiña"], "Zumi", width=0) == hit
+    assert names.context(prefix + hit + ".", ["Qiña"], "Zumi", width=1) == " " + hit + "."
+    reverse = "Qiña, Zumi\u0301"
+    assert names.context(prefix + reverse + ".", ["Qin\u0303a"], "Zumi", width=0) == reverse
+    assert names.context(prefix + hit + ".", ["Qiña"], "Zavu", width=0) == "(given name not adjacent) Qin\u0303a\u0301"
+    assert names.context(prefix, ["\u0301"], "Zumi") == ""

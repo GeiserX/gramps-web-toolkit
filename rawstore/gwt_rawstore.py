@@ -189,26 +189,50 @@ def _row_problem(parts):
     return '' if parts[3] else 'the path is empty'
 
 
-def parse_manifest(folder):
+def parse_manifest(folder, *, memo=None):
     """(rows, problems) of the folder's rawstore.tsv: rows as {relative path: (sha256, size, key)}, problems as one
     '<file> line N: why' per line that is not a row. A path with two different rows is in neither: which one is
     right is not known."""
     path = os.path.join(folder, MANIFEST)
+    if not os.path.isfile(path):
+        if memo is not None:
+            memo.pop(path, None)
+        return {}, []
+    with open(path, encoding='utf-8') as f:
+        if memo is None:
+            return _parse_manifest(f, path)
+        revision = _revision(f)
+        previous = memo.get(path)
+        if previous is not None and previous[0] == revision:
+            return previous[1]
+        parsed = _parse_manifest(f, path)
+        # Keep one revision per path, and never reuse a file that changed during parsing.
+        if revision == _revision(f):
+            memo[path] = (revision, parsed)
+        else:
+            memo.pop(path, None)
+        return parsed
+
+
+def _revision(f):
+    st = os.fstat(f.fileno())
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _parse_manifest(f, path):
     rows, problems, clash = {}, [], set()
-    if os.path.isfile(path):
-        with open(path, encoding='utf-8') as f:
-            for n, line in enumerate(f, 1):
-                parts = line.rstrip('\n').split('\t')
-                if (n == 1 and tuple(parts) == COLUMNS) or not line.strip():
-                    continue
-                why = _row_problem(parts)
-                if not why:
-                    row = (parts[0], int(parts[1]), parts[2])
-                    if rows.setdefault(parts[3], row) == row:
-                        continue
-                    why = '%s already has a different row' % parts[3]
-                    clash.add(parts[3])
-                problems.append('%s line %d: %s' % (path, n, why))
+    for n, line in enumerate(f, 1):
+        parts = line.rstrip('\n').split('\t')
+        if (n == 1 and tuple(parts) == COLUMNS) or not line.strip():
+            continue
+        why = _row_problem(parts)
+        if not why:
+            row = (parts[0], int(parts[1]), parts[2])
+            if rows.setdefault(parts[3], row) == row:
+                continue
+            why = '%s already has a different row' % parts[3]
+            clash.add(parts[3])
+        problems.append('%s line %d: %s' % (path, n, why))
     return {rel: row for rel, row in rows.items() if rel not in clash}, problems
 
 
@@ -340,10 +364,10 @@ def put(store, files, prefix='', remove=False, jobs=4, log=print):
     return len(failed)
 
 
-def resolve(store, ref, prefix=''):
+def resolve(store, ref, prefix='', *, manifests=None):
     """A path listed in a manifest, or a sha256 (full, or a prefix of 8+ hex) -> (sha, size or None, key, name)."""
     folder, name = os.path.split(ref)
-    rows, problems = parse_manifest(folder or '.')
+    rows, problems = parse_manifest(folder or '.', memo=manifests)
     if name in rows:
         sha, size, key = rows[name]
         return sha, size, key, name
@@ -360,8 +384,8 @@ def resolve(store, ref, prefix=''):
     raise SystemExit('gwt-rawstore: %s is not in a manifest or the store' % ref)
 
 
-def get(store, ref, cache, target=None, prefix=''):
-    sha, size, key, name = resolve(store, ref, prefix)
+def get(store, ref, cache, target=None, prefix='', *, manifests=None):
+    sha, size, key, name = resolve(store, ref, prefix, manifests=manifests)
     cached = os.path.join(os.path.expanduser(cache), sha[:2], sha)
     if not (os.path.isfile(cached) and sha256_file(cached)[0] == sha):
         got_sha, got_size = store.get_to(key, cached)
@@ -614,8 +638,9 @@ def _dispatch(a, store):
 def _get_refs(a, store, cache, prefix):
     if len(a.refs) > 1 and a.output and not os.path.isdir(a.output):
         raise SystemExit('gwt-rawstore: -o must be an existing directory when several refs are given')
+    manifests = {} if len(a.refs) > 1 else None
     for ref in a.refs:
-        print(get(store, ref, cache, a.output, prefix))
+        print(get(store, ref, cache, a.output, prefix, manifests=manifests))
     return 0
 
 

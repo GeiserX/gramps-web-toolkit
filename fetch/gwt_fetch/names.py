@@ -47,13 +47,32 @@ def queries(given: str, surnames: str, spellings=()) -> list[str]:
     return out
 
 
+def _fold_spans(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """Map each comparison character to its base and trailing marks in the OCR."""
+    out, spans = [], []
+    start = 0
+    while start < len(text):
+        end = start + 1
+        while end < len(text) and unicodedata.combining(text[end]):
+            end += 1
+        original = text[start:end].lower()
+        unit = unicodedata.normalize("NFKD", original)
+        if sum(not unicodedata.combining(c) for c in unit) > 1:
+            # Preserve ligatures rather than introducing new multi-letter spellings.
+            unit = unicodedata.normalize("NFD", original)
+        for c in unit:
+            if not unicodedata.combining(c):
+                out.append(c)
+                spans.append((start, end))
+            elif c == "\u0303" and out and out[-1] == "n":
+                out[-1] = "ñ"
+        start = end
+    return "".join(out), spans
+
+
 def fold_chars(s: str) -> str:
-    """Fold accents and case one character at a time, so positions in the result match the original."""
-    out = []
-    for c in s:
-        f = "".join(x for x in unicodedata.normalize("NFKD", c.lower()) if not unicodedata.combining(x))
-        out.append(f if len(f) == 1 else c.lower())
-    return "".join(out)
+    """Ignore case and accents in OCR, keeping ñ distinct from n."""
+    return _fold_spans(s)[0]
 
 
 def context(text: str, surnames, given: str, width: int = 100) -> str:
@@ -65,17 +84,25 @@ def context(text: str, surnames, given: str, width: int = 100) -> str:
     given name, the first such place comes back marked.
     """
     flat = re.sub(r"\s+", " ", text)
-    low = fold_chars(flat)
+    low, spans = _fold_spans(flat)
     giv = re.escape(" ".join(fold_chars(given).split())).replace(r"\ ", r"\s+")
-    sur = "|".join(re.escape(fold_chars(x)).replace(r"\ ", r"\s+") for x in surnames)
+    sur = "|".join(re.escape(s).replace(r"\ ", r"\s+") for x in surnames if (s := fold_chars(x).strip()))
+    if not low or not sur:
+        return ""
+
+    def excerpt(match):
+        start = spans[match.start()][0]
+        end = spans[match.end() - 1][1]
+        return flat[max(0, start - width):end + width]
+
     edge, gap = r"(?<!\w)", r"[\s.,;:-]{1,4}"
     found = [m for pat in (rf"{edge}{giv}{gap}(?:{sur})(?!\w)", rf"{edge}(?:{sur}){gap}{giv}(?!\w)")
-             if (m := re.search(pat, low))]
+             if giv and (m := re.search(pat, low))]
     if found:  # the earlier of the two orders
         m = min(found, key=lambda m: m.start())
-        return flat[max(0, m.start() - width): m.end() + width]
+        return excerpt(m)
     m = re.search(rf"{edge}(?:{sur})(?!\w)", low)
-    return ("(given name not adjacent) " + flat[max(0, m.start() - width): m.end() + width]) if m else ""
+    return ("(given name not adjacent) " + excerpt(m)) if m else ""
 
 
 def hits(client, query, sources, date_from, date_to, limit):
