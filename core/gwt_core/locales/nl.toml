@@ -66,6 +66,8 @@ placeholder = ["idem", "zonder naam", "naamloos", "onbekend", "onleesbaar"]
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["lacune", "lacunes", "hiaat", "hiaten", "ontbreekt", "ontbreken", "ontbrekend", "ontbrekende"]
 not_missing = ["niet", "geen", "zonder", "nooit", "gerestaureerd", "hersteld", "gerepareerd"]
+after_not_missing = []
+clause_join = ["maar", "doch"]
 filler = [
   "de", "het", "in", "voor", "zijn", "jaar", "jaren", "register", "registers", "boek", "boeken", "deel", "delen",
   "akte", "akten", "bladzijde", "bladzijden", "blad", "bladen",

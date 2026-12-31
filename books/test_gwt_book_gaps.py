@@ -347,3 +347,30 @@ def test_a_missing_year_that_another_book_covers_is_not_a_gap():
             ('B2', 'Villazul', '1712', '1720', '9', 'bautismos', '')]
     item, = G.report(G.read_sheet(sheet(rows, REMARKS)))
     assert item['gaps'] == [[1710, 1711]] and item['declared_lacunae'] == [dict(book='B1', years=[[1710, 1715]])]
+
+
+def test_open_ended_range_from_is_not_single_missing_year():
+    book = {'first_year': 1800, 'last_year': 1850, 'remarks': 'missing from 1812'}
+    spans, other = G.declared_lacunae(book)
+    assert spans == []
+    assert other == [1812]
+    # closed range_from still works
+    spans2, other2 = G.declared_lacunae({'first_year': 1800, 'last_year': 1850, 'remarks': 'missing from 1812 to 1820'})
+    assert spans2 == [(1812, 1820)]
+    assert other2 == []
+
+
+def test_repair_stays_scoped_and_found_distinguishes_discovery_from_recovery():
+    b1 = {'first_year': 1810, 'last_year': 1876, 'remarks': 'Gaps 1812-1815 restored but missing 1831-1835'}
+    assert G.declared_lacunae(b1) == ([(1831, 1835)], [1812, 1815])
+
+    b2 = {'first_year': 1810, 'last_year': 1876, 'remarks': 'Found gaps 1830-1840'}
+    assert G.declared_lacunae(b2) == ([(1830, 1840)], [])
+
+    b3 = {'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing pages 1840 found'}
+    assert G.declared_lacunae(b3) == ([], [1840])
+
+
+def test_catalan_cap_and_german_keinerlei_deny_gaps():
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'cap buit 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'keinerlei Lücken 1830-1840'}) == ([], [1830, 1840])

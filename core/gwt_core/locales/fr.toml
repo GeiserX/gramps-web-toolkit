@@ -67,11 +67,9 @@ placeholder = [
 # a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["lacune", "lacunes", "manque", "manquent", "manquant", "manquante", "manquants", "manquantes"]
-not_missing = [
-  "pas", "sans", "aucun", "aucune", "ni", "jamais", "non", "restauré", "restaurée", "restaurés", "restaurées",
-  "réparé", "réparée", "réparés", "réparées", "retrouvé", "retrouvée", "retrouvés", "retrouvées", "comblé",
-  "comblée", "comblés", "comblées",
-]
+not_missing = ["pas", "sans", "aucun", "aucune", "ni", "jamais", "non", "restauré", "restaurée", "restaurés", "restaurées", "réparé", "réparée", "réparés", "réparées", "retrouvé", "retrouvée", "retrouvés", "retrouvées", "comblé", "comblée", "comblés", "comblées"]
+after_not_missing = []
+clause_join = ["mais"]
 filler = [
   "le", "la", "les", "l", "d", "des", "dans", "en", "pour", "sont", "année", "années", "an", "ans", "registre",
   "registres", "livre", "livres", "volume", "volumes", "acte", "actes", "page", "pages", "feuillet", "feuillets",

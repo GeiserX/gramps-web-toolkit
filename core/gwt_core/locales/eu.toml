@@ -66,6 +66,8 @@ placeholder = ["idem", "izenik gabe", "ezezaguna", "irakurtezina", "hutsik"]
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["falta", "hutsune", "hutsunea", "hutsuneak"]
 not_missing = ["ez", "gabe", "inoiz", "zaharberritua", "konpondua"]
+after_not_missing = []
+clause_join = ["baina"]
 filler = [
   "urte", "urtea", "urteak", "urteetan", "liburu", "liburua", "liburuak", "erregistro", "erregistroa",
   "erregistroak", "orri", "orria", "orriak",

@@ -40,17 +40,22 @@ def either(words):
 YEAR = r'(?:1\d|20)\d\d'
 DASH = r'[-\u2013\u2014/]'
 # a year or a range (1842, 1812-1819, 1812-19, 1812 a 1819); an ISO date (1842-03-12) is neither
+RANGE = rf'(?<!\d)({YEAR})\s*(?:{DASH}|{either(vocabulary("range_to"))})\s*({YEAR}|\d\d)(?!\d|[-/]\d)'
 SPAN = re.compile(rf'(?<!\d)({YEAR})(?:\s*(?:{DASH}|{either(vocabulary("range_to"))})\s*({YEAR}|\d\d))?(?!\d|[-/]\d)')
 # what may stand between the word for a gap and its years. An unknown word there («missing cover restored in 1840»)
-# means that the years may date something else, so they stay covered
-FILLER = rf'\b{either([*vocabulary("filler"), *vocabulary("range_from"), *kind_words()])}\b'
+# means that the years may date something else, so they stay covered; range_from opens only a two-year range
+FILLER = rf'\b{either([*vocabulary("filler"), *kind_words()])}\b'
+RANGE_FROM = rf'\b{either(vocabulary("range_from"))}\b'
+ITEM = rf'(?:{RANGE_FROM}\s+{RANGE}|{SPAN.pattern})'
 BETWEEN = re.compile('|'.join(
     rf'\b{either([Q.fold(a)])}\s+(?:{FILLER}\s+)*({YEAR})\s*(?:{DASH}|\b{either([Q.fold(b)])}\b)\s*(?:{FILLER}\s+)*({YEAR})\b'
     for code in LOCALES for a, b in load_locale(code)['books']['between']))
 MISSING = rf'\b{either(vocabulary("missing"))}\b'
-LACUNA = re.compile(rf'{MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years>{SPAN.pattern}'
-                    rf'(?:\s*[,;&]?\s*(?:{either(vocabulary("range_join"))}\s+)?(?:{either(vocabulary("range_from"))}\s+)?{SPAN.pattern})*)')
+LACUNA = re.compile(rf'{MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years>{ITEM}'
+                    rf'(?:\s*[,;&]?\s*(?:{either(vocabulary("range_join"))}\s+)?{ITEM})*)')
 NOT_MISSING = re.compile(rf'\b{either(vocabulary("not_missing"))}\b')
+AFTER_NOT_MISSING = re.compile(rf'\b{either(vocabulary("after_not_missing"))}\b')
+CLAUSE_JOIN = re.compile(rf'\b{either([*vocabulary("range_join"), *vocabulary("clause_join")])}\b')
 CLAUSE_END = re.compile(r'[\d.,;()]')  # another year ends the reach of a denial too
 
 
@@ -124,14 +129,18 @@ def gaps_between(covered, lo, hi):
 
 
 def denied(text, clause):
-    """True when a word before or after the declaration, in the same clause, says that nothing is missing («no known
-    gaps 1830-1840») or that it was repaired. Another declaration later in the clause keeps its own denial."""
+    """True when a denial or repair word in the same clause says nothing is missing («no known gaps 1830-1840»,
+    «restored missing pages 1840») or that it was recovered after the fact («missing pages 1840 found»). A conjunction
+    between two declarations splits what belongs to the first from what belongs to the second."""
     before = CLAUSE_END.split(text[:clause.start()])[-1]
+    if CLAUSE_JOIN.search(before):
+        before = CLAUSE_JOIN.split(before)[-1]
     after = CLAUSE_END.split(text[clause.end():])[0]
     other = LACUNA.search(text, clause.end())
     if other and other.start() < clause.end() + len(after):
-        after = ''
-    return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after))
+        between = after[:other.start() - clause.end()]
+        after = CLAUSE_JOIN.split(between, 1)[0] if CLAUSE_JOIN.search(between) else ''
+    return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after) or AFTER_NOT_MISSING.search(after))
 
 
 def declared_lacunae(book):

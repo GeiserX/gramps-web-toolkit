@@ -240,6 +240,16 @@ def exported_value(field, value):
     return cell(value)
 
 
+def same_instant(a, b):
+    """True when two UTC instant strings from moment() denote the exact same second or fraction (e.g. :00 vs :00.000)."""
+    if len(a) < 19 or len(b) < 19:
+        return False
+    try:
+        return datetime.datetime.fromisoformat(a) == datetime.datetime.fromisoformat(b)
+    except ValueError:
+        return False
+
+
 def merge_copies(copies):
     """Fill missing cells from other exports. Two different populated cells need review."""
     merged = copies[0].copy()
@@ -256,6 +266,10 @@ def merge_copies(copies):
                     return None
                 current_day, current_time = current
                 day, time = value
+                if same_instant(current_time, time):
+                    if len(time) > len(current_time):
+                        merged.update(date=other['date'])
+                    continue
                 if not day or day != current_day or (time and current_time):
                     return None
                 # A sheet day agrees with a timestamp on that written day. Keep the time for replies.

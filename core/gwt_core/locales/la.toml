@@ -65,10 +65,9 @@ placeholder = ["idem", "eadem", "sine nomine", "nomen nescio", "ignotus", "ignot
 # a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["lacuna", "lacunae", "deest", "desunt"]
-not_missing = [
-  "non", "sine", "nec", "neque", "nullus", "nulla", "nullum", "restauratus", "restaurata", "restauratum",
-  "reparatus", "reparata", "reparatum",
-]
+not_missing = ["non", "sine", "nec", "neque", "nullus", "nulla", "nullum", "restauratus", "restaurata", "restauratum", "reparatus", "reparata", "reparatum"]
+after_not_missing = []
+clause_join = ["sed", "at"]
 filler = [
   "in", "annus", "anni", "anno", "annis", "annorum", "liber", "libri", "libro", "libris", "registrum", "registri",
   "registro", "pagina", "paginae", "folium", "folia", "folio",

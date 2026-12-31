@@ -433,7 +433,7 @@ class Locales(unittest.TestCase):
             # also place names: La Laguna, La Llacuna, As Lagoas
             self.assertFalse({"laguna", "llacuna", "lagoas"} & {rules.fold(w) for w in books["missing"]}, code)
             filler |= {rules.fold(w) for key in ("filler", "range_from") for w in books[key]}
-            not_missing |= {rules.fold(w) for w in books["not_missing"]}
+            not_missing |= {rules.fold(w) for key in ("not_missing", "after_not_missing") for w in books[key]}
         # every language's words count in every text: a denial in one is never filler in another
         self.assertEqual(filler & not_missing, set())
 

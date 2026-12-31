@@ -44,8 +44,8 @@ gwt_book_gaps.py | a = lo if lo is not None else min(b['first_year'] for b in gr
 gwt_book_gaps.py | z = hi if hi is not None else max(b['last_year'] for b in group) | z = hi if hi is not None else covered[-1][1] | missing years at the end of the last book are a gap
 gwt_book_gaps.py | for a, b in item['covered']) or 'none' | for a, b in item['covered']) | a book that covers nothing says so
 gwt_book_gaps.py | if denied(text, clause): | if False: | "sans lacune" declares nothing missing
-gwt_book_gaps.py | return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after)) | return bool(NOT_MISSING.search(after)) | a denial before the word for the gap counts
-gwt_book_gaps.py | return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after)) | return bool(NOT_MISSING.search(before)) | a denial after the years counts
+gwt_book_gaps.py | return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after) or AFTER_NOT_MISSING.search(after)) | return bool(NOT_MISSING.search(after) or AFTER_NOT_MISSING.search(after)) | a denial before the word for the gap counts
+gwt_book_gaps.py | return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after) or AFTER_NOT_MISSING.search(after)) | return bool(NOT_MISSING.search(before) or AFTER_NOT_MISSING.search(after)) | a denial after the years counts
 gwt_book_gaps.py | before = CLAUSE_END.split(text[:clause.start()])[-1] | before = (' ' + text[:clause.start()]).split(' ')[-2] | words between the denial and the gap do not hide it (no known gaps)
 gwt_book_gaps.py | CLAUSE_END = re.compile(r'[\d.,;()]') | CLAUSE_END = re.compile(r'[.,;()]') | a denial does not reach past another year
 gwt_book_gaps.py | CLAUSE_END = re.compile(r'[\d.,;()]') | CLAUSE_END = re.compile(r'\d') | a denial in another clause does not count
@@ -57,7 +57,7 @@ gwt_book_gaps.py | if lo <= hi: | if True: | a range that runs backwards is not 
 gwt_book_gaps.py | (?!\d|[-/]\d)') | (?!\d)') | an ISO date is not a range of years
 gwt_book_gaps.py | {MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years> | {MISSING}[^\d;]*(?P<years> | a year in another clause is not a missing year
 gwt_book_gaps.py | {MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years> | {MISSING}[^\d.,;()]*(?:[(]\s*)?(?P<years> | the date in "missing cover restored in 1840" is not a missing year
-gwt_book_gaps.py | *vocabulary("range_from"), *kind_words()]) | *vocabulary("range_from")]) | "missing baptisms 1831-1835" declares years
+gwt_book_gaps.py | *vocabulary("filler"), *kind_words()]) | *vocabulary("filler")]) | "missing baptisms 1831-1835" declares years
 gwt_book_gaps.py | for code in LOCALES for w in load_locale(code)['books'][key]] | for code in ('en', 'es', 'fr') for w in load_locale(code)['books'][key]] | the words of every locale count
 gwt_book_gaps.py | .replace("'", "['\u2019]") |  | a curly apostrophe is the same word
 gwt_book_gaps.py | text = BETWEEN.sub(lambda m: '-'.join(filter(None, m.groups())), remarks) | text = remarks | "between 1831 and 1835" is every year from one to the other
@@ -69,3 +69,7 @@ gwt_book_gaps.py | if other: | if False: | a year in the remarks that is not rea
 gwt_book_gaps.py | if not any(lo <= y <= hi for lo, hi in spans)) | ) | a year read as missing is not named again as unread
 gwt_book_gaps.py | print(f'gwt-book-gaps: {warning}', file=sys.stderr) | pass | the years left unread are named on stderr
 gwt_book_gaps.py | if declared := item.get('declared_lacunae'): | if declared := None: | the text line names the book that declares the gap
+gwt_book_gaps.py | return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after) or AFTER_NOT_MISSING.search(after)) | return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after)) | recovery after the years ("missing pages 1840 found") keeps coverage
+gwt_book_gaps.py | after = CLAUSE_JOIN.split(between, 1)[0] if CLAUSE_JOIN.search(between) else '' | after = '' | repair attached to first declaration ("gaps 1812-1815 restored but missing 1831-1835") applies to it
+gwt_book_gaps.py | ITEM = rf'(?:{RANGE_FROM}\s+{RANGE}|{SPAN.pattern})' | ITEM = rf'(?:{RANGE_FROM}\s+{SPAN.pattern}|{SPAN.pattern})' | open-ended "missing from 1812" is not reduced to a single missing year
+gwt_book_gaps.py | before = CLAUSE_JOIN.split(before)[-1] | pass | repair before a conjunction does not cancel the next declaration

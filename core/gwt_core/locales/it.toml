@@ -64,10 +64,9 @@ placeholder = ["idem", "lo stesso", "la stessa", "senza nome", "sconosciuto", "s
 # a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["lacuna", "lacune", "manca", "mancano", "mancante", "mancanti"]
-not_missing = [
-  "non", "senza", "nessun", "nessuna", "nessuno", "restaurato", "restaurata", "restaurati", "restaurate",
-  "riparato", "riparata", "riparati", "riparate",
-]
+not_missing = ["non", "senza", "nessun", "nessuna", "nessuno", "restaurato", "restaurata", "restaurati", "restaurate", "riparato", "riparata", "riparati", "riparate"]
+after_not_missing = []
+clause_join = ["ma", "però"]
 filler = [
   "il", "lo", "la", "i", "gli", "le", "l", "del", "della", "dei", "degli", "delle", "nel", "nella", "nei", "negli",
   "nelle", "in", "anno", "anni", "registro", "registri", "libro", "libri", "volume", "volumi", "atto", "atti",

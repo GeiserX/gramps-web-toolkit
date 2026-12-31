@@ -136,3 +136,17 @@ def test_calendar_uids_distinguish_accounts_and_unscoped_rows(capsys):
     keys = uids(rows)
     assert len(set(keys)) == len(rows)
     assert uids(rows[::-1])[-2:] == keys[:2][::-1]
+
+
+def test_equivalent_timestamps_merge_in_either_order_while_different_instants_conflict():
+    a = {'account': 'box-a', 'id': 'm1', 'to': 'desk@example.test', 'subject': 'Req',
+         'date': '2026-12-01T15:30:00Z', 'followup': '2026-12-10', 'reply': ''}
+    b = {**a, 'date': '2026-12-01T15:30:00.000Z'}
+    c = {**a, 'date': '2026-12-01T16:30:00+01:00'}
+    d = {**a, 'date': '2026-12-01T15:30:01Z'}
+    m_ab = M.merge_copies([a, b])
+    m_ba = M.merge_copies([b, a])
+    assert m_ab is not None and m_ab['date'] == '2026-12-01T15:30:00.000Z'
+    assert m_ba is not None and m_ba['date'] == '2026-12-01T15:30:00.000Z'
+    assert M.merge_copies([a, c]) is not None
+    assert M.merge_copies([a, d]) is None
