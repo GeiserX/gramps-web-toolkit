@@ -1,0 +1,3 @@
+gwt_core/locales/es.toml | "huecos", "lagunas"] | "huecos", "laguna", "lagunas"] | La Laguna is a place, not a gap
+gwt_core/locales/pt.toml | "das", "em", "na", | "das", "em", "no", "na", | a denial in Spanish or English is never filler in Portuguese
+gwt_core/locales/eu.toml | missing = ["falta", "hutsune", "hutsunea", "hutsuneak"] | missing = [] | every language has words for missing years

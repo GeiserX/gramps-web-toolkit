@@ -51,6 +51,32 @@ burial = ["sepultura", "sepultus", "sepulta", "sepelivi"]
 party = ["declarans", "comparens"]
 honorifics = ["D", "Dnus", "Dna", "Rdus"]
 deceased_facts = ["sacrament", "viatic", "intestat", "coemeteri", "cemeteri"]
+# uncertain: what a reader writes in place of a word it could not read («[ilegible]»). placeholder: what a table holds
+# where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»). Every language's words count
+# in every text, so a word that is also a common name or surname («Blanco», «Rota», «Dito») is left out of both lists.
+uncertain = ["illegibile", "legi nequit", "legi non potest", "lectio dubia"]
+placeholder = ["idem", "eadem", "sine nomine", "nomen nescio", "ignotus", "ignota", "illegibile"]
+
+[books]
+# How a remark on a register declares missing years («lacune 1812-1819»), for gwt-book-gaps. missing: the words for a gap.
+# filler: the only words that may stand between that word and its years («faltan los años 1831»); any other word there
+# («missing cover restored in 1840») leaves the years covered. not_missing: words that deny the gap or say it was repaired.
+# range_to joins the two years of a range, between holds the pair of words around them («entre», «y»), range_from opens
+# a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
+# name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
+missing = ["lacuna", "lacunae", "deest", "desunt"]
+not_missing = ["non", "sine", "nec", "neque", "nullus", "nulla", "nullum"]
+repaired = ["restauratus", "restaurata", "restauratum", "reparatus", "reparata", "reparatum"]
+after_not_missing = []
+clause_join = ["sed", "at"]
+filler = [
+  "in", "annus", "anni", "anno", "annis", "annorum", "liber", "libri", "libro", "libris", "registrum", "registri",
+  "registro", "pagina", "paginae", "folium", "folia", "folio",
+]
+range_to = ["ad", "usque ad"]
+between = [["inter", "et"]]
+range_from = ["ab", "ex"]
+range_join = ["et"]
 
 [dedication]
 pairs = [

@@ -128,3 +128,27 @@ class Folio(unittest.TestCase):
         code, out, _ = self.run_case(queries)
         self.assertEqual(code, 0)
         self.assertEqual([row['tramo'] for row in json.loads(out)['consultas']], [[2, 3], [4, 5], [4, 5], [6, 7]])
+
+    def test_an_editorial_placeholder_gives_no_initial(self):
+        for section, criterion, column in (('p1', 'nombre', 2), ('p2', 'apellido', 3), ('p3', 'cabeza_nombre', 4)):
+            self.rows = [('u1', section, 'vista', criterion, initial, str(n), str(n + 1))
+                         for n, initial in enumerate('ISNLUD', 10)]
+            for value in ('ídem', 'Ídem fila anterior', 'i\u0301dem', 'id.', 'igual que arriba', 'lo mismo', 'sin nombre', 'Sin  nombre',
+                          'sin apellido', 'N. N.', 'NN', 'no consta', 's/d', 'desconocida', 'sense nom', 'unknown', '[ilegible]', ''):
+                with self.subTest(criterion=criterion, value=value):
+                    # the other two columns hold a name, and neither one may stand in for the missing one
+                    queries = [['u1', section, 'Isauro', 'Isauro', 'Isauro'] for _ in range(2)]
+                    for query in queries:
+                        query[column] = value
+                    code, out, _ = self.run_case(queries)
+                    self.assertEqual(code, 0)
+                    self.assertEqual(json.loads(out), {'coincidencias': [], 'consultas': [
+                        {'consulta': n, 'criterio': criterion, 'estado': 'falta_dato'} for n in (1, 2)]})
+
+    def test_a_name_that_resembles_a_placeholder_keeps_its_initial(self):
+        self.rows = [('u1', 's1', 'vista', 'nombre', initial, str(n), str(n)) for n, initial in enumerate('ISNLUDM', 10)]
+        names = {'Idoya': 10, 'Igual': 10, 'Ignacia': 10, 'Sinforiano': 11, 'Noralvo': 12, 'N. Zorvalo': 12, 'Lope': 13, 'Unax': 14,
+                 'Desiderio': 15, 'María?': 16}
+        code, out, _ = self.run_case([('u1', 's1', name, '', '') for name in names])
+        self.assertEqual(code, 0)
+        self.assertEqual([row.get('tramo') for row in json.loads(out)['consultas']], [[n, n] for n in names.values()])

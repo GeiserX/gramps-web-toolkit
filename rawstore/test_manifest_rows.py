@@ -1,5 +1,7 @@
 """Damaged rawstore.tsv lines and repeated paths, with a store that never leaves this process. All data invented."""
-import contextlib, hashlib, os, sys, tempfile, unittest
+import contextlib, hashlib, io, os, sys, tempfile, unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_rawstore as R
@@ -48,6 +50,45 @@ class Manifest(unittest.TestCase):
 
     def manifest(self, text):
         return self.write(R.MANIFEST, text.encode())
+
+    def test_get_reuses_manifest_but_verifies_every_object(self):
+        self.manifest(HEADER + GOOD + GOOD.replace('a.jpg', 'b.jpg'))
+        cache = os.path.join(self.dir, 'cache')
+        os.makedirs(os.path.join(cache, SHA[:2]))
+        self.write(os.path.join(cache, SHA[:2], SHA), DATA)
+        refs = [os.path.join(self.dir, name) for name in ('a.jpg', 'b.jpg', 'a.jpg')]
+        args = SimpleNamespace(refs=refs, output=None)
+        with patch.object(R, '_row_problem', wraps=R._row_problem) as check, \
+                patch.object(R, 'sha256_file', wraps=R.sha256_file) as verify, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(R._get_refs(args, self.store, cache, ''), 0)
+            self.assertEqual(check.call_count, 2)
+            self.assertEqual(verify.call_count, 3)
+            self.assertEqual(R._get_refs(args, self.store, cache, ''), 0)
+            self.assertEqual(check.call_count, 4)
+
+    def test_get_refreshes_changed_and_replaced_manifests(self):
+        path = self.manifest(GOOD)
+        memo = {}
+
+        def read():
+            return R.parse_manifest(self.dir, memo=memo)
+
+        original = read()
+        before = os.stat(path)
+        self.manifest(GOOD.replace('a.jpg', 'b.jpg'))
+        stamp = before.st_mtime_ns + 2_000_000_000
+        os.utime(path, ns=(stamp, stamp))
+        self.assertIn('b.jpg', read()[0])
+        replacement = self.write('other.tsv', GOOD.encode())
+        os.utime(replacement, ns=(stamp, stamp))
+        os.replace(replacement, path)
+        self.assertEqual(read(), original)
+        self.manifest(GOOD + BAD['three cells'])
+        os.utime(path, ns=(stamp, stamp))
+        self.assertIn('line 2', read()[1][0])
+        os.unlink(path)
+        self.assertEqual(read(), ({}, []))
 
     def test_a_damaged_line_stops_put_before_the_first_request_and_stays_in_the_file(self):
         img = self.write('c.jpg', DATA)

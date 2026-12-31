@@ -1,0 +1,2 @@
+gwt_estimated_years.py | candidates = cands(T, person, evidence=evidence) | candidates = cands(T, person) | each rule set scans the parent and children again
+gwt_estimated_years.py | candidates, dropped = bounded_births(T, person, candidates, evidence=evidence) | candidates, dropped = bounded_births(T, person, candidates) | checking the bounds repeats the scans

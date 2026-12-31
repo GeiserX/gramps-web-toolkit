@@ -1,0 +1,11 @@
+gwt_vueread/ad41.py | if width < 1 or height < 1: | if False: | header_region refuses non-positive vue dimensions
+gwt_vueread/ad41.py | if x < 0 or y < 0 or w < 1 or h < 1: | if False: | header_region refuses an invalid strip
+gwt_vueread/ad41.py | scale = width / (x + w) | scale = 1.0 | heading strip scales with vue width
+gwt_vueread/ad41.py | top = min(height - 1, round(y * scale)) | top = round(y * scale) | heading strip top stays inside a very short vue
+gwt_vueread/ad41.py | tall = min(height - top, max(1, round(h * scale))) | tall = round(h * scale) | heading strip height is clipped to the vue and stays positive
+gwt_vueread/ad41.py | if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.path.strip("/"): | if False: | region_url refuses non-http(s) URLs or URLs without an image path
+gwt_vueread/ad41.py | if "?" in image_url or "#" in image_url: | if False: | region_url refuses URLs with a query or fragment
+gwt_vueread/ad41.py | if x < 0 or y < 0 or w < 1 or h < 1 or width < 1: | if w < 1 or h < 1 or width < 1: | region_url refuses negative region coordinates
+gwt_vueread/ad41.py | base = image_url.rstrip("/") | base = image_url | region_url strips a trailing slash before appending the IIIF path
+gwt_vueread/ad41.py | "?" in image_url | parsed.query | a bare query delimiter passes as part of the image path
+gwt_vueread/ad41.py | "#" in image_url | parsed.fragment | a bare fragment delimiter passes as part of the image path

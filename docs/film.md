@@ -82,6 +82,28 @@ gwt-film images-check --film F --out DIR
 
 The check prints the same table and reports duplicates on stderr. It exits 3 for duplicates, 0 for distinct files and 2 for a missing folder. It compares files for the named film with at least four digits in the image number, such as `F-0001.jpg` or `F-10000.png`.
 
+## Film arks and viewer URLs: `ark` and `fsview`
+
+Record a film's FamilySearch ark once in `film-arks.tsv`, then build viewer URLs from the film ID alone.
+
+```bash
+gwt-film ark --film DEMO004444232 --ark 3:1:3Q9M-CS00-0000-0
+gwt-film ark --film DEMO004444232
+gwt-film fsview --film DEMO004444232 --image 66
+gwt-film fsview --ark 3:1:3Q9M-CS00-0000-0 --image 66 --map arkmap.tsv
+```
+
+The map defaults to `$GWT_STATE_DIR/film-arks.tsv`, else `$XDG_STATE_HOME/gwt/film-arks.tsv` (or `~/.local/state/gwt/film-arks.tsv`), or `--file FILE`. It is separate from `films.tsv`, which holds folio anchors. `ark` writes `film-arks.tsv` atomically with `0600` permissions, holds a `0600` lock on `<map>.lock`, and refuses symlinks.
+
+Each film keeps one ark:
+
+- Recording the same film and ark again prints `already`, writes nothing, and exits 0.
+- Recording a different ark for an existing film prints a conflict message on stderr, writes nothing, and exits 1.
+- Looking up an unknown film prints an error on stderr and exits 1.
+- Passing `--date YYYY-MM-DD` sets the recorded date when writing. Passing `--json` prints a JSON object.
+
+`fsview` prints `https://www.familysearch.org/ark:/61903/<ark>?i=<N-1>` offline from `--ark` or from `--film` (reading `--films-file` or the default map). With `--map arkmap.tsv`, it confirms that the arkmap lists that ark for image `N` and exits 0 on a match or 1 on a mismatch. Without `--map`, it prints the URL as unchecked and exits 1. Missing `--ark` and `--film`, an unknown `--film`, a malformed ark or date, or a malformed row in `film-arks.tsv` exits 2.
+
 ## Worked example
 
 In this fictional baptism book, image 57 shows f. 59 r, image 159 shows f. 160 r and image 160

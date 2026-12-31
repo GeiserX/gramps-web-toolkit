@@ -1,4 +1,4 @@
-gwt_mailcheck.py | if one_request(found): | if True: | one mail is given to two requests
+gwt_mailcheck.py | and one_request(found): | and True: | one mail is given to two requests
 gwt_mailcheck.py | unclear.append((incoming, found)) | pass | an ambiguous reply is dropped without a word
 gwt_mailcheck.py | elif any(not str(m.get('reply') or '').strip() for m in found): | else: | a mail whose candidates are all answered is reported again
 gwt_mailcheck.py | print('\t'.join(['ambiguous', *reply_line(mail, incoming), cell(mail.get('date', ''))])) | print('\t'.join(['ambiguous', *reply_line(found[0], incoming), cell(found[0].get('date', ''))])) | an ambiguous reply does not name every candidate

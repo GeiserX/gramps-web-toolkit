@@ -119,3 +119,33 @@ def test_graves_trees_geneanet_are_registered_and_answer_help():
         code, out, _ = run([name, '--help'])
         assert code == 0, name
         assert 'usage: gwt-' + name in out.replace('\n', ' '), name
+
+
+def test_the_dispatcher_loads_the_version_helpers_only_when_a_version_is_asked_for():
+    import json
+    import subprocess
+    code = '''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import gwt_core.version
+from gwt_core import cli, version
+vmod = sys.modules["gwt_core.version"]
+def loaded():
+    return [n for n in ("importlib.metadata", "subprocess") if n in sys.modules]
+out = [loaded()]
+vmod.metadata.version = lambda dist: "9.8.7" if dist == "gramps-web-toolkit" else None
+out += [version(), loaded()]
+def missing(dist):
+    raise vmod.metadata.PackageNotFoundError(dist)
+vmod.metadata.version = missing
+vmod._git = lambda *args: "v0.2.0-5-gabc1234"
+out += [version()]
+def failing(*args):
+    raise vmod.subprocess.CalledProcessError(128, "git")
+vmod._git = failing
+out += [version(), hasattr(vmod, "nothing")]
+print(json.dumps(out))
+'''
+    # -S leaves out site-packages, whose .pth files may load either module before the toolkit does
+    p = subprocess.run([sys.executable, "-I", "-S", "-c", code, HERE], capture_output=True, text=True, check=True)
+    assert json.loads(p.stdout) == [[], "9.8.7", ["importlib.metadata"], "0.2.1.dev5+gabc1234", "unknown", False]

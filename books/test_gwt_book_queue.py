@@ -185,5 +185,81 @@ class NotQueued(unittest.TestCase):
             self.assertIn('1 marriage acts not queued (no year hint): I1+I2', err.getvalue())
 
 
+class ContradictedSpan(unittest.TestCase):
+    def queue(self, years, sheet, marks, *flags, head=LOG_HEADER):
+        """`years`: a year, or a (year, place) pair, for each person who misses a birth act."""
+        people = [person(f'P{y}', y, place) for y, place in (y if isinstance(y, tuple) else (y, None) for y in years)]
+        with tempfile.TemporaryDirectory() as d:
+            m, b, log = (Path(d) / name for name in ('m.json', 'b.tsv', 'log.tsv'))
+            m.write_text(json.dumps(dict(people=people)))
+            b.write_text(HEADER + ''.join(f'{row}\n' for row in sheet))
+            log.write_text(head + ''.join(f'{book}\t{image}\t{date}\t\t\n' for book, image, date in marks))
+            out, err = StringIO(), StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = Q.main(['--missing', str(m), '--books', str(b), '--log', str(log), *flags])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_book_covers_the_years_its_sheet_and_its_log_show(self):
+        years = [1795, 1796, 1805, 1816, 1827, 1828]
+        code, out, err = self.queue(years, ['B1\t\t1801\t1810\t300'], [('B1', 95, '1822')], '--json')
+        got = json.loads(out)
+        self.assertEqual((code, [r['year'] for r in got['rows']]), (0, [1796, 1805, 1816, 1827]))
+        self.assertEqual(got['unreliable_coverage'], [dict(book='B1', sheet_years=[1801, 1810], log_years=[1822, 1822])])
+        self.assertIn('# B1: unreliable coverage, the sheet says 1801-1810 and the log shows 1822.', err)
+
+    def test_a_log_year_before_the_sheet_widens_the_start(self):
+        _, out, err = self.queue([1783, 1782], ['B1\t\t1801\t1810\t300'], [('B1', 2, '1788'), ('B1', 60, '1805')])
+        self.assertEqual([line.split('\t')[0] for line in out.splitlines()[1:]], ['P1783'])
+        self.assertIn('the log shows 1788-1805', err)
+
+    def test_a_log_inside_the_sheet_years_changes_nothing(self):
+        marks = [('B1', 1, '1801'), ('B1', 95, '1810-12-31'), ('B2', 5, '1822')]
+        _, out, err = self.queue([1822], ['B1\t\t1801\t1810\t300'], marks, '--json')
+        got = json.loads(out)
+        self.assertEqual((got['rows'], got['unreliable_coverage'], err), ([], [], ''))
+
+    def test_a_book_split_over_two_sheet_rows_is_not_contradicted_by_the_years_of_the_other_row(self):
+        sheet = ['B1\tVillazul\t1700\t1720\t300', 'B1\tVillarroja\t1721\t1740\t300']
+        _, out, err = self.queue([1735], sheet, [('B1', 5, '1702'), ('B1', 95, '1739')])
+        self.assertEqual((len(out.splitlines()), err), (2, ''))
+
+    def test_a_logged_year_widens_only_the_row_of_a_split_book_that_it_is_next_to(self):
+        sheet = ['B1\tVillazul\t1700\t1720\t300', 'B1\tVillarroja\t1721\t1740\t300']
+        people = [(1735, 'Villazul'), (1720, 'Villazul'), (1750, 'Villarroja'), (1700, 'Villarroja')]
+        _, out, err = self.queue(people, sheet, [('B1', 5, '1702'), ('B1', 95, '1750')], '--json')
+        got = json.loads(out)
+        self.assertEqual([r['person'] for r in got['rows']], ['P1720', 'P1750'])
+        self.assertEqual(got['unreliable_coverage'], [dict(book='B1', sheet_years=[1721, 1740], log_years=[1750, 1750])])
+        self.assertEqual(err.count('unreliable coverage'), 1)
+        people = [(1690, 'Villazul'), (1690, 'Villarroja'), (1710, 'Villarroja'), (1740, 'Villarroja')]
+        _, out, _ = self.queue(people, sheet, [('B1', 5, '1688'), ('B1', 95, '1739')], '--json')
+        got = json.loads(out)
+        self.assertEqual([(r['person'], r['year']) for r in got['rows']], [('P1690', 1690), ('P1740', 1740)])
+        self.assertEqual(got['unreliable_coverage'], [dict(book='B1', sheet_years=[1700, 1720], log_years=[1688, 1688])])
+
+    def test_the_order_of_the_sheet_rows_does_not_matter(self):
+        sheet = ['B1\tVillarroja\t1721\t1740\t300', 'B1\tVillazul\t1700\t1720\t300']
+        _, out, _ = self.queue([(1735, 'Villazul'), (1750, 'Villarroja')], sheet, [('B1', 5, '1702'), ('B1', 95, '1750')])
+        self.assertEqual([line.split('\t')[0] for line in out.splitlines()[1:]], ['P1750'])
+
+    def test_a_logged_year_between_two_rows_reaches_from_both_but_no_further(self):
+        rows = books(('B1', 'Villazul', 1700, 1720, 9), ('B1', 'Villarroja', 1741, 1760, 9), ('B1', 'Villaverde', 1761, 1780, 9))
+        log = [dict(book='B1', image='5', date='1730', note='')]
+        got, contradicted = Q.widen(rows, log)
+        self.assertEqual([(b['first_year'], b['last_year']) for b in got], [(1700, 1730), (1730, 1760), (1761, 1780)])
+        self.assertEqual([c['sheet_years'] for c in contradicted], [[1700, 1720], [1741, 1760]])
+
+    def test_two_places_with_the_same_years_are_both_next_to_a_later_year(self):
+        rows = books(('B1', 'Villazul', 1700, 1720, 9), ('B1', 'Villarroja', 1700, 1720, 9))
+        got, _ = Q.widen(rows, [dict(book='B1', image='5', date='1730', note='')])
+        self.assertEqual([b['last_year'] for b in got], [1730, 1730])
+
+    def test_a_file_that_is_not_a_log_is_refused(self):
+        code, out, err = self.queue([1805], ['B1\t\t1801\t1810\t300'], [('B1', 5, '1805')], head='a\tb\tc\td\te\n')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('gwt-book-queue: ', err)
+        self.assertIn('is not a gwt-books log', err)
+
+
 if __name__ == '__main__':
     unittest.main()

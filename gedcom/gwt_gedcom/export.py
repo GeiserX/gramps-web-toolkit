@@ -33,6 +33,9 @@ the handle; they are unique case-insensitively and never @SUBM@. Text
 doubles every `@` and wraps with CONC/CONT inside GEDCOM's line limit, never splitting an escape pair; values
 that must stay on one line (names, places, date phrases) cannot inject a record through a newline. CHAR is
 UTF-8, FORM LINEAGE-LINKED.
+
+The exporter limits each name part, place name and date phrase to 120 characters after escaping.
+The report lists each affected record and field once under text_truncated.
 """
 
 from __future__ import annotations
@@ -63,6 +66,7 @@ MOD_FROM, MOD_TO = 7, 8  # Gramps 6 open spans: "from 1850", "to 1850"
 _ID = re.compile(r"[A-Za-z]+\d+")
 _XREF_MAX = 20  # GEDCOM: an XREF is at most 22 characters with its two @
 _BREAKS = re.compile(r"\r\n|[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")  # every line end a reader may honour
+_LINE_LIMIT = 255
 _LIMIT = 240  # a GEDCOM line stays under 255 characters; 240 leaves room for level, tag and doubled @s
 
 
@@ -92,15 +96,15 @@ def _esc(text: str) -> str:
     return text.replace("@", "@@")
 
 
-def _inline(text, limit: int = 120) -> str:
-    """A one-line value (a name piece, a place, a date phrase): newlines cannot inject a record, and the
-    result fits GEDCOM's name and place lengths without splitting an @@ pair."""
-    flat = _esc(_BREAKS.sub(" ", str(text)).replace("\n", " ").strip())[:limit]
-    run = len(flat) - len(flat.rstrip("@"))
-    return flat[:-1] if run % 2 == 1 else flat
+def _inline(text, truncated: set, record_id: str, field: str, limit: int = 120) -> str:
+    """Flatten line breaks and record cuts without storing the original text."""
+    flat = _esc(_BREAKS.sub(" ", str(text)).replace("\n", " ").strip())
+    if len(flat) > limit:
+        truncated.add((record_id, field))
+    return _cap(flat, limit)
 
 
-def _cap(line: str, limit: int = 255) -> str:
+def _cap(line: str, limit: int = _LINE_LIMIT) -> str:
     """A whole physical line cut at GEDCOM's 255 characters, never inside an @@ escape pair."""
     if len(line) <= limit:
         return line
@@ -171,22 +175,26 @@ def _note_text(note: dict) -> str:
     return (t.get("string") if isinstance(t, dict) else t) or ""
 
 
-def _date(date: dict | None) -> str | None:
+def _date(date: dict | None, truncated: set, event_id: str) -> str | None:
     """A Gramps date dict as a GEDCOM date value, or None when there is nothing to say. A text-only date, or
     one in a calendar GEDCOM 5.5.1 has no escape for, is a phrase in parentheses, never guessed."""
     if not date:
         return None
-    mod = date.get("modifier", MOD_NONE)
-    text = _inline(date.get("text") or "")
-    if mod == MOD_TEXTONLY:
+
+    def phrase():
+        # A numeric date can also carry unused text. Count cuts only when writing the phrase.
+        text = _inline(date.get("text") or "", truncated, event_id, "date text")
         return f"({text})" if text else None
+
+    mod = date.get("modifier", MOD_NONE)
+    if mod == MOD_TEXTONLY:
+        return phrase()
     val = date.get("dateval") or []
     cal = date.get("calendar", CAL_GREGORIAN)
-    phrase = f"({text})" if text else None
     if len(val) < 3 or val[2] <= 0 or cal not in (CAL_GREGORIAN, CAL_JULIAN, CAL_FRENCH, CAL_HEBREW):
-        return phrase
+        return phrase()
     if mod not in (MOD_NONE, MOD_BEFORE, MOD_AFTER, MOD_ABOUT, MOD_RANGE, MOD_SPAN, MOD_FROM, MOD_TO):
-        return phrase  # a modifier this writer does not know is never written as an exact date
+        return phrase()  # a modifier this writer does not know is never written as an exact date
     months = {CAL_FRENCH: _FRENCH_MONTHS, CAL_HEBREW: _HEBREW_MONTHS}.get(cal, _MONTHS)
     esc = {CAL_GREGORIAN: "", CAL_JULIAN: "@#DJULIAN@ ", CAL_FRENCH: "@#DFRENCH R@ ", CAL_HEBREW: "@#DHEBREW@ "}[cal]
 
@@ -199,7 +207,7 @@ def _date(date: dict | None) -> str | None:
     first = ymd(val[0:3])
     if mod == MOD_RANGE:
         if len(val) < 7 or val[6] <= 0:
-            return phrase  # a range with no end is not a date GEDCOM can say
+            return phrase()  # a range with no end is not a date GEDCOM can say
         return f"{esc}BET {first} AND {ymd(val[4:7])}"
     if mod == MOD_SPAN:
         second = ymd(val[4:7]) if len(val) >= 7 and val[6] > 0 else ""
@@ -212,7 +220,7 @@ def _date(date: dict | None) -> str | None:
     return f"{esc}{word + ' ' if word else ''}{first}"
 
 
-def _place(places: dict, h: str | None) -> str:
+def _place(places: dict, h: str | None, truncated: set, event_id: str) -> str:
     """'Town, Province, Country' following enclosure, stopping at a cycle or a private place."""
     out, seen = [], set()
     while h and h not in seen and h in places:
@@ -223,7 +231,7 @@ def _place(places: dict, h: str | None) -> str:
         n = p.get("name")
         name = (n.get("value") if isinstance(n, dict) else n) or p.get("title") or ""
         if name:
-            out.append(_inline(name))
+            out.append(_inline(name, truncated, event_id, "place"))
         refs = p.get("placeref_list") or []
         h = refs[0].get("ref") if refs else None
     return ", ".join(out)
@@ -349,7 +357,14 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
            "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8", "1 SUBM @SUBM@"]
     used_notes: list = []
     used_sources: list = []
+    truncated: set[tuple[str, str]] = set()
     texts: list = []  # (kind, gramps id, text) of every free text written, for text_naming_living
+
+    def add_assembled(line, record_id, field_name):
+        # Each part can fit its own limit while the full line still needs a cut.
+        if len(line) > _LINE_LIMIT:
+            truncated.add((record_id, field_name))
+        out.append(line)
 
     def add_notes(level, note_list):
         for nh in _refs(note_list):
@@ -369,7 +384,7 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
             out.append(f"{level} SOUR {xref[('S', sh)]}")
             if sh not in used_sources:
                 used_sources.append(sh)
-            if c.get("page"):
+            if c.get("page") and str(c["page"]).strip():
                 _text(out, level + 1, "PAGE", c["page"])
                 texts.append(("citations", c.get("gramps_id") or rh, c["page"]))
             if c.get("confidence"):
@@ -392,18 +407,19 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
                 out.append("1 EVEN")
                 if etype:
                     _text(out, 2, "TYPE", etype)
-            d = _date(e.get("date"))
+            event_id = e.get("gramps_id") or r["ref"]
+            d = _date(e.get("date"), truncated, event_id)
             if d:
                 out.append(f"2 DATE {d}")
             elif (e.get("date") or {}).get("dateval") and any((e.get("date") or {}).get("dateval")[:3]):
                 report["dates_left_out"] += 1
             if e.get("place"):
-                name = _place(places, e["place"])
+                name = _place(places, e["place"], truncated, event_id)
                 if name:
-                    out.append(f"2 PLAC {name}")  # _place escaped each piece already
-            if e.get("description"):
+                    add_assembled(f"2 PLAC {name}", event_id, "place")
+            if e.get("description") and str(e["description"]).strip():
                 _text(out, 2, "NOTE", e["description"])
-                texts.append(("events", e.get("gramps_id") or r.get("ref"), e["description"]))
+                texts.append(("events", event_id, e["description"]))
             add_notes(2, e.get("note_list"))
             add_citations(2, e.get("citation_list"))
 
@@ -425,11 +441,12 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
                 surs = " ".join(" ".join(w for w in (s.get("prefix") or "", s.get("surname") or "") if w).strip()
                                 for s in n.get("surname_list") or [])
                 surs = surs.replace("/", " ")  # a slash ends the surname for every reader
-                first_name = _inline((n.get("first_name") or "").replace("/", " "))
-                line = f"1 NAME {first_name} /{_inline(surs)}/" if first_name else f"1 NAME /{_inline(surs)}/"
+                first_name = _inline((n.get("first_name") or "").replace("/", " "), truncated, gid(h), "first name")
+                surname = _inline(surs, truncated, gid(h), "surname")
+                line = f"1 NAME {first_name} /{surname}/" if first_name else f"1 NAME /{surname}/"
                 if n.get("suffix"):
-                    line += f" {_inline(n['suffix'].replace('/', ' '))}"
-                out.append(line)
+                    line += " " + _inline(n["suffix"].replace("/", " "), truncated, gid(h), "suffix")
+                add_assembled(line, gid(h), "name")
         sex = {0: "F", 1: "M"}.get(p.get("gender"))
         if sex:
             out.append(f"1 SEX {sex}")
@@ -474,7 +491,8 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
         texts.append(("notes", kept_notes[nh].get("gramps_id") or nh, _note_text(kept_notes[nh])))
     report["text_naming_living"] = _naming_living(texts, [people[h] for h in living])
     out.append("0 @SUBM@ SUBM")
-    out.append(f"1 NAME {_inline(submitter)}")
+    out.append("1 NAME " + _inline(submitter, truncated, "SUBM", "submitter"))
+    report["text_truncated"] = [{"gramps_id": g, "field": f} for g, f in sorted(truncated)]
     out.append("0 TRLR")
 
     report.update(people=len(kept_people), families=len(kept_fams), sources=len(used_sources),

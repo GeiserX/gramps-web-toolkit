@@ -55,6 +55,37 @@ deceased_facts = [
   "sacrament", "comulg", "testo", "testar", "testamento", "intestad", "pobre",
   "expir", "perec", "fenec", "cementer", "camposant", "nicho", "amortaj",
 ]
+# uncertain: what a reader writes in place of a word it could not read («[ilegible]»). placeholder: what a table holds
+# where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»). Every language's words count
+# in every text, so a word that is also a common name or surname («Blanco», «Rota», «Dito») is left out of both lists.
+uncertain = ["ilegible", "ininteligible", "no legible", "dudoso", "dudosa", "en blanco"]
+placeholder = [
+  "id", "ídem", "igual que", "lo mismo", "el mismo", "la misma", "N. N.", "N.N.", "NN", "s/d", "sin nombre",
+  "sin apellido", "sin apellidos", "sin identificar", "sin datos", "no consta", "no identificado",
+  "no identificada", "no legible", "desconocido", "desconocida", "ilegible", "en blanco",
+]
+
+[books]
+# How a remark on a register declares missing years («lacune 1812-1819»), for gwt-book-gaps. missing: the words for a gap.
+# filler: the only words that may stand between that word and its years («faltan los años 1831»); any other word there
+# («missing cover restored in 1840») leaves the years covered. not_missing: words that deny the gap or say it was repaired.
+# range_to joins the two years of a range, between holds the pair of words around them («entre», «y»), range_from opens
+# a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
+# name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
+missing = ["falta", "faltan", "hueco", "huecos", "lagunas"]
+not_missing = ["no", "sin", "ni", "nunca", "ningún", "ninguna", "ninguno"]
+repaired = ["restaurado", "restaurada", "restaurados", "restauradas", "reparado", "reparada", "reparados", "reparadas", "recuperado", "recuperada", "recuperados", "recuperadas"]
+after_not_missing = []
+clause_join = ["pero", "sino"]
+filler = [
+  "el", "la", "los", "las", "en", "son", "año", "años", "registro", "registros", "libro", "libros", "tomo", "tomos",
+  "acta", "actas", "partida", "partidas", "página", "páginas", "hoja", "hojas", "folio", "folios", "conocido",
+  "conocida", "conocidos", "conocidas",
+]
+range_to = ["a", "al", "hasta"]
+between = [["entre", "y"]]
+range_from = ["de", "del", "desde"]
+range_join = ["y", "e"]
 
 [dedication]
 # abbreviation as written, then the full words

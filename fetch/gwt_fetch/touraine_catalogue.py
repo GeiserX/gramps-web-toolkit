@@ -150,7 +150,7 @@ def collect(client, query: str, per_page: int = 20, max_pages: int = MAX_PAGES) 
     if not query.strip() or per_page not in touraine.TABLE_SIZES or not 1 <= max_pages <= MAX_PAGES:
         raise ValueError("give a nonblank place, --per-page 20/40/80 and --max-pages 1 to 100")
     result = {"rows": [], "complete": False, "reason": "page limit reached"}
-    seen = set()
+    seen = {}
     for page in range(1, max_pages + 1):
         try:
             text = touraine.table_page(client, query, page, per_page)
@@ -165,13 +165,21 @@ def collect(client, query: str, per_page: int = 20, max_pages: int = MAX_PAGES) 
             result["reason"] = (f"completeness UNKNOWN on page {page}: no captured positive "
                                 "terminal layout and site-owned marker contract")
             break
-        signature = tuple(tuple(row[k] for k in touraine.TABLE_COLUMNS) for row in rows)
         _provenance(rows, query, page, per_page)
-        result["rows"].extend(rows)
-        if signature in seen:
+        repeated = False
+        for row in rows:
+            signature = tuple(row[k] for k in touraine.TABLE_COLUMNS)
+            if signature in seen:
+                repeated = True
+                # Keep first provenance, but a weaker place observation still rules out gaps.
+                first = seen[signature]
+                first["place_scope"] = first["place_scope"] and row["place_scope"]
+                continue
+            seen[signature] = row
+            result["rows"].append(row)
+        if repeated:
             result["reason"] = f"repeated results on page {page}"
             break
-        seen.add(signature)
     _mark_conflicts(result["rows"])
     return result
 

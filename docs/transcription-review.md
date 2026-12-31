@@ -46,9 +46,11 @@ not checked against any file.
   `uncertain`.
 - Differences are `mismatch`, `missing_in_a` or `missing_in_b`, with token
   ranges.
-- Tokens such as `[illegible]`, `[unclear]`, `illegible,`, `[...]`, `???`, `…` or any
-  token containing `?` (including fullwidth `？`) are listed as uncertain. Two
-  outputs sharing the same marker are **not** a match: nobody read the word.
+- Uncertainty markers from the core locale tables (`[acts].uncertain`, such as
+  `[illegible]`, `[unclear]`, `[ilegible]`, `[en blanco]`, `[illisible]`),
+  `[...]`, `???`, `…`, or any token containing `?` (including fullwidth `？`)
+  are listed as uncertain. Two outputs sharing the same marker are **not** a
+  match: nobody read the word.
 - Original text is always shown unchanged. The only normalisation is whitespace
   splitting and NFC composition; `nfc_recomposed` flags fields where NFC changed
   the text, and the packet `notes` disclose this.

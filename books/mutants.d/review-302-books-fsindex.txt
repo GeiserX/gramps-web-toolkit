@@ -8,7 +8,7 @@ gwt_book_queue.py | if couples: | if False: | the text output names the marriage
 gwt_books.py | BREAKS = '\t\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029' | BREAKS = '\t\n\r' | every separator splitlines() ends a line at is refused in a cell
 gwt_books.py | fcntl.flock(fh.fileno(), fcntl.LOCK_EX) | pass | a second writer waits for the one holding the file
 gwt_books.py | lock(fh)  # held | pass  # held | add holds the log from the empty-file check to the write
-gwt_books.py | if os.fstat(fh.fileno()).st_size == 0: | if True: | the header is written only into an empty log
+gwt_books.py | if not log.readline(): | if True: | the header is written only into an empty log
 gwt_fsrestrict.py | lock(f)  # held | pass  # held | apuntar holds the register from the empty-file check to the append
 gwt_fsrestrict.py | return not years_of(row) or backwards or bool(re.search(r'\d', RANGE.sub('', text))) | return not years_of(row) or backwards | a year left outside every range makes the field partly unreadable
 gwt_fsrestrict.py | return not years_of(row) or backwards or bool(re.search(r'\d', RANGE.sub('', text))) | return not years_of(row) or bool(re.search(r'\d', RANGE.sub('', text))) | a backwards range beside a good one makes the field partly unreadable

@@ -1,0 +1,1 @@
+- The Touraine catalogue keeps each distinct row on overlapping pages. OCR excerpts preserve accents and distinguish ñ from n. GEDCOM exports report shortened fields and omit blank citation pages and event notes. Multi-file downloads reuse unchanged manifests. Year estimates reuse each person's events and child birth years within a single report row.

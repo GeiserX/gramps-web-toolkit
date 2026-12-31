@@ -1,0 +1,86 @@
+# a file that is not a gwt-books log
+gwt_books.py | if len(head) not in WIDTHS or head != COLUMNS[:len(head)]: | if False: | another tool's file is refused, not read as a log
+gwt_books.py | if len(head) not in WIDTHS or head != COLUMNS[:len(head)]: | if head != COLUMNS[:len(head)]: | a header cut at any other column is not a log
+gwt_books.py | if len(head) not in WIDTHS or head != COLUMNS[:len(head)]: | if len(head) not in WIDTHS: | the right number of columns with other names is not a log
+gwt_books.py | WIDTHS = (4, 5, 7) | WIDTHS = (7,) | an old log that stops at note or seen still reads
+gwt_books.py | if not is_image(row['image'].strip()): | if False: | a row without an image number is refused with its line
+gwt_books.py | IMAGE = re.compile(r'0*[1-9][0-9]*') | IMAGE = re.compile(r'\d+') | image 0 is refused
+gwt_books.py | IMAGE = re.compile(r'0*[1-9][0-9]*') | IMAGE = re.compile(r'0*[1-9][0-9]{0,8}') | every image number that add writes can be read back
+gwt_books.py | except ValueError:  # not a number | except KeyError:  # not a number | a superscript digit or a number too long to read is refused, not a crash
+gwt_books.py | except UnicodeDecodeError: | except KeyError: | a log that is not UTF-8 text is refused, not a crash
+gwt_books.py | for n, line in enumerate(lines[1:], 2): | for n, line in enumerate(lines[1:], 1): | the refusal names the real line
+gwt_books.py | read_log(path)  # never add | pass  # never add | add never writes a row into another tool's file, or into a log with a row that no command can read
+gwt_books.py | with open(path, encoding='utf-8-sig') as fh: | with open(path, encoding='utf-8') as fh: | a byte order mark before the header does not make a log foreign
+gwt_books.py | with open(path, encoding='utf-8-sig') as log: | with open(path, encoding='utf-8') as log: | a log that holds only a byte order mark gets its header
+gwt_books.py | if not lines: | if False: | an empty log file has no rows and is not refused
+gwt_books.py | print(f'gwt-books: {e}', file=sys.stderr) | pass | the refusal says why on stderr
+gwt_book_queue.py | print(f'gwt-book-queue: {e}', file=sys.stderr) | pass | the queue says why it refuses the log
+# the size of the book is unknown without --total
+gwt_books.py | if not total:  # the last | if False:  # the last | without --total the log does not know where the book ends
+gwt_books.py | if lo[0] >= total: | if False: | a landmark on the last image of a known book ends the search
+gwt_books.py | if last is None: | if False: | a zone with no known end is not written as an image number
+# register kinds in several languages
+gwt_book_gaps.py | return kind_words().get(Q.fold(label), Q.fold(label)) | return Q.fold(label) | bautismos and baptisms are one kind
+gwt_book_gaps.py | return kind_words().get(Q.fold(label), Q.fold(label)) | return kind_words().get(Q.fold(label), '') | a label outside the core tables keeps its own group
+gwt_book_gaps.py | return {Q.fold(words[0]) + plural: act for code in LOCALES | return {words[0] + plural: act for code in LOCALES | an accent does not split a kind
+gwt_book_gaps.py | for plural in ('', 's', 'es')} | for plural in ('', 's')} | defunciones is the plural of defuncion
+gwt_book_gaps.py | for plural in ('', 's', 'es')} | for plural in ('s', 'es')} | the singular is the same kind
+gwt_book_gaps.py | for act, words in load_locale(code)['events'].items() for plural | for act, ws in load_locale(code)['events'].items() for words in zip(ws) for plural | a book of banns does not cover marriages
+gwt_book_gaps.py | if kind and kind_key(b['kind']) != kind_key(kind): | if kind and Q.fold(b['kind']) != Q.fold(kind): | --kind finds the books labelled in another language
+# a log that contradicts the years of the sheet
+gwt_book_queue.py | b = {**b, 'first_year': first, | b = {**b, 'first_year': min(near), | the years the sheet declares stay covered
+gwt_book_queue.py | hi = max(hi, y) | pass | a later year the log shows is covered
+gwt_book_queue.py | lo = min(lo, y) | pass | an earlier year the log shows is covered
+gwt_book_queue.py | if last == max((z for _, z in declared if z < y), default=None): | if y > last: | a later year does not widen the earlier rows of a split book
+gwt_book_queue.py | if first == min((a for a, _ in declared if a > y), default=None): | if y < first: | an earlier year does not widen the later rows of a split book
+gwt_book_queue.py | near = [y for y in years if first <= y <= last] | near = years | a widened row is named with the logged years it covers, not those of another row
+gwt_book_queue.py | if any(a <= y <= z for a, z in declared): | if False: | a log inside the sheet years is no contradiction
+gwt_book_queue.py | declared.setdefault(b['book'], []).append((b['first_year'], b['last_year'])) | declared[b['book']] = [(b['first_year'], b['last_year'])] | the other row of a split book is no contradiction
+gwt_book_queue.py | for c in contradicted: | for c in (): | the contradicted book is named on stderr
+gwt_book_queue.py | unreliable_coverage=contradicted) | unreliable_coverage=[]) | the JSON lists the contradicted book
+# years that the remarks declare missing
+gwt_book_gaps.py | covered += gaps_between(lacunae, b['first_year'], b['last_year']) | covered += [(b['first_year'], b['last_year'])] | a year declared missing is not covered
+gwt_book_gaps.py | a = lo if lo is not None else min(b['first_year'] for b in group) | a = lo if lo is not None else covered[0][0] | a book with every year declared missing has no first covered year
+gwt_book_gaps.py | z = hi if hi is not None else max(b['last_year'] for b in group) | z = hi if hi is not None else covered[-1][1] | missing years at the end of the last book are a gap
+gwt_book_gaps.py | for a, b in item['covered']) or 'none' | for a, b in item['covered']) | a book that covers nothing says so
+gwt_book_gaps.py | skip = denied(text, clause, prev_end) | skip = False | "sans lacune" declares nothing missing
+gwt_book_gaps.py | return bool(before_denied(before, clause.group(0)) or after_denied(after)) | return bool(after_denied(after)) | a denial before the word for the gap counts
+gwt_book_gaps.py | return bool(before_denied(before, clause.group(0)) or after_denied(after)) | return bool(before_denied(before, clause.group(0))) | a denial after the years counts
+gwt_book_gaps.py | before = CLAUSE_END.split(text[:clause.start()])[-1] | before = (' ' + text[:clause.start()]).split(' ')[-2] | words between the denial and the gap do not hide it (no known gaps)
+gwt_book_gaps.py | CLAUSE_END = re.compile(r'[\d.,;()]') | CLAUSE_END = re.compile(r'[.,;()]') | a denial does not reach past another year
+gwt_book_gaps.py | CLAUSE_END = re.compile(r'[\d.,;()]') | CLAUSE_END = re.compile(r'\d') | a denial in another clause does not count
+gwt_book_gaps.py | if other and other.start() < clause.end() + len(after): | if False: | the denial of a second declaration does not undo the first
+gwt_book_gaps.py | if other and other.start() < clause.end() + len(after): | if other: | a declaration in the next clause does not hide a denial in this one
+gwt_book_gaps.py | int(first[:4 - len(last)] + last) | int(last or first) | 1812-19 ends in 1819
+gwt_book_gaps.py | lo, hi = max(lo, book['first_year']), min(hi, book['last_year']) | pass | a missing year outside the book is not a year of the book
+gwt_book_gaps.py | if lo <= hi: | if True: | a range that runs backwards is not read
+gwt_book_gaps.py | (?!\d|[-/]\d)') | (?!\d)') | an ISO date is not a range of years
+gwt_book_gaps.py | {MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years> | {MISSING}[^\d;]*(?P<years> | a year in another clause is not a missing year
+gwt_book_gaps.py | {MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years> | {MISSING}[^\d.,;()]*(?:[(]\s*)?(?P<years> | the date in "missing cover restored in 1840" is not a missing year
+gwt_book_gaps.py | *vocabulary("filler"), *kind_words()]) | *vocabulary("filler")]) | "missing baptisms 1831-1835" declares years
+gwt_book_gaps.py | for code in LOCALES for w in load_locale(code)['books'][key]] | for code in ('en', 'es', 'fr') for w in load_locale(code)['books'][key]] | the words of every locale count
+gwt_book_gaps.py | .replace("'", "['\u2019]") |  | a curly apostrophe is the same word
+gwt_book_gaps.py | text = BETWEEN.sub(lambda m: '-'.join(filter(None, m.groups())), remarks) | text = remarks | "between 1831 and 1835" is every year from one to the other
+gwt_book_gaps.py | \s+(?:{FILLER}\s+)*({YEAR})\s*(?:{DASH}| | \s+({YEAR})\s*(?:{DASH}| | "entre los años 1831 y 1835" is a range too
+gwt_book_gaps.py | ({YEAR})\s*(?:{DASH}|\b{either([Q.fold(b)])}\b)\s* | ({YEAR})\s*(?:\b{either([Q.fold(b)])}\b)\s* | "entre 1831-1835" is a range too
+gwt_book_gaps.py | remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}") | remarks = Q.fold(book.get('remarks', '')) | the remarques column is read
+gwt_book_gaps.py | remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}") | remarks = Q.fold(book.get('remarques', '')) | the remarks column is read
+gwt_book_gaps.py | if other: | if False: | a year in the remarks that is not read as missing is named
+gwt_book_gaps.py | if not any(lo <= y <= hi for lo, hi in spans)) | ) | a year read as missing is not named again as unread
+gwt_book_gaps.py | print(f'gwt-book-gaps: {warning}', file=sys.stderr) | pass | the years left unread are named on stderr
+gwt_book_gaps.py | if declared := item.get('declared_lacunae'): | if declared := None: | the text line names the book that declares the gap
+gwt_book_gaps.py | if NOT_MISSING.search(head) or REPAIRED.search(head) or AFTER_NOT_MISSING.search(head): | if NOT_MISSING.search(head) or REPAIRED.search(head): | recovery after the years ("missing pages 1840 found") keeps coverage
+gwt_book_gaps.py | return bool(before_denied(before, clause.group(0)) or after_denied(after)) | return bool(before_denied(before, clause.group(0)) or AFTER_NOT_MISSING.search(before) or after_denied(after)) | recovery words apply only after the missing-year expression ("Found gaps 1830-1840")
+gwt_book_gaps.py | after = CLAUSE_JOIN.split(between, 1)[0] if CLAUSE_JOIN.search(between) else '' | after = '' | repair attached to first declaration ("gaps 1812-1815 restored but missing 1831-1835") applies to it
+gwt_book_gaps.py | ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{RANGE}|{SPAN.pattern})' | ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{SPAN.pattern}|{SPAN.pattern})' | open-ended "missing from 1812" is not reduced to a single missing year
+gwt_book_gaps.py | ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{RANGE}|{SPAN.pattern})' | ITEM = rf'(?:{RANGE_FROM}\s+{RANGE}|{SPAN.pattern})' | filler words after a closed range opener ("missing from the years 1812 to 1820") still match
+gwt_book_gaps.py | before = CLAUSE_JOIN.split(before, 1)[-1] | pass | repair before a conjunction does not cancel the next declaration
+gwt_book_gaps.py | if prev_end is not None and prev_end == clause.start() - len(before) and CLAUSE_JOIN.search(before): | if CLAUSE_JOIN.search(before): | a single declaration keeps its denial across a pooled conjunction ("not yet missing")
+gwt_book_gaps.py | before = CLAUSE_JOIN.split(before, 1)[-1] | before = CLAUSE_JOIN.split(before)[-1] | a second declaration keeps its own denial ("e não há mais lacunas")
+gwt_book_gaps.py | if not any(is_repair or not ONLY_FILLER.match(rest[:jm.start()]) for j in joins for jm in j.finditer(rest)): | if True: | an unrelated denial before a contrastive connector ("No index but missing 1831-1835") does not cover the gap
+gwt_book_gaps.py | joins = same_lang or [j for _, j in locales] | joins = [j for _, j in locales] | a connector from another locale ("non hai máis ocos") does not cancel a same-language denial
+gwt_book_gaps.py | if not any(is_repair or not ONLY_FILLER.match(rest[:jm.start()]) for j in joins for jm in j.finditer(rest)): | if not any(True for j in joins for jm in j.finditer(rest)): | adverbial "yet" ("No pages are yet missing") preserves the denial
+gwt_book_gaps.py | return any(TRAILING_OK.match(tail[m.end():]) for m in NOT_MISSING.finditer(tail)) | return bool(NOT_MISSING.search(tail)) | a trailing denial about another subject ("Missing 1831-1835 but no index") does not hide the gap
+gwt_book_gaps.py | if REPAIRED.search(tail) or AFTER_NOT_MISSING.search(tail): | if REPAIRED.search(tail): | trailing recovery after a conjunction ("Missing 1831-1835 but found") keeps coverage
+gwt_book_gaps.py | if REPAIRED.search(tail) or AFTER_NOT_MISSING.search(tail): | if AFTER_NOT_MISSING.search(tail): | qualified trailing repair ("Missing 1831-1835 but restored by the archivist") keeps coverage
+gwt_book_gaps.py | if NOT_MISSING.search(tail) and re.search(MISSING, tail): | if False: | qualified trailing denial ("Missing 1831-1835 but no longer missing") keeps coverage

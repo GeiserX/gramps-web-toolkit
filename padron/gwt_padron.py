@@ -59,12 +59,16 @@ try:
 except ModuleNotFoundError:  # Running from a checkout.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
     from gwt_folding import lower_trimmed as norm
+from gwt_core.rules import LOCALES, load_locale
 
 COLUMNS = ('hogar', 'nombre', 'rol', 'edad')
 MAX_AGE = 130
 AGE_UNITS = {'a': 'years', 'ano': 'years', 'anos': 'years', 'm': 'months', 'mes': 'months', 'meses': 'months',
              'semana': 'weeks', 'semanas': 'weeks', 'd': 'days', 'dia': 'days', 'dias': 'days'}
 DITTO = ('id', 'idem')  # «id.», «ídem»: the same as the row above, never a value of its own
+# an editor's words where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»), at the start of a cell
+PLACEHOLDER = re.compile(r'\W*(?:' + '|'.join(sorted({re.escape(norm(w)).replace(r'\ ', r'\s+') for code in LOCALES
+                                                    for w in load_locale(code)['acts']['placeholder']})) + r')(?!\w)')
 PARTICLES = ('de', 'del', 'la', 'las', 'los', 'y', 'e', 'i', 'da', 'do', 'dos')
 HEADS = ('cabeza', 'marido', 'jefe')
 SPOUSES = ('esposa', 'mujer')
@@ -74,8 +78,12 @@ PLACE_FIELDS = ('residencia', 'parcela', 'jurisdiccion')  # optional columns; an
 CARD_DATE = re.compile(r'^(\d{4})(?:-\d{2}(?:-\d{2})?)?$')  # gwt-acts date_iso; bef/aft/abt bounds are not years
 SHEET_YEAR = re.compile(r'(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)')  # gwt-sheet reads fecha the same way
 
+def is_placeholder(text):
+    """True for an editor's note that stands where a name should be: it names nobody, and its first letter is not an initial."""
+    return bool(PLACEHOLDER.match(norm(text)))
+
 def first_name(text):
-    parts = norm(text).split()
+    parts = [] if is_placeholder(text) else norm(text).split()
     return parts[0] if parts else ''
 
 def role_of(text):
@@ -98,7 +106,7 @@ def from_murcia(row):
                                   (row.get('apellido2') or '').strip()) if x)
     out = {'hogar': hogar, 'nombre': nombre, 'pila': (row.get('nombre') or '').strip(),
            'rol': row.get('rol'), 'edad': row.get('edad'),
-           'apellidos': ' '.join((row.get(k) or '').strip() for k in ('apellido1', 'apellido2'))}
+           'apellidos': ' '.join((row.get(k) or '').strip() for k in ('apellido1', 'apellido2') if not is_placeholder(row.get(k)))}
     out['nacido'] = (row.get('fecha_anio') or '').strip()
     out['fecha'] = ' '.join(x for x in ((row.get(k) or '').strip() for k in ('fecha_dia', 'fecha_mes', 'fecha_anio')) if x)
     out['sin_numero'] = not (row.get('num_familia') or '').strip()
@@ -280,7 +288,7 @@ def member_text(m):
     return line + (f" | {m['aviso']}" if 'aviso' in m else '')
 
 def surname_words(text):
-    return {w for w in re.findall(r'[^\W\d_]+', norm(text)) if w not in DITTO + PARTICLES}
+    return set() if is_placeholder(text) else {w for w in re.findall(r'[^\W\d_]+', norm(text)) if w not in DITTO + PARTICLES}
 
 def other_surname(row, card):
     """True when the row and the card both state surnames and share none: the same given name, maybe another family."""
@@ -288,7 +296,7 @@ def other_surname(row, card):
     return bool(own and theirs) and not own & theirs
 
 def named(m):
-    return any(c.isalpha() for c in m['nombre'])
+    return any(c.isalpha() for c in m['nombre']) and not is_placeholder(m['nombre'])
 
 def marriage_window(births):
     years = [w[0] for w in births if w]
@@ -472,7 +480,8 @@ def folio_plan(sections, queries):
         elif criterion == 'desconocido':
             row['estado'] = 'sin_criterio'
         else:
-            initial = folio_letters(query[FOLIO_FIELDS_BY_CRITERION[criterion]])[:1]
+            literal = query[FOLIO_FIELDS_BY_CRITERION[criterion]]
+            initial = '' if is_placeholder(literal) else folio_letters(literal)[:1]
             if not initial or not initial.isalpha():
                 row['estado'] = 'falta_dato'
             elif initial not in ranges:
@@ -525,7 +534,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     args.padron = args.padron2 if args.cmd_or_padron == 'seguir' else args.cmd_or_padron
     if args.cmd_or_padron == 'seguir':
-        if not args.padron or not norm(args.nombre):
+        if not args.padron or not first_name(args.nombre):
             print('gwt-padron: seguir needs PADRON.tsv and --nombre', file=sys.stderr)
             return 2
         return cmd_seguir(args)

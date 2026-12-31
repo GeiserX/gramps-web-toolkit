@@ -320,5 +320,71 @@ class MontageCloseTests(unittest.TestCase):
                 close.assert_called_once()
 
 
+class HeaderStripTests(unittest.TestCase):
+    def test_header_region_keeps_the_measured_strip_on_a_matching_vue(self):
+        self.assertEqual(ad41.HEADER_STRIP, (0, 30, 1757, 240))
+        self.assertEqual(ad41.HEADER_WIDTH, 1400)
+        self.assertEqual(ad41.header_region(1757, 2600), (0, 30, 1757, 240))
+
+    def test_header_region_scales_with_the_vue(self):
+        self.assertEqual(ad41.header_region(878, 1300), (0, 15, 878, 120))
+        self.assertEqual(ad41.header_region(500, 500, strip=(100, 50, 900, 200)), (50, 25, 450, 100))
+
+    def test_header_region_clips_to_short_and_tiny_vues_with_positive_dims(self):
+        self.assertEqual(ad41.header_region(1757, 200), (0, 30, 1757, 170))
+        self.assertEqual(ad41.header_region(1757, 20), (0, 19, 1757, 1))
+        self.assertEqual(ad41.header_region(2, 10), (0, 0, 2, 1))
+        for w, h in ((1757, 200), (1757, 20), (1757, 1), (2, 10), (1, 1)):
+            x, y, rw, rh = ad41.header_region(w, h)
+            self.assertGreaterEqual(x, 0)
+            self.assertGreaterEqual(y, 0)
+            self.assertGreaterEqual(rw, 1)
+            self.assertGreaterEqual(rh, 1)
+            self.assertLessEqual(x + rw, w)
+            self.assertLessEqual(y + rh, h)
+
+    def test_header_region_rejects_non_positive_dims_and_bad_strip(self):
+        for w, h in ((0, 100), (-5, 100), (100, 0), (100, -1)):
+            with self.assertRaises(ValueError):
+                ad41.header_region(w, h)
+        for bad_strip in ((-1, 0, 10, 10), (0, -1, 10, 10), (0, 0, 0, 10), (0, 0, 10, 0)):
+            with self.assertRaises(ValueError):
+                ad41.header_region(100, 100, strip=bad_strip)
+
+    def test_region_url_builds_iiif_request_and_strips_trailing_slash(self):
+        url = ad41.region_url("https://example.invalid/iiif/unit/unit_0001.jpg", (0, 30, 1757, 240))
+        self.assertEqual(url, "https://example.invalid/iiif/unit/unit_0001.jpg/0,30,1757,240/1400,/0/default.jpg")
+        url2 = ad41.region_url("https://example.invalid/iiif/unit/unit_0001.jpg/", (0, 15, 878, 120), width=700)
+        self.assertEqual(url2, "https://example.invalid/iiif/unit/unit_0001.jpg/0,15,878,120/700,/0/default.jpg")
+
+    def test_region_url_rejects_empty_query_and_fragment(self):
+        for url in ("https://example.invalid/iiif/unit.jpg?", "https://example.invalid/iiif/unit.jpg#"):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "query or fragment"):
+                ad41.region_url(url, (0, 30, 1757, 240))
+
+    def test_region_url_rejects_bad_url_region_or_width(self):
+        for bad_url in (
+            "",
+            "   ",
+            "https://example.invalid/iiif/unit/unit_0001.jpg ",
+            "ftp://example.invalid/iiif/unit/unit_0001.jpg",
+            "not-a-url",
+            "https://example.invalid",
+            "https://example.invalid/iiif/unit/unit_0001.jpg?foo=1",
+            "https://example.invalid/iiif/unit/unit_0001.jpg#frag",
+        ):
+            with self.assertRaises(ValueError, msg=bad_url):
+                ad41.region_url(bad_url, (0, 30, 1757, 240))
+        for bad_region in ((-1, 0, 10, 10), (0, -1, 10, 10), (0, 0, 0, 10), (0, 0, 10, 0)):
+            with self.assertRaises(ValueError, msg=str(bad_region)):
+                ad41.region_url("https://example.invalid/iiif/unit/unit_0001.jpg", bad_region)
+        for bad_width in (0, -10):
+            with self.assertRaises(ValueError):
+                ad41.region_url("https://example.invalid/iiif/unit/unit_0001.jpg", (0, 30, 1757, 240), width=bad_width)
+
+    def test_eight_strips_in_one_column_is_one_sheet(self):
+        self.assertEqual(montage.grid_cells(8, 1, 8), [list(range(8))])
+
+
 if __name__ == "__main__":
     unittest.main()

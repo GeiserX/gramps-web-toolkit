@@ -1,0 +1,5 @@
+gwt_core/locales/es.toml | "dudosa", "en blanco"] | "dudosa", "blanco"] | the surname Blanco is not an uncertainty marker
+gwt_core/locales/fr.toml | "le même que", | "le même", | the surname Le Même is not a placeholder
+gwt_core/locales/es.toml | "dudosa", "en blanco"] | "dudosa", "roto", "en blanco"] | the surname Roto is not an uncertainty marker
+gwt_core/locales/gl.toml | "dubidosa", "en branco"] | "dubidosa", "roto", "en branco"] | the surname Roto is not an uncertainty marker in Galician
+gwt_core/locales/en.toml | "same as", "unknown", | "ditto", "same as", "unknown", | the surname Ditto is not a placeholder

@@ -9,7 +9,7 @@ gwt_ledger.py | or not key(row['reader']): | or not clean(row['reader']): | stor
 gwt_ledger.py | if args.cmd == 'mark' and not key(args.reader): | if False: | the shared ledger takes a reader with no key
 gwt_ledger.py | return err('cannot write %s: %s' % (path, exc)) | raise | import-tsv into a refusing ledger leaks a traceback, not exit 2
 gwt_mailcheck.py | mail_id = str(mail.get('id') or '').strip() | mail_id = str(mail.get('id', '')).strip() | a null id becomes UID:None for every row
-gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}" | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}" | a new follow-up date makes a new calendar event
+gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}" | f"{mail.get('to', '')}|{mail.get('subject', '')}|{mail.get('followup')}" | a new follow-up date makes a new calendar event
 gwt_mailcheck.py | sent = parse_day(mail.get('date')) or str | sent = str | two spellings of one send day give two events
 gwt_mailcheck.py | print_ics(mails, utc_now()) | print_ics(mails, on) | DTSTAMP is the --on day, not when the file is made
 gwt_mailcheck.py | f'DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}' | f'DTSTAMP:{stamp:%Y%m%d}T000000Z' | DTSTAMP drops the time the file is made

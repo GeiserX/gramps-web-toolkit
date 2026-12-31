@@ -264,7 +264,7 @@ def run_export(argv: list[str]) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file", help="a gwt-check dump or a gwt-apply snapshot of the tree (.gz to read compressed)")
     ap.add_argument("--out", required=True, help="the GEDCOM file to write")
-    ap.add_argument("--report", help="the privacy report to write (JSON): who was anonymized or left out")
+    ap.add_argument("--report", help="JSON report of anonymized or excluded records and fields cut to fit")
     ap.add_argument("--submitter", default="Gramps Web Toolkit", help="the SUBM name the header records")
     ap.add_argument("--force", action="store_true", help="overwrite --out and --report")
     a = ap.parse_args(argv)
@@ -297,7 +297,8 @@ def run_export(argv: list[str]) -> int:
     print(f"people {rep['people']} ({len(rep['living'])} anonymized as living) | families {rep['families']} "
           f"({rep['dropped_empty_families']} empty dropped) | sources {rep['sources']} | notes {rep['notes']} "
           f"| private left out: {sum(len(v) for v in rep['excluded_private'].values())} "
-          f"| texts naming living: {sum(len(v) for v in rep['text_naming_living'].values())} -> {a.out}")
+          f"| texts naming living: {sum(len(v) for v in rep['text_naming_living'].values())} "
+          f"| texts cut to fit: {len(rep['text_truncated'])} -> {a.out}")
     return 0
 
 

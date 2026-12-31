@@ -2,6 +2,7 @@ import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stdout
 from pathlib import Path
 import gwt_report as R
@@ -53,6 +54,28 @@ def base(dad_events=(), dad_families=('fd',), extra_kids=(), marriage=None, mom_
 
 
 class Rules(unittest.TestCase):
+    def test_one_scan_per_row_and_no_reuse_between_views_or_trees(self):
+        t = base(['bp'])
+        t.ev('bp', 'Baptism', 1860)
+        t.T['events']['bp']['private'] = True
+        private = E.report_view(t.T, include_private=True)
+        public = E.report_view(t.T)
+        with patch.object(E, 'own_events', wraps=E.own_events) as events, \
+                patch.object(E, 'children', wraps=E.children) as children:
+            row = E.person_row(private, private['people']['f'], 2)
+            self.assertEqual(row, {
+                'person': 'F', 'generation': 2,
+                'birth': {'cls': 'estimated', 'rule': 'baptism', 'year': 1860,
+                          'candidates': {'baptism': 1860, 'child-25': 1875, 'event-25': 1835}},
+                'death': {'cls': 'estimated', 'rule': 'last-event', 'year': 1860,
+                          'candidates': {'last-event': 1860, 'children-born': 1900}}})
+            self.assertEqual([call.args[1]['handle'] for call in events.call_args_list], ['f', 'r'])
+            self.assertEqual(children.call_count, 1)
+        self.assertEqual(E.person_row(public, public['people']['f'], 2)['birth']['year'], 1875)
+        other = base()
+        other.ev('rb', 'Birth', 1880)
+        self.assertEqual(E.person_row(other.T, other.T['people']['f'], 2)['birth']['year'], 1855)
+
     def test_the_birth_event_alone_is_acta_and_an_uncited_one_is_not(self):
         t = base(['b'])
         t.ev('b', 'Birth', 1850, True)

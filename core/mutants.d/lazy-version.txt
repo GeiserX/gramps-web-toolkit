@@ -1,0 +1,4 @@
+gwt_core/version.py | from pathlib import Path | from pathlib import Path; import subprocess | a gwt command does not load subprocess only to know its version
+gwt_core/version.py | from pathlib import Path | from pathlib import Path; from importlib import metadata | a gwt command does not load importlib.metadata only to know its version
+gwt_core/version.py | if name == "metadata": | if False: | version.metadata stays readable for code that used it
+gwt_core/version.py | if name == "subprocess": | if False: | version.subprocess stays readable for code that used it

@@ -441,3 +441,23 @@ def test_first_catalogue_row_does_not_expand_all_years(catalogue, monkeypatch):
     monkeypatch.setattr(catalogue, 'print', stop_after_first_record, raising=False)
     with pytest.raises(StopIteration):
         catalogue._print_rows(data)
+
+
+def test_overlap_retains_new_rows_and_original_positions(catalogue):
+    first, shared = row(), row("invent002", "6NUM/002")
+    changed = row("invent002", "6NUM/002", "1705")
+    last = row("invent003", "6NUM/003")
+    c = client_for(Resp(table(first, shared)), Resp(table(shared, changed, first, last)))
+    result = catalogue.collect(c, "Exampleville")
+    assert [(r["ark"], r["source_page"], r["source_row"], r["conflict"]) for r in result["rows"]] == [
+        ("invent001", 1, 1, "no"), ("invent002", 1, 2, "yes"),
+        ("invent002", 2, 2, "yes"), ("invent003", 2, 4, "no")]
+    assert not result["complete"] and "repeated" in result["reason"]
+    assert len(c.calls) == 2 and catalogue.year_coverage(result)["uncovered"] is None
+
+
+def test_duplicate_cannot_hide_weaker_place_evidence(catalogue):
+    c = client_for(Resp(table(row())), Resp(table(row(place="Exampleville<br>"))))
+    result = catalogue.collect(c, "Exampleville")
+    assert len(result["rows"]) == 1
+    assert not result["rows"][0]["place_scope"]

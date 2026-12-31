@@ -1,0 +1,3 @@
+archives/CL.tsv | 9380-certificado-de-nacimiento | 4680-certificado-de-defuncion | a birth lead points to a death certificate
+archives/CL.tsv | 4682-certificado-de-matrimonio | 9380-certificado-de-nacimiento | a marriage lead points to a birth certificate
+archives/CL.tsv | 4680-certificado-de-defuncion | 9380-certificado-de-nacimiento | a death lead points to a birth certificate

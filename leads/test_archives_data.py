@@ -116,6 +116,21 @@ class CatalogueCheckTest(unittest.TestCase):
 class ChileRowsTest(unittest.TestCase):
     """Chiloé: the diocesan archive of Ancud holds 1700-1953, the civil registration starts in 1885."""
 
+    def test_civil_certificates_have_separate_routes(self):
+        rows = L.read_catalogue(os.path.join(DIR, 'CL.tsv'))
+        civil = [r for r in rows if r['archive'] == 'Registro Civil e Identificación']
+        self.assertEqual(len(civil), 3)
+        for kind, page in [('birth', '9380-certificado-de-nacimiento'),
+                           ('marriage', '4682-certificado-de-matrimonio'),
+                           ('death', '4680-certificado-de-defuncion')]:
+            with self.subTest(kind=kind):
+                matches = [r for r in civil if r['record_types'] == {kind}]
+                self.assertEqual(len(matches), 1)
+                row = matches[0]
+                self.assertEqual(row['url'], 'https://www.chileatiende.gob.cl/fichas/' + page)
+                self.assertEqual(row['access'], 'browser')
+                self.assertEqual(row['years'], [(1885, 9999)])
+
     @staticmethod
     def archives_for(year):
         T = {'places': {'a': {'handle': 'a', 'name': {'value': 'Ancud'}, 'placeref_list': [{'ref': 'c'}]},

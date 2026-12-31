@@ -1,0 +1,7 @@
+gwt_fetch/touraine_catalogue.py | first["place_scope"] and row["place_scope"] | first["place_scope"] | an overlap hides uncertainty about the place
+gwt_fetch/touraine_catalogue.py | first["place_scope"] and row["place_scope"] | first["place_scope"] and row["place_scope"]; break | a shared row hides new records later on the page
+gwt_fetch/touraine_catalogue.py | repeated = True | repeated = True; result["rows"].append(row) | a shared register appears twice
+gwt_fetch/names.py | out[-1] = "ñ" | pass | an earlier n spelling steals the match for ñ
+gwt_fetch/names.py | if not unicodedata.combining(c): | if c != "\u0303": | accent marks remain in the comparison
+gwt_fetch/names.py | start = spans[match.start()][0] | start = match.start() | marks before the name shift the excerpt start
+gwt_fetch/names.py | end = spans[match.end() - 1][1] | end = match.end() | a decomposed surname loses its final marks

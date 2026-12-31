@@ -107,14 +107,20 @@ def own_events(T, person):
 
 
 def dated(T, person, types):
-    return [y for e, y in own_events(T, person) if y and _type(e) in types]
+    return _dated(own_events(T, person), types)
 
 
-def date_class(T, person, kind):
+def _dated(events, types):
+    return [y for e, y in events if y and _type(e) in types]
+
+
+def date_class(T, person, kind, *, events=None):
     """acta (dated, cited), no-citation (dated, uncited) or none, from the Birth or Death event itself. A date in a
     calendar nobody can convert is still a date: it has a class, and no Gregorian year for the rules."""
     best = 'none'
-    for event, _ in own_events(T, person):
+    if events is None:
+        events = own_events(T, person)
+    for event, _ in events:
         if _type(event) == kind and R.written_year(event):
             if event.get('citation_list'):
                 return 'acta'
@@ -180,9 +186,11 @@ def siblings(T, person):
     return list(out.values())
 
 
-def age_in_act(T, person):
+def age_in_act(T, person, *, events=None):
     """Return the dated event and age together so the batch cites the supporting act."""
-    for event, year in own_events(T, person):
+    if events is None:
+        events = own_events(T, person)
+    for event, year in events:
         if not year or _type(event) not in ('Death',) + BURIAL_TYPES:
             continue
         for attr in event.get('attribute_list') or []:
@@ -214,8 +222,8 @@ def godparent_events(T, person):
     return out
 
 
-def birth_age_in_act(T, person):
-    found = age_in_act(T, person)
+def birth_age_in_act(T, person, *, events=None):
+    found = age_in_act(T, person, events=events)
     return R.year_of(found[0]) - found[1] if found else None
 
 
@@ -224,16 +232,23 @@ def birth_parents(T, person):
     return round(statistics.mean(years)) + PARENT_AGE if years else None
 
 
-def birth_candidates(T, person):
+def _evidence(T, person, events=None):
+    """Primary events and child birth years for one person in this view."""
+    if events is None:
+        events = own_events(T, person)
+    return events, born_years(T, children(T, person))
+
+
+def birth_candidates(T, person, *, evidence=None):
     """{rule: year} for every birth rule that applies, whatever the others say."""
     out = {}
-    own = dated(T, person, BAPTISM_TYPES)
+    events, kids = evidence or _evidence(T, person)
+    own = _dated(events, BAPTISM_TYPES)
     sib = born_years(T, siblings(T, person))
-    kids = born_years(T, children(T, person))
-    every = [y for _, y in own_events(T, person) if y]
+    every = [y for _, y in events if y]
     marriages = family_events(T, person, 'Marriage')
     god = [y for _, y in godparent_events(T, person)]
-    values = {'baptism': min(own) if own else None, 'age-in-act': birth_age_in_act(T, person),
+    values = {'baptism': min(own) if own else None, 'age-in-act': birth_age_in_act(T, person, events=events),
               'siblings': round(statistics.median(sib)) if sib else None,
               'marriage-25': min(marriages) - MARRIAGE_AGE if marriages else None,
               'child-25': min(kids) - CHILDBIRTH_AGE if kids else None,
@@ -246,11 +261,11 @@ def birth_candidates(T, person):
     return out
 
 
-def death_candidates(T, person):
+def death_candidates(T, person, *, evidence=None):
+    events, kids = evidence or _evidence(T, person)
     out = {}
-    burial = dated(T, person, BURIAL_TYPES)
-    every = [y for _, y in own_events(T, person) if y] + family_events(T, person, 'Marriage')
-    kids = born_years(T, children(T, person))
+    burial = _dated(events, BURIAL_TYPES)
+    every = [y for _, y in events if y] + family_events(T, person, 'Marriage')
     god = [y for _, y in godparent_events(T, person)]
     values = {'burial': min(burial) if burial else None, 'last-event': max(every) if every else None,
               'children-born': max(kids) if kids else None,
@@ -271,28 +286,30 @@ def father(T, person):
     return None
 
 
-def birth_bounds(T, person):
+def birth_bounds(T, person, *, evidence=None):
     """Years a birth estimate must not pass, each named by what sets it: the births of the children (a parent is
     at least PARENT_MIN_AGE old then), the father's death (a posthumous birth within POSTHUMOUS_YEARS) and the
     person's own death or burial. A burial also bounds from below: nobody is buried older than MAX_AGE."""
+    events, kids = evidence or _evidence(T, person)
     caps = {}
-    kids = born_years(T, children(T, person))
     if kids:
         caps['a child'] = min(kids) - PARENT_MIN_AGE
     dad = father(T, person)
     gone = dated(T, dad, ('Death',) + BURIAL_TYPES) if dad else []
     if gone:
         caps["the father's death"] = min(gone) + POSTHUMOUS_YEARS
-    end = dated(T, person, ('Death',) + BURIAL_TYPES)
+    end = _dated(events, ('Death',) + BURIAL_TYPES)
     if end:
         caps['own death or burial'] = min(end)
     return caps
 
 
-def bounded_births(T, person, candidates):
+def bounded_births(T, person, candidates, *, evidence=None):
     """(kept, dropped): the candidates within birth_bounds and the burial age, and the rest with the reason."""
-    caps = birth_bounds(T, person)
-    burial = dated(T, person, BURIAL_TYPES)
+    evidence = evidence or _evidence(T, person)
+    caps = birth_bounds(T, person, evidence=evidence)
+    events, _ = evidence
+    burial = _dated(events, BURIAL_TYPES)
     low = min(burial) - MAX_AGE if burial else None
     kept, dropped = {}, {}
     for rule, year in candidates.items():
@@ -312,14 +329,19 @@ def first_rule(candidates, order):
 
 def person_row(T, person, generation):
     row = dict(person=person.get('gramps_id', person.get('handle')), generation=generation)
+    # Reuse evidence only within this row of the filtered view. A fully dated row needs no children.
+    events = own_events(T, person)
+    evidence = None
     for kind, cands, order in (('birth', birth_candidates, BIRTH_RULES), ('death', death_candidates, DEATH_RULES)):
-        cls = date_class(T, person, kind.capitalize())
+        cls = date_class(T, person, kind.capitalize(), events=events)
         entry = dict(cls=cls)
         if cls == 'none':
-            candidates = cands(T, person)
+            if evidence is None:
+                evidence = _evidence(T, person, events)
+            candidates = cands(T, person, evidence=evidence)
             dropped = {}
             if kind == 'birth':
-                candidates, dropped = bounded_births(T, person, candidates)
+                candidates, dropped = bounded_births(T, person, candidates, evidence=evidence)
             chosen = first_rule(candidates, order)
             if chosen:
                 entry.update(cls='estimated', rule=chosen[0], year=chosen[1], candidates=candidates)

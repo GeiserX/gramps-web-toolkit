@@ -1,0 +1,8 @@
+gwt_transcription_review.py | for code in LOCALES for w in load_locale(code)["acts"]["uncertain"] | for code in ("en",) for w in load_locale(code)["acts"]["uncertain"] | a marker in Spanish, French or any other locale is not a match
+gwt_transcription_review.py | unc = {"a": uncertain_tokens(ta), "b": uncertain_tokens(tb)} | unc = {"a": [t for t in ta if is_uncertain(t)], "b": [t for t in tb if is_uncertain(t)]} | a marker of two words, [en blanco], is found across its tokens
+gwt_transcription_review.py | if any(a < end and start < b for a, b in found)] | if found] | only the tokens of the marker are listed as uncertain
+gwt_transcription_review.py | text += _marker_fold(t) | text += t | a marker counts with or without its accents, and in fullwidth form
+gwt_transcription_review.py | for w in load_locale(code)["acts"]["uncertain"]})) + r")\b", re.I) | for w in load_locale(code)["acts"]["uncertain"]})) + r")", re.I) | a surname that only starts like a marker still matches
+../core/gwt_core/locales/es.toml | "dudosa", "en blanco"] | "dudosa", "roto", "en blanco"] | two readers who read the surname Roto agree
+../core/gwt_core/locales/gl.toml | "dubidosa", "en branco"] | "dubidosa", "roto", "en branco"] | the Galician words do not hide the surname Roto either
+../core/gwt_core/locales/es.toml | "dudosa", "en blanco"] | "dudosa"] | [en blanco] is still an uncertainty marker

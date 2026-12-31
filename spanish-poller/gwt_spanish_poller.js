@@ -43,13 +43,21 @@ function expandHome(p) {
   return p && p.startsWith('~/') ? path.join(process.env.HOME || '', p.slice(2)) : p;
 }
 
+function positiveInteger(value, field, fallback) {
+  if (value === undefined) return fallback;
+  if (typeof value === 'string' && /^\d+$/.test(value)) value = Number(value);
+  if (!Number.isSafeInteger(value) || value <= 0)
+    throw new Error(`config: ${field} must be a positive whole number`);
+  return value;
+}
+
 function loadConfig(file) {
   const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!cfg.state_dir) throw new Error('config: state_dir is required');
   if (!Array.isArray(cfg.people) || !cfg.people.length) throw new Error('config: people[] is required');
   cfg.state_dir = expandHome(cfg.state_dir);
   cfg.download_senders = (cfg.download_senders || []).map(s => s.toLowerCase());
-  cfg.timeout_minutes = Number(cfg.timeout_minutes) || 25;
+  cfg.timeout_minutes = positiveInteger(cfg.timeout_minutes, 'timeout_minutes', 25);
   for (const p of cfg.people) {
     if (!p.id || !/^[a-z0-9_-]+$/i.test(p.id)) throw new Error('config: every person needs an id of letters, digits, - or _');
     const a = p.auth || {};
@@ -58,10 +66,8 @@ function loadConfig(file) {
     if (a.kind === 'pkcs12' && !a.pfx) throw new Error(`config ${p.id}: auth.pfx is required for pkcs12`);
     p.sede = p.sede !== false;
     p.sede_role = p.sede_role || 'Solicitante';
-    p.sede_days = Number(p.sede_days) || 180;
-    p.sede_slice_days = Math.min(Number(p.sede_slice_days) || 30, 366);
-    if (![p.sede_days, p.sede_slice_days].every(n => Number.isSafeInteger(n) && n > 0))
-      throw new Error('config: sede_days and sede_slice_days must be positive whole days');
+    p.sede_days = positiveInteger(p.sede_days, 'sede_days', 180);
+    p.sede_slice_days = Math.min(positiveInteger(p.sede_slice_days, 'sede_slice_days', 30), 366);
     if (!/^(Solicitante|Inscrito|Ambos)$/.test(p.sede_role)) throw new Error(`config ${p.id}: sede_role must be Solicitante, Inscrito or Ambos`);
     p.dehu = p.dehu !== false;
   }
@@ -896,7 +902,15 @@ async function main(argv) {
     console.error('usage: gwt-spanish-poller --config FILE [--only ID] [--dump DIR]   (or set GWT_SPANISH_POLLER_CONFIG)');
     return args.help ? EXIT_SAME : EXIT_ERROR;
   }
-  const cfg = loadConfig(expandHome(args.config));
+  let cfg;
+  try {
+    cfg = loadConfig(expandHome(args.config));
+  } catch (e) {
+    // JSON syntax errors can quote the contents of the config file.
+    const problem = e instanceof SyntaxError ? 'invalid JSON' : e.message;
+    console.error(`gwt-spanish-poller: ${args.config}: ${problem}`.replace(/[\r\n]+/g, ' '));
+    return EXIT_ERROR;
+  }
   let changed = false, failed = false;
   for (const p of cfg.people) {
     if (args.only && p.id !== args.only) continue;

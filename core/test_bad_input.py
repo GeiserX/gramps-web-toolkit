@@ -64,7 +64,6 @@ ROWS = {
 KNOWN = {
     "clues-folder": "IsADirectoryError",
     "clues-not-utf8": "UnicodeDecodeError",
-    "books-not-utf8": "UnicodeDecodeError",
     "book-queue-missing": "FileNotFoundError",
     "gate-folder-is-a-file": "FileExistsError",
     "fscache-folder-is-a-file": "FileExistsError",
