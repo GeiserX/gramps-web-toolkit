@@ -9,7 +9,7 @@ What the server keeps from the toolkit, on purpose:
 
 - Only commands that read local files are exposed. Nothing here writes to the family tree, and the tools that do
   are not in this list, so a server cannot be talked into a tree write by a clever argument.
-- The two commands that write image copies take an `apply` flag. The server refuses it unless it was started with
+- The commands that write image copies take an `apply` flag. The server refuses it unless it was started with
   `--allow-write`, so the default is a dry run even when the client asks for a write.
 - Every path a caller gives has to be inside a root the server was started with (`--root`, repeatable, the current
   directory by default). A path that climbs out is refused before anything is read.
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 SERVER_NAME = "gwt-mcp"
-SERVER_VERSION = "0.2.0"
+SERVER_VERSION = "0.3.0"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL = "2025-06-18"
 MAX_OUTPUT = 40000  # characters of a command's own output carried back in one answer
@@ -113,6 +113,52 @@ TOOLS: dict[str, dict] = {
                            + (["--apply"] if a.get("apply") else [])
                            + (["--json"] if a.get("json", True) else [])),
     },
+    "crop": {
+        "command": ["gwt-fetch", "crop"],
+        "description": "Cut the box that decides out of saved views, at the source's own pixels: one box, a grid, a "
+                       "half or both halves, with the magnification printed for every piece. The reading unit is a "
+                       "crop, not a page. Exactly one of box, frac, grid, half or halves says what to cut. Dry run "
+                       "unless the server allows writes and apply is true.",
+        "side_effect": "write",
+        "schema": {
+            "images": {"type": "array", "items": {"type": "string"},
+                       "description": "Saved views to cut (each inside a server root)."},
+            "box": {"type": "string", "description": "x,y,w,h in the image's own pixels."},
+            "frac": {"type": "string",
+                     "description": "x,y,w,h as fractions of the image (0 to 1), for a box measured on a preview."},
+            "grid": {"type": "string", "description": "columns x rows, e.g. 2x3."},
+            "half": {"type": "string", "enum": ["left", "right"], "description": "One half of a double page."},
+            "halves": {"type": "boolean", "description": "Both halves of every image given."},
+            "from_size": {"type": "string", "description": "WxH the box was measured on, scaled to the real image."},
+            "of_half": {"type": "string", "enum": ["left", "right"],
+                        "description": "With frac: measure the fractions on that half."},
+            "scale": {"type": "number", "description": "Enlarge each piece by this factor."},
+            "rotate": {"type": "integer", "enum": [0, 180], "description": "Turn a page bound upside down first."},
+            "max": {"type": "integer", "description": "Shrink each piece so its longest side is at most this."},
+            "min_zoom": {"type": "number",
+                         "description": "Refuse a piece that reaches less than this magnification."},
+            "view_width": {"type": "integer",
+                           "description": "Width in pixels the reader shows (default 1300), for the magnification."},
+            "out": {"type": "string", "description": "Where the pieces go (inside a server root)."},
+            "apply": {"type": "boolean", "description": "Write the pieces. Refused unless the server allows writes."},
+        },
+        "required": ["images"],
+        "argv": lambda a: (list(a["images"])
+                           + (["--box", a["box"]] if "box" in a else [])
+                           + (["--frac", a["frac"]] if "frac" in a else [])
+                           + (["--grid", a["grid"]] if "grid" in a else [])
+                           + (["--half", a["half"]] if "half" in a else [])
+                           + (["--halves"] if a.get("halves") else [])
+                           + (["--from-size", a["from_size"]] if "from_size" in a else [])
+                           + (["--of-half", a["of_half"]] if "of_half" in a else [])
+                           + (["--scale", str(a["scale"])] if "scale" in a else [])
+                           + (["--rotate", str(a["rotate"])] if "rotate" in a else [])
+                           + (["--max", str(a["max"])] if "max" in a else [])
+                           + (["--min-zoom", str(a["min_zoom"])] if "min_zoom" in a else [])
+                           + (["--view-width", str(a["view_width"])] if "view_width" in a else [])
+                           + (["--out", a["out"]] if "out" in a else [])
+                           + ([] if a.get("apply") else ["--dry-run"])),
+    },
 }
 
 
@@ -129,6 +175,8 @@ def tool_list() -> list[dict]:
             entry = {"type": spec["type"], "description": spec["description"]}
             if "enum" in spec:
                 entry["enum"] = spec["enum"]
+            if "items" in spec:
+                entry["items"] = spec["items"]
             properties[arg] = entry
         out.append({
             "name": name,
@@ -157,6 +205,11 @@ def check_arguments(name: str, arguments: dict) -> dict:
             raise Refused(f"{name}: {arg} has to be true or false")
         if kind == "number" and (isinstance(value, bool) or not isinstance(value, (int, float))):
             raise Refused(f"{name}: {arg} has to be a number")
+        if kind == "integer" and (isinstance(value, bool) or not isinstance(value, int)):
+            raise Refused(f"{name}: {arg} has to be a whole number")
+        if kind == "array" and (not isinstance(value, list) or not value
+                                or any(not isinstance(v, str) or not v for v in value)):
+            raise Refused(f"{name}: {arg} has to be a list of one or more strings")
         if "enum" in spec and value not in spec["enum"]:
             raise Refused(f"{name}: {arg} has to be one of {', '.join(spec['enum'])}")
     return arguments
@@ -164,13 +217,24 @@ def check_arguments(name: str, arguments: dict) -> dict:
 
 def check_paths(name: str, arguments: dict, roots: list[Path]) -> None:
     """Every path a call names has to sit inside a root the server was started with."""
-    for arg in ("folder", "out"):
+    for arg in ("folder", "out", "images"):
         if arg not in arguments:
             continue
-        given = Path(arguments[arg]).expanduser()
-        resolved = given.resolve()
-        if not any(resolved == root or root in resolved.parents for root in roots):
-            raise Refused(f"{name}: {arg} is outside the roots this server serves: {resolved}")
+        for one in arguments[arg] if isinstance(arguments[arg], list) else [arguments[arg]]:
+            resolved = Path(one).expanduser().resolve()
+            if not any(resolved == root or root in resolved.parents for root in roots):
+                raise Refused(f"{name}: {arg} is outside the roots this server serves: {resolved}")
+
+
+def _exit_code(exc: SystemExit) -> int:
+    """A command that ends by exiting: its code when it is a number, and its message when it carries one.
+
+    `gwt-fetch crop` refuses a box it cannot cut with `raise SystemExit("gwt-fetch crop: ...")`, and `int()` of that
+    message used to turn a plain refusal into a broken call (-32603) with the reason lost."""
+    if exc.code is None or isinstance(exc.code, int):
+        return int(exc.code or 0)
+    print(exc.code, file=sys.stderr)
+    return 2
 
 
 def _rows_of(command: str, text: str, errors: str):
@@ -201,7 +265,7 @@ def run_folder_report(arguments: dict, timeout: float) -> dict:
                 try:
                     rc = fetch_cli.main([command, "--folder", folder] + extra)
                 except SystemExit as exc:
-                    rc = int(exc.code or 0)
+                    rc = _exit_code(exc)
             codes.append(rc)
             text = buffer.getvalue()
             answers[command] = _rows_of(command, text, err.getvalue())
@@ -254,7 +318,7 @@ def run_command(name: str, arguments: dict, allow_write: bool, timeout: float = 
             try:
                 code = fetch_cli.main(argv)
             except SystemExit as exc:  # a command that ends by exiting still has something to say
-                code = int(exc.code or 0)
+                code = _exit_code(exc)
     text = out.getvalue()
     errors = err.getvalue()
     if len(text) > MAX_OUTPUT:

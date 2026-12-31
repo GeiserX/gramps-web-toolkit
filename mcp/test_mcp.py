@@ -42,7 +42,7 @@ def test_tools_list_offers_only_the_declared_tools(tmp_path):
 def test_only_image_copies_can_write_and_never_the_tree(tmp_path):
     """La lista es corta a proposito: nada que escriba en el arbol esta aqui."""
     writes = {name for name, tool in gwt_mcp.TOOLS.items() if tool["side_effect"] == "write"}
-    assert writes == {"enhance", "straighten"}  # copias de imagen, nunca el arbol
+    assert writes == {"enhance", "straighten", "crop"}  # copias de imagen, nunca el arbol
 
 
 def test_a_write_is_refused_unless_the_server_allows_it(tmp_path):
@@ -222,3 +222,96 @@ def test_folder_report_answers_both_questions_at_once(tmp_path):
     assert set(report) == {"quality", "viewmap"}
     assert report["quality"][0]["file"] == "0001.png"
     assert report["viewmap"][0]["file"] == "0001.png"  # viewmap habla en TSV y se devuelve en filas
+
+
+def test_crop_is_dry_unless_the_server_allows_writes_and_apply_is_true(tmp_path):
+    """El recorte escribe piezas: sin apply, o sin --allow-write, se queda en simulacro."""
+    assert "crop" in gwt_mcp.TOOLS
+    argv = gwt_mcp.TOOLS["crop"]["argv"]({"images": [str(tmp_path / "0001.jpg")]})
+    assert argv[0] == str(tmp_path / "0001.jpg") and argv[-1] == "--dry-run"
+    answer = _call(_roots(tmp_path), {"jsonrpc": "2.0", "id": 40, "method": "tools/call",
+                                      "params": {"name": "crop",
+                                                 "arguments": {"images": [str(tmp_path / "0001.jpg")],
+                                                               "apply": True}}})
+    assert answer["result"]["isError"] is True
+    assert "allow-write" in answer["result"]["content"][0]["text"]
+
+
+def test_crop_argv_carries_the_box_and_the_magnification_it_was_given(tmp_path):
+    image = str(tmp_path / "0012_f12.jpg")
+    argv = gwt_mcp.TOOLS["crop"]["argv"]({
+        "images": [image], "frac": "0.10,0.62,0.45,0.08", "of_half": "right", "scale": 1.5,
+        "rotate": 180, "max": 1600, "min_zoom": 2, "view_width": 1300, "out": str(tmp_path),
+    })
+    assert argv == [image, "--frac", "0.10,0.62,0.45,0.08", "--of-half", "right", "--scale", "1.5",
+                    "--rotate", "180", "--max", "1600", "--min-zoom", "2", "--view-width", "1300",
+                    "--out", str(tmp_path), "--dry-run"]
+
+
+def test_crop_refuses_an_image_outside_the_roots(tmp_path):
+    answer = _call(_roots(tmp_path), {"jsonrpc": "2.0", "id": 41, "method": "tools/call",
+                                      "params": {"name": "crop",
+                                                 "arguments": {"images": [str(tmp_path.parent / "otro.jpg")]}}})
+    assert answer["result"]["isError"] is True
+    assert "outside the roots" in answer["result"]["content"][0]["text"]
+
+
+def test_crop_needs_a_list_of_strings_and_a_whole_number_for_max(tmp_path):
+    """El motivo lo tiene que decir el servidor: si solo se mira isError, la salida de argparse lo imita."""
+    cases = [
+        ({"images": str(tmp_path / "a.jpg")}, "has to be a list of one or more strings"),
+        ({"images": []}, "has to be a list of one or more strings"),
+        ({"images": [1]}, "has to be a list of one or more strings"),
+        ({"images": [str(tmp_path / "a.jpg")], "max": 1600.5}, "has to be a whole number"),
+    ]
+    for arguments, said in cases:
+        answer = _call(_roots(tmp_path), {"jsonrpc": "2.0", "id": 42, "method": "tools/call",
+                                          "params": {"name": "crop", "arguments": arguments}})
+        assert answer["result"]["isError"] is True, arguments
+        text = answer["result"]["content"][0]["text"]
+        assert said in text, (arguments, text)
+
+
+def test_crop_runs_for_real_and_writes_nothing_without_apply(tmp_path):
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    Image.new("L", (400, 360), 240).save(tmp_path / "0001.png")
+    answer = _call(_roots(tmp_path), {"jsonrpc": "2.0", "id": 43, "method": "tools/call",
+                                      "params": {"name": "crop",
+                                                 "arguments": {"images": [str(tmp_path / "0001.png")],
+                                                               "frac": "0.1,0.1,0.5,0.5"}}})
+    assert answer["result"]["isError"] is False
+    assert "would write" in answer["result"]["content"][0]["text"]
+    assert not list(tmp_path.glob("*_frac*.jpg"))  # nada escrito: el simulacro no deja piezas
+
+
+def test_the_catalogue_declares_an_array_of_strings_where_a_tool_takes_one(tmp_path):
+    """Un cliente arma su formulario con el esquema: si falta items, no sabe que crop quiere una lista de textos."""
+    listed = {tool["name"]: tool for tool in gwt_mcp.tool_list()}
+    images = listed["crop"]["inputSchema"]["properties"]["images"]
+    assert images["type"] == "array" and images["items"] == {"type": "string"}
+    assert listed["crop"]["inputSchema"]["required"] == ["images"]
+
+
+def test_a_command_that_exits_with_a_message_is_a_refusal_and_not_a_broken_call(tmp_path, monkeypatch):
+    """`gwt-fetch crop` se niega con SystemExit("gwt-fetch crop: ..."): int() de ese texto rompía la llamada."""
+    from gwt_fetch import cli as fetch_cli
+
+    def _refuses(argv):
+        raise SystemExit("gwt-fetch crop: frac-050-100-450-120 of 0012.jpg reaches 0.8x, below --min-zoom 2.0")
+
+    monkeypatch.setattr(fetch_cli, "main", _refuses)
+    ran = gwt_mcp.run_command("crop", {"images": [str(tmp_path / "0012.jpg")]}, False, timeout=5)
+    assert ran["code"] == 2
+    assert "below --min-zoom" in ran["stderr"]
+    assert "below --min-zoom" in ran["body"]
+    # y por el servidor entero: la llamada vuelve con isError y el motivo, no con -32603
+    out = io.StringIO()
+    request = {"jsonrpc": "2.0", "id": 44, "method": "tools/call",
+               "params": {"name": "crop", "arguments": {"images": [str(tmp_path / "0012.jpg")]}}}
+    gwt_mcp.serve(io.StringIO(json.dumps(request) + "\n"), out, roots=[tmp_path.resolve()], allow_write=False)
+    answer = json.loads(out.getvalue())
+    assert "error" not in answer
+    assert answer["result"]["isError"] is True
+    assert "below --min-zoom" in answer["result"]["content"][0]["text"]

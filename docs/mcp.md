@@ -22,7 +22,7 @@ The server speaks JSON-RPC 2.0 over stdin and stdout, one message per line, whic
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"quality","arguments":{"folder":"/data/reg/act-435"}}}
 ```
 
-The tools in this first version are the ones that read local files:
+The tools are the ones that work on local files, and the reading ones come first:
 
 | Tool | What it does | Can it write? |
 |---|---|---|
@@ -31,12 +31,13 @@ The tools in this first version are the ones that read local files:
 | `straighten` | Levels a page, cuts a scanner frame, splits a double page at the fold. | Only image copies, and only with `--allow-write` |
 | `viewmap` | Marks the views a source refused or that look blank, from the folder's own manifest. | No |
 | `folder_report` | One answer with both: `quality`'s rows and `viewmap`'s marks for the same folder. | No |
+| `crop` | Cuts the box that decides out of saved views, at the source's own pixels: one box, a grid, a half or both halves, printing the magnification of every piece. `frac` takes the box as fractions of the image, for a box measured on a preview. | Only image copies, and only with `--allow-write` |
 
 ## What it keeps from the toolkit
 
 - **Nothing here writes to the family tree.** The tree tools are not in the list, so a server cannot be talked into a tree write by a clever argument.
-- **A dry run by default.** `enhance` and `straighten` take `apply`; the server refuses it unless it was started with `--allow-write`, so a client asking to write gets a refusal that says why.
-- **Every path has to sit inside a root.** `--root` is repeatable and defaults to the current folder; a path that resolves outside is refused before anything is read.
+- **A dry run by default.** `enhance`, `straighten` and `crop` take `apply`; the server refuses it unless it was started with `--allow-write`, so a client asking to write gets a refusal that says why. Without `apply`, `crop` is sent its own `--dry-run` and the answer says what it would write and how large each piece would be.
+- **Every path has to sit inside a root.** `--root` is repeatable and defaults to the current folder; a path that resolves outside is refused before anything is read, and that goes for every image in a `crop` call, not just for the folder.
 - **No argument of the caller's choosing reaches a command.** Each tool declares its arguments and rejects anything else, so there is no field that becomes a shell word.
 - **The toolkit's own refusals still stand.** A copy that would land on its original, or over an existing file, is refused by the command itself and the refusal comes back word for word.
 

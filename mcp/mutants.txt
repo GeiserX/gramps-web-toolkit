@@ -9,3 +9,11 @@ gwt_mcp.py | _audit(name, ran) | pass | una llamada no deja rastro en el registr
 gwt_mcp.py | _audit_refusal(name, params.get("arguments") or {}, str(exc)) | pass | una llamada rechazada no deja rastro en el registro
 gwt_mcp.py | with _deadline(0 if writes else timeout): | with _deadline(timeout): | una escritura se corta a media copia
 gwt_mcp.py | "argv": lambda a: ["--folder", a["folder"]], | "argv": lambda a: ["--folder", a["folder"], "--json"], | viewmap vuelve a mandar un --json que no tiene
+gwt_mcp.py | ([] if a.get("apply") else ["--dry-run"]) | ([]) | un recorte escribe piezas sin que se lo pidan
+gwt_mcp.py | writes = tool["side_effect"] == "write" and bool(arguments.get("apply")) | writes = tool["side_effect"] == "write" | un simulacro de recorte cuenta como escritura
+gwt_mcp.py | if kind == "array" and (not isinstance(value, list) or not value | if kind == "array" and (not isinstance(value, list) | una lista vacia o con algo que no es texto pasa
+gwt_mcp.py | if kind == "integer" and (isinstance(value, bool) or not isinstance(value, int)): | if False: | un max con decimales pasa
+gwt_mcp.py | for arg in ("folder", "out", "images"): | for arg in ("folder", "out"): | una imagen fuera de las raices se lee
+gwt_mcp.py | entry["items"] = spec["items"] | pass | el esquema no dice que images es una lista de textos
+gwt_mcp.py | if exc.code is None or isinstance(exc.code, int): | if True: | una negativa con mensaje rompe la llamada
+gwt_mcp.py | print(exc.code, file=sys.stderr) | pass | la negativa de un comando pierde su motivo
