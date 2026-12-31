@@ -20,16 +20,20 @@ folio, in order, with the drift between your anchors widening the candidate wind
   gwt-film images-save RESULT.json --film F --out DIR                     the saved result back into image files
   gwt-film images-check --film F --out DIR                                the sha256 of each saved image; a page that is
                                                                            a copy of another one is named
+  gwt-film ark --film F [--ark ARK] [--file FILE] [--date YYYY-MM-DD]     record a film's FamilySearch ark once, or look it up
+  gwt-film fsview (--ark ARK | --film F) --image N [--map arkmap.tsv]     build the FamilySearch viewer URL offline
 
 An arkmap is a TSV with a header row: image, then the site's per-image reference (an ark, a manifest id, any
-string the archive's viewer or API takes). gwt-film works with the references as supplied and builds no archive URLs.
+string the archive's viewer or API takes). The film-to-ark map is a separate TSV (`film-arks.tsv`) under
+$GWT_STATE_DIR, else $XDG_STATE_HOME/gwt (or ~/.local/state/gwt), or --file.
 
 Sides: r is recto, v is verso. A folio runs recto then verso, so f.160 v comes before f.161 r; a two-page
 spread shows one verso (left) and one recto (right), and one image can carry two anchors.
 
 The log is a TSV: --log, else $GWT_FILM, else ./films.tsv. Standard library only.
 """
-import argparse, base64, contextlib, hashlib, json, os, re, stat, sys, tempfile
+import argparse, base64, contextlib, datetime, hashlib, json, os, re, stat, sys, tempfile
+from pathlib import Path
 
 try:
     import fcntl
@@ -595,6 +599,204 @@ def cmd_images_check(args):
     return 3 if dup else 0
 
 
+VIEWER = 'https://www.familysearch.org/ark:/61903/'
+BARE_ARK = re.compile(r'[123]:[12]:[A-Z0-9]{2,}(?:-[A-Z0-9]+)+', re.ASCII)
+ARK = re.compile(r'(?:^|ark:/61903/)([123]:[12]:[A-Z0-9]{2,}(?:-[A-Z0-9]+)+)(?=$|[?#/&])', re.ASCII)
+FILMS_FILE = 'film-arks.tsv'  # not films.tsv: that is the anchor log
+FILM_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{2,60}', re.ASCII)
+DATE_RE = re.compile(r'\d{4}-\d{2}-\d{2}', re.ASCII)
+FILMS_HEADER = 'film\tark\trecorded\n'
+
+
+def parse_ark(text):
+    """Extract a canonical FamilySearch ark (e.g. 3:1:3Q9M-CS00-0000-0), alone or in a URL."""
+    raw = (text or '').strip() if isinstance(text, str) else ''
+    if not raw or any(ch in raw for ch in '\t\r\n'):
+        raise ValueError(f'bad ark {text!r}: expected 3:1:XXXX-XXXX, alone or in a URL')
+    found = ARK.search(raw)
+    if not found:
+        raise ValueError(f'bad ark {text!r}: expected 3:1:XXXX-XXXX, alone or in a URL')
+    return found.group(1)
+
+
+def parse_film_id(text):
+    """Validate a film (DGS) identifier for the film-arks map."""
+    if not isinstance(text, str) or not FILM_ID.fullmatch(text):
+        raise ValueError(f'bad film {text!r}: use 3-61 ASCII letters, digits, dots, underscores or hyphens')
+    return text
+
+
+def parse_date(text):
+    """Validate an ISO calendar date (YYYY-MM-DD)."""
+    if not isinstance(text, str) or not DATE_RE.fullmatch(text):
+        raise ValueError(f'bad date {text!r}: use YYYY-MM-DD')
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f'bad date {text!r}: use YYYY-MM-DD') from None
+    return text
+
+
+def _valid_date(text):
+    if not DATE_RE.fullmatch(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def viewer_url(ark, image):
+    """The FamilySearch viewer counts images from 0: image 66 is ?i=65."""
+    return f'{VIEWER}{ark}?i={image - 1}'
+
+
+def films_path(explicit=None):
+    """Where the film-to-ark map lives: --file, else $GWT_STATE_DIR/film-arks.tsv, else XDG state dir."""
+    if explicit is not None:
+        return Path(explicit)
+    state = os.environ.get('GWT_STATE_DIR')
+    if state:
+        return Path(state) / FILMS_FILE
+    xdg = os.environ.get('XDG_STATE_HOME', '')
+    base = Path(xdg) if os.path.isabs(xdg) else Path.home() / '.local' / 'state'
+    return base / 'gwt' / FILMS_FILE
+
+
+@contextlib.contextmanager
+def private_lock(path):
+    """Hold <path>.lock (0600, refusing symlinks) for one read-and-replace."""
+    if not fcntl:
+        yield
+        return
+    lock_nofollow = getattr(os, 'O_NOFOLLOW', 0)
+    lock_fd = os.open(str(path) + '.lock', os.O_RDONLY | os.O_CREAT | lock_nofollow, 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(lock_fd)
+
+
+def _refuse_symlink(path):
+    if path.is_symlink():
+        raise OSError(f'{path}: refusing symlink')
+
+
+def read_films(path):
+    """{film: (ark, recorded)}. Missing file is {}; symlinks and malformed rows raise."""
+    path = Path(path)
+    _refuse_symlink(path)
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        fd = os.open(str(path), flags)
+    except FileNotFoundError:
+        return {}
+    with os.fdopen(fd, 'r', encoding='utf-8') as fh:
+        text = fh.read()
+    rows = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        if number == 1 and line == FILMS_HEADER.rstrip('\n'):
+            continue
+        cells = line.split('\t')
+        if (len(cells) != 3 or not FILM_ID.fullmatch(cells[0]) or not BARE_ARK.fullmatch(cells[1])
+                or not _valid_date(cells[2])):
+            raise ValueError(f'{path}: line {number} is not film, ark and date')
+        if cells[0] in rows and rows[cells[0]][0] != cells[1]:
+            raise ValueError(f'{path}: line {number} conflicts with an earlier ark for {cells[0]}')
+        rows.setdefault(cells[0], (cells[1], cells[2]))
+    return rows
+
+
+def record_film(path, film, ark, today):
+    """One film keeps one ark: 'added', 'already' for the same pair, 'conflict' for another ark (writes nothing)."""
+    path = Path(path)
+    parse_film_id(film)
+    if not BARE_ARK.fullmatch(ark):
+        raise ValueError(f'bad ark {ark!r}: expected 3:1:XXXX-XXXX')
+    parse_date(today)
+    _refuse_symlink(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with private_lock(path):
+        _refuse_symlink(path)
+        rows = read_films(path)
+        if film in rows:
+            return 'already' if rows[film][0] == ark else 'conflict'
+        rows[film] = (ark, today)
+        fd, part = tempfile.mkstemp(dir=str(path.parent), prefix='.film-arks-')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+                os.fchmod(fh.fileno(), 0o600)
+                fh.write(FILMS_HEADER)
+                for f_id, (f_ark, f_when) in rows.items():
+                    fh.write(f'{f_id}\t{f_ark}\t{f_when}\n')
+            os.replace(part, path)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(part)
+    return 'added'
+
+
+def cmd_ark(args):
+    """Record a film once with its FamilySearch ark, or look up a recorded ark."""
+    film = parse_film_id(args.film)
+    path = films_path(args.file)
+    if args.ark is not None:
+        ark = parse_ark(args.ark)
+        today = parse_date(args.date) if args.date is not None else datetime.date.today().isoformat()
+        result = record_film(path, film, ark, today)
+        if result == 'conflict':
+            print(f'gwt-film: film {film} already carries another ark; nothing was written', file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({'film': film, 'ark': ark, 'date': today, 'result': result,
+                              'file': str(path)}, ensure_ascii=False))
+        else:
+            print(f'{film}\t{ark}\t{result}')
+        return 0
+    if args.date is not None:
+        raise ValueError('--date is only used when recording with --ark')
+    rows = read_films(path)
+    if film not in rows:
+        print(f'gwt-film: film {film} has no ark recorded; record it once with --ark', file=sys.stderr)
+        return 1
+    ark, when = rows[film]
+    if args.json:
+        print(json.dumps({'film': film, 'ark': ark, 'date': when, 'file': str(path)},
+                         ensure_ascii=False))
+    else:
+        print(ark)
+    return 0
+
+
+def cmd_fsview(args):
+    """Build the FamilySearch viewer URL from --ark or a recorded --film, optionally checked against --map."""
+    if args.ark is None and not args.film:
+        raise ValueError('give --ark, or --film with its ark recorded by gwt-film ark')
+    if args.ark is not None:
+        ark = parse_ark(args.ark)
+    else:
+        film = parse_film_id(args.film)
+        rows = read_films(films_path(args.films_file))
+        if film not in rows:
+            raise ValueError(f'film {film} has no ark recorded; record it once with gwt-film ark --film {film} --ark ...')
+        ark = rows[film][0]
+    image = parse_image(args.image)
+    print(viewer_url(ark, image))
+    ok = False
+    if args.map:
+        ref = read_map(args.map).get(image, '')
+        ok = bool(ARK.search(ref.strip())) and parse_ark(ref) == ark
+        print(f'checked in the arkmap: image {image}' if ok else
+              f'does NOT match: the arkmap gives {ref or "nothing"} for image {image}')
+    else:
+        print('unchecked: pass --map (an arkmap saved with gwt-film arks-save)')
+    return 0 if ok else 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-film', description=__doc__.splitlines()[0])
     p.add_argument('--log', help='anchor log TSV (default $GWT_FILM or ./films.tsv)')
@@ -606,6 +808,20 @@ def main(argv=None):
     a.add_argument('--side', required=True)
     a.add_argument('--note')
     a.set_defaults(fn=cmd_add)
+    ak = sub.add_parser('ark', help='record a film once with its FamilySearch ark, or look up a recorded ark')
+    ak.add_argument('--film', required=True, help='the film (DGS) identifier')
+    ak.add_argument('--ark', help='3:1:XXXX-XXXX, alone or in a URL: records it in the film-arks map')
+    ak.add_argument('--file', help='the film-arks map (default $GWT_STATE_DIR/film-arks.tsv, else XDG state dir)')
+    ak.add_argument('--date', help='recording date as YYYY-MM-DD (default: today)')
+    ak.add_argument('--json', action='store_true')
+    ak.set_defaults(fn=cmd_ark)
+    fv = sub.add_parser('fsview', help='build the FamilySearch viewer URL for an ark or recorded film and image')
+    fv.add_argument('--ark', help='the ark of the film; omit when --film has one recorded')
+    fv.add_argument('--image', required=True, help='1-based image number')
+    fv.add_argument('--film', help='the film (DGS) to look up in the film-arks map')
+    fv.add_argument('--films-file', help='the film-arks map (default $GWT_STATE_DIR/film-arks.tsv, else XDG state dir)')
+    fv.add_argument('--map', help='arkmap TSV that confirms the image exists with that ark')
+    fv.set_defaults(fn=cmd_fsview)
     l = sub.add_parser('locate', help='images to open for a folio, best first')
     l.add_argument('--film', required=True)
     l.add_argument('--folio', required=True)

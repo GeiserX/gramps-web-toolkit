@@ -9,6 +9,7 @@ Stdlib only. Offline. Supply a saved manifest.
 """
 from dataclasses import dataclass
 from typing import Dict, List, Tuple
+from urllib.parse import urlsplit
 
 ARK_BASE = "https://www.archives41.fr/ark:/57457/"
 
@@ -102,3 +103,40 @@ def margin_boxes(width: int, height: int, band_pct: int = 8, gutter_pct: int = 4
         "R": (max(centre, width - band), 0, width, height),
         "gutter": (max(0, centre - gut), 0, min(width, centre + gut), height),
     }
+
+
+# Top heading strip of a vue, measured on a 1757-pixel-wide vue: 30 px of top edge,
+# then 240 px of heading, requested from the IIIF server at 1400 px wide.
+HEADER_STRIP: Box = (0, 30, 1757, 240)
+HEADER_WIDTH: int = 1400
+
+
+def header_region(width: int, height: int, strip: Box = HEADER_STRIP) -> Box:
+    """Scale the measured heading strip to a vue of (width, height), clipped inside the page."""
+    if width < 1 or height < 1:
+        raise ValueError("width and height must be positive")
+    x, y, w, h = strip
+    if x < 0 or y < 0 or w < 1 or h < 1:
+        raise ValueError("strip must start inside the vue and have positive size")
+    scale = width / (x + w)
+    left = min(width - 1, round(x * scale))
+    top = min(height - 1, round(y * scale))
+    wide = min(width - left, max(1, round(w * scale)))
+    tall = min(height - top, max(1, round(h * scale)))
+    return (left, top, wide, tall)
+
+
+def region_url(image_url: str, region: Box, width: int = HEADER_WIDTH) -> str:
+    """Build the IIIF Image API request for `region` at `width`: the server cuts and scales."""
+    if not isinstance(image_url, str) or not image_url or any(ch.isspace() for ch in image_url):
+        raise ValueError("image_url must be a non-empty URL without whitespace")
+    parsed = urlsplit(image_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.path.strip("/"):
+        raise ValueError("image_url must be an http(s) URL with an image path")
+    if parsed.query or parsed.fragment:
+        raise ValueError("image_url must not include a query or fragment")
+    x, y, w, h = region
+    if x < 0 or y < 0 or w < 1 or h < 1 or width < 1:
+        raise ValueError("region and width must be positive")
+    base = image_url.rstrip("/")
+    return "%s/%d,%d,%d,%d/%d,/0/default.jpg" % (base, x, y, w, h, width)

@@ -1,0 +1,15 @@
+gwt_film.py | if film in rows: | if False: | a film already recorded is not written again
+gwt_film.py | return 'already' if rows[film][0] == ark else 'conflict' | return 'already' | another ark for the same film is a conflict
+gwt_film.py | if result == 'conflict': | if False: | a conflict exits 1 instead of reporting success
+gwt_film.py | if (len(cells) != 3 or not FILM_ID.fullmatch(cells[0]) or not BARE_ARK.fullmatch(cells[1]) | if (len(cells) != 3 | a malformed film or ark cell in a map row stops the read
+gwt_film.py | or not _valid_date(cells[2])): | ): | a malformed date cell in a map row stops the read
+gwt_film.py | if cells[0] in rows and rows[cells[0]][0] != cells[1]: | if False: | conflicting duplicate rows in film-arks.tsv stop the read
+gwt_film.py | if not isinstance(text, str) or not DATE_RE.fullmatch(text): | if False: | an invalid recorded date format is refused
+gwt_film.py | if args.ark is None and not args.film: | if False: | fsview refuses when neither --ark nor --film is given
+gwt_film.py | return f'{VIEWER}{ark}?i={image - 1}' | return f'{VIEWER}{ark}?i={image}' | FamilySearch viewer image index is 0-based (image minus 1)
+gwt_film.py | ok = bool(ARK.search(ref.strip())) and parse_ark(ref) == ark | ok = bool(ARK.search(ref.strip())) | fsview --map checks that the arkmap ark matches the requested ark
+gwt_film.py | lock_nofollow, 0o600) | lock_nofollow, 0o644) | film-arks.tsv.lock keeps 0600 private permissions
+gwt_film.py | lock_nofollow = getattr(os, 'O_NOFOLLOW', 0) | lock_nofollow = 0 | a symlinked film-arks lock is refused
+gwt_film.py | fcntl.flock(lock_fd, fcntl.LOCK_EX) | pass | a second writer of film-arks.tsv waits for the first
+gwt_film.py | if path.is_symlink(): | if False: | a symlinked film-arks.tsv is refused before creating a lock
+gwt_film.py | os.unlink(part) | pass | a failed film-arks write leaves no temp file behind
