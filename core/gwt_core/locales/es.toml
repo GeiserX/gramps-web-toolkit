@@ -55,6 +55,15 @@ deceased_facts = [
   "sacrament", "comulg", "testo", "testar", "testamento", "intestad", "pobre",
   "expir", "perec", "fenec", "cementer", "camposant", "nicho", "amortaj",
 ]
+# uncertain: what a reader writes in place of a word it could not read («[ilegible]»). placeholder: what a table holds
+# where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»). Every language's words count
+# in every text, so a word that is also a common name or surname («Blanco», «Rota», «Dito») is left out of both lists.
+uncertain = ["ilegible", "ininteligible", "no legible", "dudoso", "dudosa", "roto", "en blanco"]
+placeholder = [
+  "id", "ídem", "igual que", "lo mismo", "el mismo", "la misma", "N. N.", "N.N.", "NN", "s/d", "sin nombre",
+  "sin apellido", "sin apellidos", "sin identificar", "sin datos", "no consta", "no identificado",
+  "no identificada", "no legible", "desconocido", "desconocida", "ilegible", "en blanco",
+]
 
 [dedication]
 # abbreviation as written, then the full words

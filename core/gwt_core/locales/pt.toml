@@ -50,6 +50,13 @@ burial = ["sepultura", "enterro", "sepultado", "sepultada"]
 party = ["declarante", "declarantes"]
 honorifics = ["D", "Dom", "Dona", "Sr", "Sra", "Pe"]
 deceased_facts = ["sacrament", "intestad", "expir", "cemitér", "camposant", "caixão", "amortalh"]
+# uncertain: what a reader writes in place of a word it could not read («[ilegible]»). placeholder: what a table holds
+# where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»). Every language's words count
+# in every text, so a word that is also a common name or surname («Blanco», «Rota», «Dito») is left out of both lists.
+uncertain = ["ilegível", "duvidoso", "duvidosa", "rasgado", "em branco"]
+placeholder = [
+  "idem", "o mesmo", "a mesma", "sem nome", "não consta", "desconhecido", "desconhecida", "ilegível", "em branco",
+]
 
 [dedication]
 pairs = [

@@ -1,0 +1,11 @@
+gwt_padron.py | initial = '' if is_placeholder(literal) else folio_letters(literal)[:1] | initial = folio_letters(literal)[:1] | «ídem» is not the initial I and «sin nombre» is not the initial S
+gwt_padron.py | + r')(?!\w)') | + r')') | a name that only starts like a placeholder (Idoya) keeps its initial
+gwt_padron.py | re.compile(r'\W*(?:' | re.compile(r'(?:' | a placeholder in brackets is still a placeholder
+gwt_padron.py | .replace(r'\ ', r'\s+') |  | two spaces inside a placeholder do not make it a name
+gwt_padron.py | for code in LOCALES | for code in ('es',) | the placeholders of every locale count
+gwt_padron.py | return bool(PLACEHOLDER.match(norm(text))) | return bool(PLACEHOLDER.match(norm(text))) or '?' in (text or '') | a doubted name such as «María?» is still a name
+gwt_padron.py | for c in m['nombre']) and not is_placeholder(m['nombre']) | for c in m['nombre']) | a wedding needs people with names, not «sin nombre»
+gwt_padron.py | return set() if is_placeholder(text) else { | return { | the words of «ídem fila anterior» are not surnames
+gwt_padron.py | for k in ('apellido1', 'apellido2') if not is_placeholder(row.get(k))) | for k in ('apellido1', 'apellido2')) | a placeholder in one surname does not hide the other
+gwt_padron.py | parts = [] if is_placeholder(text) else norm(text).split() | parts = norm(text).split() | two rows marked «sin nombre» are not namesakes
+gwt_padron.py | if not args.padron or not first_name(args.nombre): | if not args.padron or not norm(args.nombre): | seguir refuses a placeholder as the name to follow

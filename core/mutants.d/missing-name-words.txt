@@ -1,0 +1,2 @@
+gwt_core/locales/es.toml | "roto", "en blanco"] | "roto", "blanco"] | the surname Blanco is not an uncertainty marker
+gwt_core/locales/fr.toml | "le même que", | "le même", | the surname Le Même is not a placeholder

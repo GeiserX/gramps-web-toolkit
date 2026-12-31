@@ -90,6 +90,10 @@ class Households(Base):
         self.assertFalse(wed(('', 'cabeza', 40), wife, child))
         self.assertFalse(wed(('¿?', 'cabeza', 40), wife, child))
         self.assertFalse(wed(head, ('—', 'esposa', 38), child))
+        for nobody in ('sin nombre', 'ídem fila anterior', '(id.)', 'No consta', 'N. N.', 'descoñecida'):
+            self.assertFalse(wed((nobody, 'cabeza', 40), wife, child), nobody)
+            self.assertFalse(wed(head, (nobody, 'esposa', 38), child), nobody)
+        self.assertTrue(wed(('María?', 'cabeza', 40), wife, child))
         self.assertFalse(wed(head, wife, ('Eva Tres', 'esposa', 30), child))
         self.assertFalse(wed(head, ('Luis Tres', 'marido', 30), wife, child))
 
@@ -189,8 +193,25 @@ class PlacesAndSurnames(Base):
     def test_a_card_of_another_surname_is_offered_and_flagged(self):
         for own, theirs, want in (('Zorvalo Miral', 'Vinol', True), ('Zorvalo Miral', 'Miral', False), ('Zórvalo', 'zorvalo Vinol', False),
                                   ('de la Torrija', 'de la Vinol', True), ('id.', 'Vinol', False), ('—', 'Vinol', False),
-                                  ('', 'Vinol', False), ('Zorvalo', '', False)):
+                                  ('', 'Vinol', False), ('Zorvalo', '', False), ('ídem fila anterior', 'Vinol', False),
+                                  ('Zorvalo', 'sin apellido', False), ('no consta', 'Vinol', False), ('Zorvalo id.', 'Vinol id.', True)):
             self.assertEqual(self.candidate(own, theirs), want, (own, theirs))
+
+    def test_a_placeholder_in_one_murcia_surname_does_not_hide_the_other(self):
+        cards = self.file(CARDS + '1\tbautismo\tBruno\tVinol\t1740\tP\tM\n', 'c.tsv')
+        for one, two, want in (('sin apellido', 'Miral', True), ('Miral', 'ídem fila anterior', True), ('sin apellido', 'Vinol', False),
+                               ('ídem fila anterior', 'id.', False)):
+            found = self.homes(MURCIA + f'Era\t1\thijo\tBruno\t{one}\t{two}\t\t\t\t10\n', '--cards', cards)[0]['miembros'][0]
+            self.assertEqual(found['nombre'], f'Bruno {one} {two}')
+            self.assertEqual(['apellido_distinto' in c for c in found['candidatos']], [want], (one, two))
+
+    def test_two_people_nobody_named_are_not_namesakes(self):
+        cards = self.file(CARDS + '1\tbautismo\tSin nombre\t\t1740\tP\tM\n', 'c.tsv')
+        body = SIMPLE + '1\tsin nombre\thijo\t10\n1\t\thijo\t10\n'
+        self.assertEqual([m['candidatos'] for m in self.homes(body, '--cards', cards)[0]['miembros']], [[], []])
+        code, out, err = self.seguir(body, 'sin nombre', '1740')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--nombre', err)
 
     def test_a_file_with_no_surname_column_flags_nothing(self):
         cards = self.file(CARDS + '1\tbautismo\tBruno\tVinol\t1740\tP\tM\n', 'c.tsv')

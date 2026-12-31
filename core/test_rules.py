@@ -412,6 +412,14 @@ class Locales(unittest.TestCase):
                     self.assertTrue(isinstance(words, list) and all(isinstance(w, str) and w.strip() for w in words),
                                     (code, sec, key))
 
+    def test_missing_name_words_are_never_a_name_on_their_own(self):
+        # every language's words are looked for in every text, so one of these alone would drop a real person
+        names = {rules.fold(n) for n in ("Blanco", "Blanc", "Branco", "Bianco", "Rota", "Dito", "Igual", "Le Même", "Same", "Blank")}
+        for code in rules.LOCALES:
+            acts = self.raw(code)["acts"]
+            for key in ("uncertain", "placeholder"):
+                self.assertEqual({w for w in acts[key] if rules.fold(w) in names}, set(), (code, key))
+
     def test_a_month_word_names_one_month(self):
         for code in rules.LOCALES:
             seen = {}

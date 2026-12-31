@@ -18,6 +18,12 @@ import sys
 import tempfile
 import unicodedata
 
+try:
+    from gwt_core.rules import LOCALES, load_locale
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_core.rules import LOCALES, load_locale
+
 MAX_INPUT_CHARS = 1000000
 MAX_FIELD_CHARS = 2000
 MAX_FIELD_TOKENS = 300
@@ -25,9 +31,16 @@ MAX_META_CHARS = 500
 FIELDS = ("given_names", "surname", "date", "act_type", "father", "mother")
 PROVENANCE = ("engine", "reader")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-# Matched on the NFKC form of a token, so fullwidth "？" and "…" are caught, and
-# words such as "[unclear]," or "illegible." are caught despite punctuation.
-UNCERTAIN_RE = re.compile(r"\?|…|\.\.\.|\b(?:illegible|unclear|unreadable|gap)\b", re.I)
+
+
+def _marker_fold(text):
+    """Compatibility form without accents, for finding markers only: fullwidth "？" and "…" become "?" and "..."."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+# The words come from the "uncertain" list of every locale and match despite punctuation: "[unclear],", "ilegible.".
+UNCERTAIN_RE = re.compile(r"\?|\.\.\.|\b(?:" + "|".join(sorted(
+    {re.escape(_marker_fold(w)) for code in LOCALES for w in load_locale(code)["acts"]["uncertain"]})) + r")\b", re.I)
 # Reader values that name nobody: never a trusted identity.
 NO_IDENTITY = frozenset({"none", "unknown", "n/a", "na", "unspecified", "anonymous",
                          "tbd", "-", "?"})
@@ -39,8 +52,21 @@ class ReviewError(ValueError):
     """Raised for malformed input."""
 
 
+def uncertain_tokens(toks):
+    """The tokens that carry an uncertainty marker. The field is searched as a whole, so both tokens of
+    "[en blanco]" count while the surname Blanco does not."""
+    spans, text = [], ""
+    for t in toks:
+        start = len(text)
+        text += _marker_fold(t)
+        spans.append((start, len(text)))
+        text += " "
+    found = [m.span() for m in UNCERTAIN_RE.finditer(text)]
+    return [t for t, (start, end) in zip(toks, spans) if any(a < end and start < b for a, b in found)]
+
+
 def is_uncertain(token):
-    return bool(UNCERTAIN_RE.search(unicodedata.normalize("NFKC", token)))
+    return bool(uncertain_tokens([token]))
 
 
 def tokens(text):
@@ -149,7 +175,7 @@ def compare_field(text_a, text_b):
             continue
         kind = {"replace": "mismatch", "delete": "missing_in_b", "insert": "missing_in_a"}[op]
         diffs.append({"kind": kind, "a": _span(ta, a1, a2), "b": _span(tb, b1, b2)})
-    unc = {"a": [t for t in ta if is_uncertain(t)], "b": [t for t in tb if is_uncertain(t)]}
+    unc = {"a": uncertain_tokens(ta), "b": uncertain_tokens(tb)}
     empty = {"a": not ta, "b": not tb}
     nfc_changed = {"a": bool(text_a) and unicodedata.normalize("NFC", text_a) != text_a,
                    "b": bool(text_b) and unicodedata.normalize("NFC", text_b) != text_b}

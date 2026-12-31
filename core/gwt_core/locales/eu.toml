@@ -51,6 +51,11 @@ burial = ["ehorzketa", "lurperatu"]
 party = ["aitorlea"]
 honorifics = ["D"]
 deceased_facts = ["sakramentu", "hilerri", "kanposantu", "hilkutx"]
+# uncertain: what a reader writes in place of a word it could not read («[ilegible]»). placeholder: what a table holds
+# where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»). Every language's words count
+# in every text, so a word that is also a common name or surname («Blanco», «Rota», «Dito») is left out of both lists.
+uncertain = ["irakurtezin", "irakurtezina", "zalantzazkoa", "hutsik"]
+placeholder = ["idem", "izenik gabe", "ezezaguna", "irakurtezina", "hutsik"]
 
 [dedication]
 pairs = [

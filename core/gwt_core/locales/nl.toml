@@ -51,6 +51,11 @@ burial = ["begrafenis", "begraven"]
 party = ["aangever", "aangevers", "comparant", "comparanten"]
 honorifics = ["Mr", "Dr", "Mevr"]
 deceased_facts = ["sacrament", "kerkhof", "begraafplaats", "doodkist"]
+# uncertain: what a reader writes in place of a word it could not read («[ilegible]»). placeholder: what a table holds
+# where a name is missing or repeats the row above («sin nombre», «ídem fila anterior»). Every language's words count
+# in every text, so a word that is also a common name or surname («Blanco», «Rota», «Dito») is left out of both lists.
+uncertain = ["onleesbaar", "onduidelijk", "onzeker", "ontbreekt"]
+placeholder = ["idem", "zonder naam", "naamloos", "onbekend", "onleesbaar"]
 
 [dedication]
 pairs = [

@@ -58,6 +58,33 @@ def test_shared_illegible_marker_not_a_match():
     assert p["fields"]["surname"]["status"] == "uncertain"
 
 
+@pytest.mark.parametrize("field", ["given_names", "surname", "father", "mother"])
+@pytest.mark.parametrize("marker", [
+    "[ilegible]", "[dudoso]", "[roto]", "[en blanco]", "[illisible]", "[incertain]", "[manquant]", "[En Blanc],",
+    "[illeggibile]", "[ilegível]", "[unleserlich]", "[onleesbaar]", "[il·legible]", "[dubtós]", "[DUBTOS]", "[irakurtezina]",
+    "[ilexible]", "[legi nequit]", "ilegible."])
+def test_a_marker_in_any_locale_is_not_a_match(field, marker):
+    text = f"Nivaro {marker}"
+    p = R.build_packet(doc({field: text}, {field: text}))
+    row = p["fields"][field]
+    assert row["status"] == "uncertain"
+    assert row["a"] == row["b"] == text
+    assert row["uncertain_tokens"] == {"a": marker.split(), "b": marker.split()}
+    assert p["status_counts"] == {"match": 5, "uncertain": 1}
+
+
+def test_every_locale_word_is_a_marker():
+    for code in R.LOCALES:
+        for word in R.load_locale(code)["acts"]["uncertain"]:
+            assert R.uncertain_tokens(["Nivaro", *f"[{word}]".split()]) == f"[{word}]".split(), (code, word)
+
+
+@pytest.mark.parametrize("name", ["Nivaro Blanco", "Blanc", "Rota", "Marot", "Gapardo", "Rotondo", "Vacante", "Dubois"])
+def test_a_name_that_resembles_a_marker_still_matches(name):
+    row = R.build_packet(doc({"surname": name}, {"surname": name}))["fields"]["surname"]
+    assert row["status"] == "match" and row["uncertain_tokens"] == {"a": [], "b": []}
+
+
 def test_uncertain_tokens_listed():
     p = R.build_packet(doc({"father": "Jean [illegible]"}, {"father": "Jean Testin"}))
     f = p["fields"]["father"]
