@@ -5,7 +5,7 @@ description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una 
 
 # Backlog
 
-Ciento setenta fallos, huecos y mejoras del toolkit, compilados el 27, el 28, el 29 y el 31 de diciembre de 2026 a partir de lo que
+Ciento setenta y una entradas sobre fallos, huecos y mejoras del toolkit, compilados el 27, el 28, el 29 y el 31 de diciembre de 2026 a partir de lo que
 reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
 un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
 que decida quien lo lleva.
@@ -34,7 +34,8 @@ del acta propia que no viaja a la ficha.
 La ultima tanda, entradas 158 a 170, es la ronda de friccion de la noche del 30 al 31 de diciembre, con
 cuatro carriles leyendo a la vez (FamilySearch, Benezmar, AD41 y Rougnac) y ya deduplicada contra lo anterior: lo
 que repite una entrada vieja se dice en la entrada nueva como pariente y no suma otra. La 170 no es del toolkit,
-es de la CLI del agente que usan los carriles, y se anota aqui para no perderla.
+es de la CLI del agente que usan los carriles, y se anota aqui para no perderla. La 171 es del escritor de Gramps
+y salio la manana del 31, al quedarse 42 eventos sin dueno que no hay forma de adoptar.
 
 Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
 enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
@@ -1900,3 +1901,15 @@ y para que nadie las busque en el codigo del toolkit.
 **Coste.** S
 
 **Abierta**. No es del toolkit: es la CLI del agente. Se anota aqui para que la friccion no se pierda.
+
+## 171. Un evento sin dueno no se puede adoptar: `link_event` rechaza el papel y `add_event` rechaza el Gramps ID
+
+**Que pasa.** El escritor dejo 42 eventos creados y sin persona ni familia. `link_event` se niega a enlazarlos con el papel que los haria suyos: `Primary is the role of the event's own person or family: use add_event`. Y `add_event` no acepta el Gramps ID que ese evento ya tiene: `Gramps ID E0123 is taken by another Event`. Entre las dos reglas los 42 eventos son inamovibles por diseno: no hay operacion que enlace un evento existente a una persona o familia con su papel, y el unico camino es borrarlos y volver a crearlos con el mismo ID.
+
+**Que haria falta.** Una operacion nueva, `adopt_event`, que enlace un evento existente a una persona o familia con su papel y conserve su Gramps ID; o que `link_event` acepte `Primary` y `Family` cuando el evento no tiene dueno. En los dos casos, que la ayuda de las dos operaciones diga cual es el camino, porque hoy el rechazo manda a `add_event`, que es el que no puede.
+
+**Como comprobarlo.** Un evento inventado sin ninguna referencia: hoy `link_event` con `Primary` falla y `add_event` con su Gramps ID tambien. Con el arreglo, la persona queda con el evento y su papel, el evento conserva su Gramps ID, y adoptarlo otra vez en otra persona se rechaza con un conflicto que lo dice.
+
+**Coste.** S
+
+**Abierta**. Bloquea la auditoria diaria de evidencia: los 42 eventos no se pueden colocar sin recrearlos.
