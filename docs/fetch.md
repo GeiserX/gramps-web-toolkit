@@ -970,6 +970,8 @@ The corners are measured, not found: this squares what a reader has already iden
 
 A register page is often too big to read in one look, and a double page holds two. `crop` cuts a saved image and writes each piece as a JPEG beside it:
 
+The loop that reads a word with it, and the magnification to check before trusting a piece, are on [read a word at its own size](reading-at-own-size.md).
+
 - `--box x,y,w,h` cuts one box, in the image's pixels. With `--from-size WxH` the box was measured on a preview of that size and is scaled to the real image. A box that reaches past the edge is refused.
 - `--grid 2x3` cuts 2 columns by 3 rows. `--overlap 10%` makes each tile reach 10% of its size into its neighbours, so a line on a tile edge is whole in one of them.
 - `--half left|right` cuts the left or right half of a double page.
