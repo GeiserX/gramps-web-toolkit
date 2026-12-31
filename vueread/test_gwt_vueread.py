@@ -357,6 +357,11 @@ class HeaderStripTests(unittest.TestCase):
         url2 = ad41.region_url("https://example.invalid/iiif/unit/unit_0001.jpg/", (0, 15, 878, 120), width=700)
         self.assertEqual(url2, "https://example.invalid/iiif/unit/unit_0001.jpg/0,15,878,120/700,/0/default.jpg")
 
+    def test_region_url_rejects_empty_query_and_fragment(self):
+        for url in ("https://example.invalid/iiif/unit.jpg?", "https://example.invalid/iiif/unit.jpg#"):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "query or fragment"):
+                ad41.region_url(url, (0, 30, 1757, 240))
+
     def test_region_url_rejects_bad_url_region_or_width(self):
         for bad_url in (
             "",

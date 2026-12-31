@@ -68,7 +68,7 @@ gwt_gedcom/export.py | if _private(p.get("primary_name") or {}): | if False: | a
 gwt_gedcom/export.py | if r.get("ref") in kept_people and not _private(r)] | if r.get("ref") in kept_people] | a child link marked private is not a CHIL
 gwt_gedcom/export.py | if fh in kept_fams and h in fam_members[fh][2]: | if fh in kept_fams: | a child link marked private is not a FAMC on the child either
 gwt_gedcom/export.py | etype = _s(e.get("type")) | etype = e.get("type") | an event type in {"string": ...} form reads like possibly_living reads it
-gwt_gedcom/export.py | out.append(f"2 PLAC {name}") | out.append(f"2 PLAC {_esc(name)}") | a place is escaped once, so an @ in it comes back as one @
+gwt_gedcom/export.py | add_assembled(f"2 PLAC {name}", | add_assembled(f"2 PLAC {_esc(name)}", | a place is escaped once, so an @ in it comes back as one @
 gwt_gedcom/export.py | for para in _BREAKS.sub("\n", str(value)).split("\n"): | for para in str(value).split("\n"): | a lone CR in a text is a CONT, never a new GEDCOM line
 gwt_gedcom/export.py | if _ID.fullmatch(gid) and len(gid) <= _XREF_MAX - 4 else | if _ID.match(gid) else | an XREF is one line and fits GEDCOM's 20 characters
 gwt_gedcom/export.py | if mod in (MOD_FROM, MOD_TO): | if False: | an open span (from or to a year) is never written as an exact date

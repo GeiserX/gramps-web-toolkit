@@ -231,7 +231,11 @@ def exported_value(field, value):
     """Compare sheet dates and recipient lists in either export format."""
     if field in ('to', 'from'):
         return addresses(value)
-    if field in ('date', 'followup', 'reply'):
+    if field == 'date' and cell(value):
+        day, instant = moment(value)
+        # Keep the original text for unzoned times and unrecognized dates.
+        return day, instant or ('' if parse_day(value) else cell(value))
+    if field in ('followup', 'reply'):
         return parse_day(value) or cell(value)
     return cell(value)
 
@@ -248,7 +252,15 @@ def merge_copies(copies):
             if not current:
                 merged[field] = other[field]
             elif current != value:
-                return None
+                if field != 'date':
+                    return None
+                current_day, current_time = current
+                day, time = value
+                if not day or day != current_day or (time and current_time):
+                    return None
+                # A sheet day agrees with a timestamp on that written day. Keep the time for replies.
+                if time:
+                    merged['date'] = other['date']
     return merged
 
 
@@ -624,8 +636,12 @@ def ics_key(mail):
     # Without an id, the UID comes from what the sent mail was (to, subject, day sent), never from the follow-up
     # date: a rescheduled follow-up stays the same calendar event.
     sent = parse_day(mail.get('date')) or str(mail.get('date') or '').strip()  # 01/12/2026 and 2026-12-01 are one day
-    return mail_id or hashlib.sha256(
+    key = mail_id or hashlib.sha256(
         f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:16]
+    account = cell(mail.get('account'))
+    if account:
+        key += '-' + hashlib.sha256(account.encode('utf-8')).hexdigest()[:16]
+    return key
 
 
 def ics_event(mail, stamp, key=None):
@@ -651,10 +667,8 @@ def print_ics(mails, stamp):
     used = set(keys)
     for mail, key in zip(mails, keys):
         if counts[key] > 1:
-            # Keep distinct mailboxes stable across export order. Even unscoped rows need separate events.
-            account = cell(mail.get('account'))
-            base = key + '-' + hashlib.sha256(account.encode('utf-8')).hexdigest()[:16]
-            key, n = base, 1
+            # Rows without a reliable identity can still share a key. Reserve all original keys.
+            base, n = key, 0
             while key in used:
                 n += 1
                 key = f'{base}-{n}'

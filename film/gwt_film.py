@@ -713,6 +713,11 @@ def read_films(path):
 
 def record_film(path, film, ark, today):
     """One film keeps one ark: 'added', 'already' for the same pair, 'conflict' for another ark (writes nothing)."""
+    return _record_film(path, film, ark, today)[0]
+
+
+def _record_film(path, film, ark, today):
+    """Return the result and the recording date from the same locked read or write."""
     path = Path(path)
     parse_film_id(film)
     if not BARE_ARK.fullmatch(ark):
@@ -724,7 +729,8 @@ def record_film(path, film, ark, today):
         _refuse_symlink(path)
         rows = read_films(path)
         if film in rows:
-            return 'already' if rows[film][0] == ark else 'conflict'
+            stored_ark, recorded = rows[film]
+            return ('already' if stored_ark == ark else 'conflict'), recorded
         rows[film] = (ark, today)
         fd, part = tempfile.mkstemp(dir=str(path.parent), prefix='.film-arks-')
         try:
@@ -737,7 +743,7 @@ def record_film(path, film, ark, today):
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(part)
-    return 'added'
+    return 'added', today
 
 
 def cmd_ark(args):
@@ -747,12 +753,12 @@ def cmd_ark(args):
     if args.ark is not None:
         ark = parse_ark(args.ark)
         today = parse_date(args.date) if args.date is not None else datetime.date.today().isoformat()
-        result = record_film(path, film, ark, today)
+        result, recorded = _record_film(path, film, ark, today)
         if result == 'conflict':
             print(f'gwt-film: film {film} already carries another ark; nothing was written', file=sys.stderr)
             return 1
         if args.json:
-            print(json.dumps({'film': film, 'ark': ark, 'date': today, 'result': result,
+            print(json.dumps({'film': film, 'ark': ark, 'date': recorded, 'result': result,
                               'file': str(path)}, ensure_ascii=False))
         else:
             print(f'{film}\t{ark}\t{result}')

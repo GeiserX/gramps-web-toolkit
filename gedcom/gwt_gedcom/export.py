@@ -66,6 +66,7 @@ MOD_FROM, MOD_TO = 7, 8  # Gramps 6 open spans: "from 1850", "to 1850"
 _ID = re.compile(r"[A-Za-z]+\d+")
 _XREF_MAX = 20  # GEDCOM: an XREF is at most 22 characters with its two @
 _BREAKS = re.compile(r"\r\n|[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")  # every line end a reader may honour
+_LINE_LIMIT = 255
 _LIMIT = 240  # a GEDCOM line stays under 255 characters; 240 leaves room for level, tag and doubled @s
 
 
@@ -103,7 +104,7 @@ def _inline(text, truncated: set, record_id: str, field: str, limit: int = 120) 
     return _cap(flat, limit)
 
 
-def _cap(line: str, limit: int = 255) -> str:
+def _cap(line: str, limit: int = _LINE_LIMIT) -> str:
     """A whole physical line cut at GEDCOM's 255 characters, never inside an @@ escape pair."""
     if len(line) <= limit:
         return line
@@ -359,6 +360,12 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
     truncated: set[tuple[str, str]] = set()
     texts: list = []  # (kind, gramps id, text) of every free text written, for text_naming_living
 
+    def add_assembled(line, record_id, field_name):
+        # Each part can fit its own limit while the full line still needs a cut.
+        if len(line) > _LINE_LIMIT:
+            truncated.add((record_id, field_name))
+        out.append(line)
+
     def add_notes(level, note_list):
         for nh in _refs(note_list):
             if nh in kept_notes:
@@ -409,7 +416,7 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
             if e.get("place"):
                 name = _place(places, e["place"], truncated, event_id)
                 if name:
-                    out.append(f"2 PLAC {name}")  # _place escaped each piece already
+                    add_assembled(f"2 PLAC {name}", event_id, "place")
             if e.get("description") and str(e["description"]).strip():
                 _text(out, 2, "NOTE", e["description"])
                 texts.append(("events", event_id, e["description"]))
@@ -439,7 +446,7 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
                 line = f"1 NAME {first_name} /{surname}/" if first_name else f"1 NAME /{surname}/"
                 if n.get("suffix"):
                     line += " " + _inline(n["suffix"].replace("/", " "), truncated, gid(h), "suffix")
-                out.append(line)
+                add_assembled(line, gid(h), "name")
         sex = {0: "F", 1: "M"}.get(p.get("gender"))
         if sex:
             out.append(f"1 SEX {sex}")

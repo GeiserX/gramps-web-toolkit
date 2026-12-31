@@ -133,7 +133,7 @@ def region_url(image_url: str, region: Box, width: int = HEADER_WIDTH) -> str:
     parsed = urlsplit(image_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.path.strip("/"):
         raise ValueError("image_url must be an http(s) URL with an image path")
-    if parsed.query or parsed.fragment:
+    if "?" in image_url or "#" in image_url:
         raise ValueError("image_url must not include a query or fragment")
     x, y, w, h = region
     if x < 0 or y < 0 or w < 1 or h < 1 or width < 1:

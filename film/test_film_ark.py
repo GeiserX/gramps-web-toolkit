@@ -80,6 +80,20 @@ def test_same_pair_twice_is_idempotent_and_writes_nothing(tmp_path, capsys, monk
     ]
 
 
+def test_repeat_json_reports_the_original_recording_date(tmp_path, capsys, monkeypatch):
+    args = ['ark', '--film', FILM, '--ark', ARK, '--date']
+    assert run_cli([*args, '2026-12-28'], capsys, monkeypatch, tmp_path)[0] == 0
+    path = tmp_path / 'film-arks.tsv'
+    before = path.stat()
+    code, out, err = run_cli([*args, '2026-12-30', '--json'], capsys, monkeypatch, tmp_path)
+    assert code == 0 and err == ''
+    result = json.loads(out)
+    assert result['result'] == 'already'
+    assert result['date'] == '2026-12-28'
+    assert path.stat().st_ino == before.st_ino
+    assert path.stat().st_mtime_ns == before.st_mtime_ns
+
+
 def test_different_ark_for_existing_film_is_conflict_and_writes_nothing(tmp_path, capsys, monkeypatch):
     run_cli(['ark', '--film', FILM, '--ark', ARK, '--date', '2026-12-28'], capsys, monkeypatch, tmp_path)
     path = tmp_path / 'film-arks.tsv'

@@ -1,5 +1,5 @@
 gwt_film.py | if film in rows: | if False: | a film already recorded is not written again
-gwt_film.py | return 'already' if rows[film][0] == ark else 'conflict' | return 'already' | another ark for the same film is a conflict
+gwt_film.py | 'already' if stored_ark == ark else 'conflict' | 'already' | another ark for the same film is a conflict
 gwt_film.py | if result == 'conflict': | if False: | a conflict exits 1 instead of reporting success
 gwt_film.py | if (len(cells) != 3 or not FILM_ID.fullmatch(cells[0]) or not BARE_ARK.fullmatch(cells[1]) | if (len(cells) != 3 | a malformed film or ark cell in a map row stops the read
 gwt_film.py | or not _valid_date(cells[2])): | ): | a malformed date cell in a map row stops the read
@@ -13,3 +13,4 @@ gwt_film.py | lock_nofollow = getattr(os, 'O_NOFOLLOW', 0) | lock_nofollow = 0 |
 gwt_film.py | fcntl.flock(lock_fd, fcntl.LOCK_EX) | pass | a second writer of film-arks.tsv waits for the first
 gwt_film.py | if path.is_symlink(): | if False: | a symlinked film-arks.tsv is refused before creating a lock
 gwt_film.py | os.unlink(part) | pass | a failed film-arks write leaves no temp file behind
+gwt_film.py | 'date': recorded, 'result': result | 'date': today, 'result': result | repeating a film and ark reports the new date instead of the original date

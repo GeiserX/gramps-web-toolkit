@@ -169,6 +169,11 @@ again. `gwt-check public` still covers a private person's name inside a visible 
 be checked before it goes anywhere. The header's submitter name defaults to "Gramps Web Toolkit"; set it with
 `--submitter`.
 
+The report's `text_truncated` list gives each Gramps ID and field once when the export shortens its text.
+This includes a complete `NAME` or `PLAC` line that exceeds 255 characters even when each part fits.
+The summary shows the number of entries under `texts cut to fit`.
+The export omits a citation's `PAGE` or an event's `NOTE` if the value is empty or contains just whitespace.
+
 The export never invents: a date Gramps keeps as text only is written as a GEDCOM date phrase, never guessed,
 and a date GEDCOM 5.5.1 cannot hold (a Persian or Islamic one, a range with no end, a modifier the writer does
 not know) is a phrase from its text, or left out and counted in the report's `dates_left_out`. Gregorian,

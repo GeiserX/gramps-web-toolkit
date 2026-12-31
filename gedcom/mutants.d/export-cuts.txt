@@ -4,3 +4,5 @@ gwt_gedcom/export.py | mod = date.get("modifier", MOD_NONE) | phrase(); mod = da
 gwt_gedcom/export.py | and str(c["page"]).strip() | and True | whitespace alone becomes a citation PAGE
 gwt_gedcom/export.py | and str(e["description"]).strip() | and True | whitespace alone becomes an event NOTE
 gwt_gedcom/cli.py | len(rep['text_truncated']) | 0 | the summary hides cuts
+gwt_gedcom/export.py | add_assembled(line, gid(h), "name") | out.append(line) | a cut to the complete name goes unreported
+gwt_gedcom/export.py | add_assembled(f"2 PLAC {name}", event_id, "place") | out.append(f"2 PLAC {name}") | a cut to the complete place goes unreported

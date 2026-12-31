@@ -279,9 +279,10 @@ gwt-mailcheck row --to archivo@example.org --subject "Solicitud de partida" --se
 
 When sent exports overlap, `due` and `replies` count a message once if both the sending account and message ID match.
 Rows with a missing or padded identifier stay separate. The reports fill blank fields from other copies and ignore extra JSON keys.
+If one copy gives the day and another gives a timestamp on that day, both reports keep the timestamp.
+They compare the day as written, before any conversion to UTC.
 A reply recorded on any copy closes the reminder. If two filled fields disagree, the reports name the account and message ID on stderr.
 They omit that message until you reconcile the copies. An answer that could also belong to a conflicting copy stays ambiguous.
-`due --ics` gives separate events distinct UIDs even when two mailboxes use the same message ID.
 
 `replies --sent SHEET --inbox INBOX` crosses the sent-mail sheet with an export of received mail (`de`/`from`, `asunto`/`subject`, `fecha`/`date`, `id`, `hilo`/`thread`) and prints, for each sent row with no `respuesta` yet, the sent id, recipient, subject, and the date and id of the answer. A match needs a shared thread, the sent id as thread, or the same recipient and subject. The answer cannot be older than the sending, even within the same thread. A date can be a day (`2026-12-04`, `04/12/2026`), a time (`2026-12-04T16:00:30+01:00`) or the `Date:` header of a mail (`Fri, 4 Dec 2026 16:00:30 +0100`). Two times with an offset are compared to the precision that both have: the minute, the second, or the fraction of a second. So an answer at `14:43` can follow a mail sent at `14:43:54`. In a mail header, `-0000` is a UTC time. Two plain days are compared as written, and the sending day counts. Any other pair is compared by day with one day of margin for the time zone: only an answer dated two or more days before the sending is left out. When the incoming mail names the thread of a sent row, no request recorded in another thread gets it, even if the date rules that row out. An inbox export can also hold a copy of a mail you sent. That copy answers no request, not even another one in its thread. It is recognised by the `id` of a sent row and by its sender: the address in the `cuenta`/`account` column of that row (or `de`/`from`), even when you wrote to yourself. If the row has no such address, the mail counts as a copy only when its sender is not the recipient, its subject is the one sent with no added `Re:`, and the two dates agree. Record the account to be sure: without it, the copy of a mail to yourself reads as an answer. The `id` alone never rules a mail out, because some mailboxes number the mail of each folder. If one reply fits more than one distinct request, it is assigned to none: `replies` prints `ambiguous` lines for each candidate and a note on stderr so open requests stay in `due` (record the `hilo`/`thread` column so a reminder stays grouped with its original request). Fill `respuesta` from a clean match and the row leaves `due`. A match is a lead to read, not proof that the archive answered the request. A sent-mail file must have a `destino`/`to` column and an inbox file a `de`/`from` column: the wrong kind of file is refused (exit 2), never read as "nothing sent". Two mails with no subject never match by subject, only by thread.
 
@@ -294,7 +295,17 @@ gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona=
 
 `check` compares the address (`Name <a@example.org>` and a list in To count) and the subject with `Re:`, `Fwd:`, case and accents ignored. A file it cannot read, or an empty `--to`, exits 2, never "nothing sent". `due` takes the date as `YYYY-MM-DD` or `DD/MM/YYYY` and lists rows whose `seguimiento` date has come and whose `respuesta` is empty, oldest first; a follow-up date it cannot read is named on stderr and left out. Run `check` before every send and record the send in your sent-mail sheet with its follow-up date. For letters, costs and `request due`, see Requests to archives above.
 
-A To field splits at commas and semicolons outside quotes and `<>`, so `"Archivo, Norte" <norte@example.org>` is one recipient. Every record needs a `subject` (`asunto`) field: an export without one exits 2 instead of clearing a send. `row` quotes its cells the way CSV does, so a subject with a quote in it stays one cell. An export the CSV reader cannot parse (a field over its size limit) exits 2. `due --ics` gives each follow-up a UID from its message id, or, with no id (a null id is no id), from its recipient, subject and day sent, so moving the follow-up date updates the same calendar event. Its `DTSTAMP` is the time the file is made, in UTC, not the `--on` day.
+A To field splits at commas and semicolons outside quotes and `<>`, so `"Archivo, Norte" <norte@example.org>` is one recipient. Every record needs a `subject` (`asunto`) field: an export without one exits 2 instead of clearing a send. `row` quotes its cells the way CSV does, so a subject with a quote in it stays one cell. An export the CSV reader cannot parse (a field over its size limit) exits 2.
+
+`due --ics` uses `<id>-<account-hash>-followup@gwt-mailcheck` for a message with a sending account.
+The hash is the first 16 hexadecimal digits of the account's SHA-256 hash.
+Without an account, the UID is `<id>-followup@gwt-mailcheck`.
+If the message ID is missing or null, a hash of the recipient, subject and sent date takes its place.
+Rows that still share a UID get separate numeric suffixes.
+
+Moving a follow-up date updates the same calendar event.
+A reply in another mailbox leaves the UID unchanged, even when both mailboxes use the same message ID.
+`DTSTAMP` gives the time of export in UTC, independent of `--on`.
 
 ### Calendar
 

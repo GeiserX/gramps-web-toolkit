@@ -603,16 +603,38 @@ def test_export_lists_only_cuts_to_written_fields(tmp_path, capsys):
     tree, out, report = (tmp_path / name for name in ("tree.json", "out.ged", "report.json"))
     tree.write_text(json.dumps(data))
     assert main(["export", str(tree), "--out", str(out), "--report", str(report)]) == 0
-    assert "texts cut to fit: 5" in capsys.readouterr().out
+    assert "texts cut to fit: 6" in capsys.readouterr().out
     assert json.loads(report.read_text())["text_truncated"] == [
         {"gramps_id": key, "field": field} for key, field in [
-            ("E2", "date text"), ("E2", "place"), ("I1", "first name"), ("I1", "suffix"), ("I1", "surname")]]
+            ("E2", "date text"), ("E2", "place"), ("I1", "first name"),
+            ("I1", "name"), ("I1", "suffix"), ("I1", "surname")]]
     lines = out.read_text().splitlines()
     assert "2 DATE 1870" in lines and "2 DATE (" + "q" * 120 + ")" in lines
     assert "2 PLAC " + "q" * 120 in lines
     name = "1 NAME " + "x" * 119 + " /" + "q" * 120 + "/ " + "q" * 120
     assert name[:255] in lines
     assert build(snap(), submitter="x" * 120)[1]["text_truncated"] == []
+
+
+def test_export_reports_a_cut_to_the_complete_name():
+    p = person("p", "I1", "a" * 119, "b" * 119, events=["d"])
+    p["primary_name"]["suffix"] = "c" * 119
+    lines, report = build(snap(Person=[p], Event=[event("d", "E1", "Death", 1870)]))
+    name = "1 NAME " + "a" * 119 + " /" + "b" * 119 + "/ " + "c" * 119
+    assert name[:255] in lines
+    assert report["text_truncated"] == [{"gramps_id": "I1", "field": "name"}]
+
+
+def test_export_reports_a_cut_to_the_complete_place():
+    data = snap(Person=[person("p", "I1", events=["d"])],
+                Event=[event("d", "E1", "Death", 1870, place="a")],
+                Place=[{"handle": "a", "name": "a" * 119, "placeref_list": [{"ref": "b"}]},
+                       {"handle": "b", "name": "b" * 119, "placeref_list": [{"ref": "c"}]},
+                       {"handle": "c", "name": "c" * 119}])
+    lines, report = build(data)
+    place = "2 PLAC " + ", ".join(letter * 119 for letter in "abc")
+    assert place[:255] in lines
+    assert report["text_truncated"] == [{"gramps_id": "E1", "field": "place"}]
 
 
 def test_export_skips_blank_page_and_event_note_but_keeps_source():

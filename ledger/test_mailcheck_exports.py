@@ -2,6 +2,8 @@
 import datetime
 import json
 
+import pytest
+
 import gwt_mailcheck as M
 
 
@@ -21,7 +23,7 @@ def test_duplicate_exports_have_one_reminder_and_one_answer(tmp_path, capsys):
         files = ['--sent', str(a), '--sent', str(b)]
         for args, expected in [(['due', '--all'], '\tm1\tRegister Q'),
                                (['due', '--all', '--group'], '# desk@example.test (1)'),
-                               (['due', '--all', '--ics'], 'UID:m1-followup@gwt-mailcheck'),
+                               (['due', '--all', '--ics'], 'UID:m1-b6793483f13059fe-followup@gwt-mailcheck'),
                                (['replies', '--inbox', str(inbox)], 'm1\tdesk@example.test\tRegister Q\t2026-12-06\ta1')]:
             assert M.main([*args, *files]) == 0
             out, err = capsys.readouterr()
@@ -55,6 +57,34 @@ def test_complementary_copies_keep_the_sender_thread_and_chronology(capsys):
     assert not capsys.readouterr().err
 
 
+@pytest.mark.parametrize('day', ['2026-12-01', '01/12/2026'])
+@pytest.mark.parametrize('stamp', ['2026-12-01T15:30:00Z', 'Tue, 1 Dec 2026 16:30:00 +0100'])
+def test_same_day_copies_keep_the_sent_time_in_either_order(day, stamp, capsys):
+    sheet, export = dict(SENT, date=day), dict(SENT, date=stamp)
+    early = dict(ANSWER, date='2026-12-01T15:29:59Z')
+    for copies in ([sheet, export], [export, sheet]):
+        assert M.due(copies, ON) == [export]
+        assert M.replies(copies, [early]) == []
+    assert not capsys.readouterr().err
+
+
+def test_equivalent_timestamps_and_local_dates_merge(capsys):
+    header = dict(SENT, date='Tue, 1 Dec 2026 16:30:00 +0100')
+    iso = dict(SENT, date='2026-12-01T15:30:00Z')
+    assert M.due([header, iso], ON) == [header]
+    local = dict(SENT, date='2026-12-01T00:30:00+02:00')
+    assert M.due([SENT, local], ON) == [local]
+    assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize('other', ['02/12/2026', '2026-12-02T15:30:00Z', 'Tue, 1 Dec 2026 15:31:00 +0000'])
+def test_sent_dates_with_different_days_or_times_conflict(other, capsys):
+    stamp = dict(SENT, date='2026-12-01T15:30:00Z')
+    for copies in ([stamp, dict(SENT, date=other)], [dict(SENT, date=other), stamp]):
+        assert M.due(copies, ON) == []
+        assert 'conflicting exports' in capsys.readouterr().err
+
+
 def test_conflicts_are_reported_once_and_never_clear_another_request(tmp_path, capsys):
     other = dict(SENT, id='m2', thread='t1')
     conflict = dict(SENT, thread='t2', to='other@example.test', reply='2026-12-06')
@@ -82,6 +112,16 @@ def test_distinct_sends_and_uncertain_identities_stay_separate(capsys):
             row = dict(SENT, **{field: value})
             assert M.due([row, row.copy()], ON) == [row, row]
     assert not capsys.readouterr().err
+
+
+def test_calendar_uid_survives_a_reply_in_another_account(capsys):
+    other = dict(SENT, account='box-b')
+    M.print_ics(M.due([SENT, other], ON), datetime.datetime(2026, 12, 15))
+    first, second = [line for line in capsys.readouterr().out.splitlines() if line.startswith('UID:')]
+    assert first != second
+    other['reply'] = '2026-12-14'
+    M.print_ics(M.due([SENT, other], ON), datetime.datetime(2026, 12, 16))
+    assert [line for line in capsys.readouterr().out.splitlines() if line.startswith('UID:')] == [first]
 
 
 def test_calendar_uids_distinguish_accounts_and_unscoped_rows(capsys):
