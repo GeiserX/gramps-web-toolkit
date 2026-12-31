@@ -65,7 +65,8 @@ placeholder = ["idem", "zonder naam", "naamloos", "onbekend", "onleesbaar"]
 # a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["lacune", "lacunes", "hiaat", "hiaten", "ontbreekt", "ontbreken", "ontbrekend", "ontbrekende"]
-not_missing = ["niet", "geen", "zonder", "nooit", "gerestaureerd", "hersteld", "gerepareerd"]
+not_missing = ["niet", "geen", "zonder", "nooit"]
+repaired = ["gerestaureerd", "hersteld", "gerepareerd"]
 after_not_missing = []
 clause_join = ["maar", "doch"]
 filler = [

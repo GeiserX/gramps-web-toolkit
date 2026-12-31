@@ -54,12 +54,14 @@ MISSING = rf'\b{either(vocabulary("missing"))}\b'
 LACUNA = re.compile(rf'{MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years>{ITEM}'
                     rf'(?:\s*[,;&]?\s*(?:{either(vocabulary("range_join"))}\s+)?{ITEM})*)')
 NOT_MISSING = re.compile(rf'\b{either(vocabulary("not_missing"))}\b')
+REPAIRED = re.compile(rf'\b{either(vocabulary("repaired"))}\b')
 AFTER_NOT_MISSING = re.compile(rf'\b{either(vocabulary("after_not_missing"))}\b')
-TRAILING_OK = re.compile(rf'^(?:[^\w]|{FILLER}|{MISSING}|{NOT_MISSING.pattern}|{AFTER_NOT_MISSING.pattern})*$')
+ONLY_FILLER = re.compile(rf'^(?:[^\w]|{FILLER})*$')
+TRAILING_OK = re.compile(rf'^(?:[^\w]|{FILLER}|{MISSING}|{NOT_MISSING.pattern}|{REPAIRED.pattern}|{AFTER_NOT_MISSING.pattern})*$')
 CLAUSE_JOIN = re.compile(rf'\b{either([*vocabulary("range_join"), *vocabulary("clause_join")])}\b')
 LOCALE_BEFORE = [
     (re.compile(rf'\b{either(Q.fold(w) for w in load_locale(code)["books"]["missing"])}\b'),
-     re.compile(rf'\b{either(Q.fold(w) for w in load_locale(code)["books"]["not_missing"])}\b'),
+     re.compile(rf'\b{either(Q.fold(w) for w in [*load_locale(code)["books"]["not_missing"], *load_locale(code)["books"]["repaired"]])}\b'),
      re.compile(rf'\b{either(Q.fold(w) for w in load_locale(code)["books"]["clause_join"])}\b'))
     for code in LOCALES if load_locale(code)['books']['clause_join']
 ]
@@ -137,27 +139,28 @@ def gaps_between(covered, lo, hi):
 
 def before_denied(before, gap_head):
     """True when a denial or repair word in `before` is not followed by a contrastive connector of its own locale."""
-    for match in NOT_MISSING.finditer(before):
-        word, rest = match.group(0), before[match.end():]
-        if word == 'not':
-            rest = re.sub(r'^\s+yet\b', '', rest)
-        locales = [(m, j) for m, d, j in LOCALE_BEFORE if d.fullmatch(word)]
-        same_lang = [j for m, j in locales if m.match(gap_head)]
-        joins = same_lang or [j for _, j in locales]
-        if not any(j.search(rest) for j in joins):
-            return True
+    for is_repair, pattern in ((False, NOT_MISSING), (True, REPAIRED)):
+        for match in pattern.finditer(before):
+            word, rest = match.group(0), before[match.end():]
+            locales = [(m, j) for m, d, j in LOCALE_BEFORE if d.fullmatch(word)]
+            same_lang = [j for m, j in locales if m.match(gap_head)]
+            joins = same_lang or [j for _, j in locales]
+            if not any(is_repair or not ONLY_FILLER.match(rest[:jm.start()]) for j in joins for jm in j.finditer(rest)):
+                return True
     return False
 
 
 def after_denied(after):
     """True when `after` denies or recovers the gap; after a conjunction, a denial about another subject («but no index») does not."""
     head, *rest = CLAUSE_JOIN.split(after, 1)
-    if NOT_MISSING.search(head) or AFTER_NOT_MISSING.search(head):
+    if NOT_MISSING.search(head) or REPAIRED.search(head) or AFTER_NOT_MISSING.search(head):
         return True
     if not rest:
         return False
     tail = rest[0]
-    if AFTER_NOT_MISSING.search(tail):
+    if REPAIRED.search(tail) or AFTER_NOT_MISSING.search(tail):
+        return True
+    if NOT_MISSING.search(tail) and re.search(MISSING, tail):
         return True
     return any(TRAILING_OK.match(tail[m.end():]) for m in NOT_MISSING.finditer(tail))
 

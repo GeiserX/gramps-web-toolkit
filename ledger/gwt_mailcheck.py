@@ -276,7 +276,7 @@ def merge_dates(copies):
     if not timed:
         return None if len({day for day, _ in days}) > 1 else days[0][1]
     _, ref_time, _ = timed[0]
-    if any(not same_instant(ref_time, time) for _, time, _ in timed[1:]):
+    if any(time != ref_time and not same_instant(ref_time, time) for _, time, _ in timed[1:]):
         return None
     written_days = {day for day, _, _ in timed if day}
     if any(day not in written_days for day, _ in days):

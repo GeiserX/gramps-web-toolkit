@@ -69,7 +69,7 @@ gwt_book_gaps.py | if other: | if False: | a year in the remarks that is not rea
 gwt_book_gaps.py | if not any(lo <= y <= hi for lo, hi in spans)) | ) | a year read as missing is not named again as unread
 gwt_book_gaps.py | print(f'gwt-book-gaps: {warning}', file=sys.stderr) | pass | the years left unread are named on stderr
 gwt_book_gaps.py | if declared := item.get('declared_lacunae'): | if declared := None: | the text line names the book that declares the gap
-gwt_book_gaps.py | if NOT_MISSING.search(head) or AFTER_NOT_MISSING.search(head): | if NOT_MISSING.search(head): | recovery after the years ("missing pages 1840 found") keeps coverage
+gwt_book_gaps.py | if NOT_MISSING.search(head) or REPAIRED.search(head) or AFTER_NOT_MISSING.search(head): | if NOT_MISSING.search(head) or REPAIRED.search(head): | recovery after the years ("missing pages 1840 found") keeps coverage
 gwt_book_gaps.py | return bool(before_denied(before, clause.group(0)) or after_denied(after)) | return bool(before_denied(before, clause.group(0)) or AFTER_NOT_MISSING.search(before) or after_denied(after)) | recovery words apply only after the missing-year expression ("Found gaps 1830-1840")
 gwt_book_gaps.py | after = CLAUSE_JOIN.split(between, 1)[0] if CLAUSE_JOIN.search(between) else '' | after = '' | repair attached to first declaration ("gaps 1812-1815 restored but missing 1831-1835") applies to it
 gwt_book_gaps.py | ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{RANGE}|{SPAN.pattern})' | ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{SPAN.pattern}|{SPAN.pattern})' | open-ended "missing from 1812" is not reduced to a single missing year
@@ -77,9 +77,10 @@ gwt_book_gaps.py | ITEM = rf'(?:{RANGE_FROM}\s+(?:{FILLER}\s+)*{RANGE}|{SPAN.pat
 gwt_book_gaps.py | before = CLAUSE_JOIN.split(before, 1)[-1] | pass | repair before a conjunction does not cancel the next declaration
 gwt_book_gaps.py | if prev_end is not None and prev_end == clause.start() - len(before) and CLAUSE_JOIN.search(before): | if CLAUSE_JOIN.search(before): | a single declaration keeps its denial across a pooled conjunction ("not yet missing")
 gwt_book_gaps.py | before = CLAUSE_JOIN.split(before, 1)[-1] | before = CLAUSE_JOIN.split(before)[-1] | a second declaration keeps its own denial ("e não há mais lacunas")
-gwt_book_gaps.py | if not any(j.search(rest) for j in joins): | if True: | an unrelated denial before a contrastive connector ("No index but missing 1831-1835") does not cover the gap
+gwt_book_gaps.py | if not any(is_repair or not ONLY_FILLER.match(rest[:jm.start()]) for j in joins for jm in j.finditer(rest)): | if True: | an unrelated denial before a contrastive connector ("No index but missing 1831-1835") does not cover the gap
 gwt_book_gaps.py | joins = same_lang or [j for _, j in locales] | joins = [j for _, j in locales] | a connector from another locale ("non hai máis ocos") does not cancel a same-language denial
-gwt_book_gaps.py | rest = re.sub(r'^\s+yet\b', '', rest) | pass | "not yet missing" stays denied while "restored yet missing" splits declarations
+gwt_book_gaps.py | if not any(is_repair or not ONLY_FILLER.match(rest[:jm.start()]) for j in joins for jm in j.finditer(rest)): | if not any(True for j in joins for jm in j.finditer(rest)): | adverbial "yet" ("No pages are yet missing") preserves the denial
 gwt_book_gaps.py | return any(TRAILING_OK.match(tail[m.end():]) for m in NOT_MISSING.finditer(tail)) | return bool(NOT_MISSING.search(tail)) | a trailing denial about another subject ("Missing 1831-1835 but no index") does not hide the gap
-gwt_book_gaps.py | if AFTER_NOT_MISSING.search(tail): | if False: | trailing recovery after a conjunction ("Missing 1831-1835 but found") keeps coverage
-gwt_book_gaps.py | return any(TRAILING_OK.match(tail[m.end():]) for m in NOT_MISSING.finditer(tail)) | return False | trailing repair after a conjunction ("Missing 1831-1835 but restored") keeps coverage
+gwt_book_gaps.py | if REPAIRED.search(tail) or AFTER_NOT_MISSING.search(tail): | if REPAIRED.search(tail): | trailing recovery after a conjunction ("Missing 1831-1835 but found") keeps coverage
+gwt_book_gaps.py | if REPAIRED.search(tail) or AFTER_NOT_MISSING.search(tail): | if AFTER_NOT_MISSING.search(tail): | qualified trailing repair ("Missing 1831-1835 but restored by the archivist") keeps coverage
+gwt_book_gaps.py | if NOT_MISSING.search(tail) and re.search(MISSING, tail): | if False: | qualified trailing denial ("Missing 1831-1835 but no longer missing") keeps coverage

@@ -182,3 +182,16 @@ def test_unrecognized_date_text_conflicts_with_zoned_timestamp_without_crashing(
         assert 'conflicting exports' in capsys.readouterr().err
         assert M.replies(copies, [ANSWER]) == []
         assert 'conflicting exports' in capsys.readouterr().err
+
+
+def test_duplicate_minute_precision_timestamps_reconcile(capsys):
+    a = dict(SENT, date='2026-12-04T23:30Z')
+    b = dict(SENT, date='2026-12-04T23:30Z')
+    c = dict(SENT, date='2026-12-05T00:30+01:00')
+    diff = dict(SENT, date='2026-12-04T23:31Z')
+    assert len(M.due([a, b], ON)) == 1
+    assert len(M.replies([a, b], [ANSWER])) == 1
+    assert len(M.due([a, c], ON)) == 1
+    assert not capsys.readouterr().err
+    assert M.due([a, diff], ON) == []
+    assert 'conflicting exports' in capsys.readouterr().err

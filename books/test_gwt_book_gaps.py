@@ -375,6 +375,8 @@ def test_repair_stays_scoped_and_found_distinguishes_discovery_from_recovery():
 
     # single declarations preserve denial words while contrastive connectors start a new clause
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'not yet missing 1830-1840'}) == ([], [1830, 1840])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No pages are yet missing from 1831-1835'}) == ([], [1831, 1835])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'not missing 1820 yet missing 1831-1835'}) == ([(1831, 1835)], [1820])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'não há mais lacunas 1830-1840'}) == ([], [1830, 1840])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'non hai máis ocos 1830-1840'}) == ([], [1830, 1840])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'No known and verified gaps 1830-1840'}) == ([], [1830, 1840])
@@ -389,6 +391,8 @@ def test_repair_stays_scoped_and_found_distinguishes_discovery_from_recovery():
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1812-1815 e não há mais lacunas 1831-1835'}) == ([(1812, 1815)], [1831, 1835])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1831-1835 but no index'}) == ([(1831, 1835)], [])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1831-1835 but restored'}) == ([], [1831, 1835])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1831-1835 but restored by the archivist'}) == ([], [1831, 1835])
+    assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1831-1835 but no longer missing'}) == ([], [1831, 1835])
     assert G.declared_lacunae({'first_year': 1810, 'last_year': 1876, 'remarks': 'Missing 1831-1835 but found'}) == ([], [1831, 1835])
 
 

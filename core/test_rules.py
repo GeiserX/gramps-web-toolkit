@@ -428,12 +428,12 @@ class Locales(unittest.TestCase):
                 pairs = words if key == "between" else [words]
                 self.assertTrue(all(isinstance(w, str) and w.strip() for pair in pairs for w in pair), (code, key))
                 self.assertTrue(key != "between" or all(len(pair) == 2 for pair in pairs), code)
-            for key in ("missing", "not_missing", "filler"):
+            for key in ("missing", "not_missing", "repaired", "filler"):
                 self.assertTrue(books[key], (code, key))
             # also place names: La Laguna, La Llacuna, As Lagoas
             self.assertFalse({"laguna", "llacuna", "lagoas"} & {rules.fold(w) for w in books["missing"]}, code)
             filler |= {rules.fold(w) for key in ("filler", "range_from") for w in books[key]}
-            not_missing |= {rules.fold(w) for key in ("not_missing", "after_not_missing") for w in books[key]}
+            not_missing |= {rules.fold(w) for key in ("not_missing", "repaired", "after_not_missing") for w in books[key]}
         # every language's words count in every text: a denial in one is never filler in another
         self.assertEqual(filler & not_missing, set())
 

@@ -73,7 +73,8 @@ placeholder = [
 # a range and range_join joins two ranges. Every language's words count in every text, so a word that is also a place
 # name or means something else in another language («laguna», «La Llacuna», Dutch «en») is left out.
 missing = ["falta", "faltan", "hueco", "huecos", "lagunas"]
-not_missing = ["no", "sin", "ni", "nunca", "ningún", "ninguna", "ninguno", "restaurado", "restaurada", "restaurados", "restauradas", "reparado", "reparada", "reparados", "reparadas", "recuperado", "recuperada", "recuperados", "recuperadas"]
+not_missing = ["no", "sin", "ni", "nunca", "ningún", "ninguna", "ninguno"]
+repaired = ["restaurado", "restaurada", "restaurados", "restauradas", "reparado", "reparada", "reparados", "reparadas", "recuperado", "recuperada", "recuperados", "recuperadas"]
 after_not_missing = []
 clause_join = ["pero", "sino"]
 filler = [

@@ -11,10 +11,11 @@ gwt_mailcheck.py | if counts[key] > 1: | if False: | rows with the same fallback
 gwt_mailcheck.py | while key in used: | while False: | separate sends without a mailbox share a calendar UID
 gwt_mailcheck.py | day, instant = moment(raw) | day, instant = parse_day(raw), '' | timestamps conflict with sheet dates on the same day
 gwt_mailcheck.py | if any(day not in written_days for day, _ in days): | if False: | a different sheet day can overwrite the sent date
-gwt_mailcheck.py | if any(not same_instant(ref_time, time) for _, time, _ in timed[1:]): | if False: | two distinct times on the same day merge
+gwt_mailcheck.py | if any(time != ref_time and not same_instant(ref_time, time) for _, time, _ in timed[1:]): | if False: | two distinct times on the same day merge
 gwt_mailcheck.py | return max(timed, key=lambda item: (len(item[1]), item[0], item[2]))[2] | return days[0][1] if days else timed[0][2] | a sheet read first loses the sending time
 gwt_mailcheck.py | if account: | if False: | an account loses its stable UID when another mailbox records a reply
-gwt_mailcheck.py | if any(not same_instant(ref_time, time) for _, time, _ in timed[1:]): | if any(ref_time != time for _, time, _ in timed[1:]): | equivalent timestamps with trailing zeros conflict
+gwt_mailcheck.py | if any(time != ref_time and not same_instant(ref_time, time) for _, time, _ in timed[1:]): | if any(time != ref_time for _, time, _ in timed[1:]): | equivalent timestamps with trailing zeros conflict
+gwt_mailcheck.py | if any(time != ref_time and not same_instant(ref_time, time) for _, time, _ in timed[1:]): | if any(not same_instant(ref_time, time) for _, time, _ in timed[1:]): | duplicate minute-precision timestamps reconcile without false conflict
 gwt_mailcheck.py | written_days = {day for day, _, _ in timed if day} | written_days = {timed[0][0]} if timed[0][0] else set() | date reconciliation with equivalent zoned timestamps depends on copy order
 gwt_mailcheck.py | key=lambda item: (len(item[1]), item[0], item[2]) | key=lambda item: len(item[1]) | equal-precision timestamp tie-breaking depends on copy order
 gwt_mailcheck.py | if timed and other_timed: | if False: | unrecognized date text conflicts with a parsed UTC timestamp without crashing
