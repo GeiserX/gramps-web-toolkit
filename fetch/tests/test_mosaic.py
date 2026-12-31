@@ -1,4 +1,6 @@
 """gwt-fetch mosaic and stitch: invented tiles and screenshots, offline."""
+import re
+
 import pytest
 
 from gwt_fetch import cli, mosaic
@@ -315,3 +317,25 @@ def test_two_screenshots_far_from_one_zoom_are_refused(tmp_path):
     with pytest.raises(SystemExit, match="more than 2 times apart"):
         run("stitch", tmp_path / "a.png", tmp_path / "b.png", "--ark", "DEMO")
 
+
+def test_the_mosaic_says_what_it_cost(deep, capsys):
+    """El coste de la union: las piezas que leyo, los bytes que ocupan y los segundos, en la ultima linea."""
+    d, _ = deep
+    assert run("mosaic", d / "image.xml", "--region", "150,50,100,100", "--tiles", d / "t", "--out", d / "m.png") == 0
+    last = capsys.readouterr().out.splitlines()[-1]
+    pieces = [d / "t" / "9" / name for name in ("1_0.png", "2_0.png", "1_1.png", "2_1.png")]
+    held = sum(path.stat().st_size for path in pieces)
+    assert last.startswith(f"cost: {len(pieces)} piece(s), {held / 1e6:.1f} MB, ")
+    assert re.fullmatch(r"cost: 4 piece\(s\), [\d.]+ MB, [\d.]+ s", last)
+
+
+def test_the_stitch_says_what_it_cost(tmp_path, capsys):
+    """Las dos capturas y sus bytes, no los de la pagina que salio de ellas."""
+    page = Image.effect_noise((200, 500), 60).convert("RGB")
+    page.crop((0, 0, 200, 300)).save(tmp_path / "a.png")
+    page.crop((0, 180, 200, 480)).save(tmp_path / "b.png")
+    assert run("stitch", tmp_path / "a.png", tmp_path / "b.png", "--ark", "DEMO") == 0
+    last = capsys.readouterr().out.splitlines()[-1]
+    held = (tmp_path / "a.png").stat().st_size + (tmp_path / "b.png").stat().st_size
+    assert last.startswith(f"cost: 2 piece(s), {held / 1e6:.1f} MB, ")
+    assert re.fullmatch(r"cost: 2 piece\(s\), [\d.]+ MB, [\d.]+ s", last)

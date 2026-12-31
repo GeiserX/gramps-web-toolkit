@@ -1,0 +1,4 @@
+# mosaic/stitch: la linea de coste mide las piezas, los bytes y el tiempo
+gwt_fetch/mosaic.py |         total += Path(path).stat().st_size |         total += 0 | los bytes de la union no se miden
+gwt_fetch/mosaic.py |     return f"cost: {pieces} piece(s), {byte_count / 1e6:.1f} MB, {seconds:.1f} s" |     return f"cost: {pieces} piece(s), {byte_count / 1e6:.1f} MB" | el tiempo de la union no se dice
+gwt_fetch/mosaic.py |         print(cost_line(len(tiles), _bytes(paths.values()), time.monotonic() - started)) |         print(cost_line(0, _bytes(paths.values()), time.monotonic() - started)) | la union no dice cuantas piezas leyo
