@@ -32,6 +32,7 @@ So the unit of reading is the crop, not the page. The toolkit already cuts it; t
 | a screenshot of a viewer | `gwt-fetch fs-crop` cuts only the document, not the viewer's frame |
 | a piece too big to hand over | `--max 1600`; a shrunk piece loses what it was cut for, so two smaller boxes beat one big one |
 | the site serves one size only (a level 0 image) | save `full/max` and cut from that saved file: a region request to the server is refused |
+| a surname that is nearly the one you want | cut the box at the source's pixels; if the letters do not resolve, mark it illegible, never the likeliest surname |
 | nothing written yet, and you want the sizes | `--dry-run` says what it would write and writes nothing |
 
 ## The source sets the ceiling
@@ -50,6 +51,34 @@ An act's signature, or a name read off a marginal note, is evidence, so the reso
 - **A negative only when the strokes resolve.** "This act does not name him" is worth something only from a piece where the writing is legible; from a piece that is merely bigger, the honest answer is that the page cannot be read.
 - **Otherwise, illegible.** Mark it illegible and say what would settle it: another copy, another film, or the same page from a service that serves a bigger size.
 
+### A surname that is nearly the one you want
+
+A page read at a legible size offers a surname that is almost the one being looked for, and the reader fills the
+missing letters in from what it expects to find. This is not hypothetical: it happens, and more than once in a night.
+It is the most expensive mistake in this work, because the guess is written down as a reading and every later reader
+trusts it.
+
+- **Name it only from a piece at the source's own resolution.** If the letters do not resolve there, the answer is
+  illegible, not the likeliest surname. A name that is nearly right is worse than a name that is not there.
+- **A near miss is a doubt, not a reading.** "It reads X or Y" is worth writing down with the two candidates and the
+  box that shows why; picking the expected one is not.
+- **Say which piece the reading comes from.** The box in the source's pixels, so the next reader can cut the same box
+  and reach the same letters, or fail to.
+
+## Before calling a page blurry, measure it
+
+"Blurry" is a claim about the file, not about the screen, and the two are easy to confuse:
+
+- **A viewer enlarges past the source.** A browser showing a 2000 px image in a 3000 px window makes a sharp file look
+  soft. The file's own pixels are the ceiling: `gwt-fetch viewmap --folder` lists the size of every saved view, and
+  every `crop` prints the magnification of each piece.
+- **On a deep-zoom viewer the ceiling is the deepest real level.** The descriptor's `Width` and `Height` give it,
+  `ceil(log2(max(Width, Height)))`, and levels above it do not exist: the tiles come back broken or interpolated
+  ([the FamilySearch viewer](familysearch-viewer.md) has the details). A page that looks soft past that level is at the
+  end of what the site will ever serve.
+- **Then choose:** cut a smaller box at the source's pixels, ask the archive for a bigger size, or write illegible. What
+  is not allowed is calling the page blurry, or the name expected, without having measured the file first.
+
 ## The magnification is the check
 
 `--view-width` is the width the reader shows, 1300 px by default, and the magnification of a piece is that width over the piece's width in source pixels. Every cut prints it on stderr, so the check comes with the work rather than after it. `--min-zoom 8` refuses a cut that does not reach eight times the source pixels, before writing anything from that image.
@@ -63,4 +92,5 @@ Two consequences worth knowing before cutting:
 
 - The flags, the piece names, the manifest row and the recipe: [gwt-fetch](fetch.md).
 - The whole chain from a public URL to a citation anyone can cut again: [from a URL to a cited crop](chain.md).
+- The ceiling a deep-zoom viewer will serve, and what past it is: [the FamilySearch viewer](familysearch-viewer.md).
 - The shortest version of every tool, for an agent starting out: [agent quickstart](agent-quickstart.md).

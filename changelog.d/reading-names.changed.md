@@ -1,0 +1,1 @@
+The reading page now says what may be named off a page: a surname that is nearly the one being looked for is only named from a piece at the source's own resolution, a near miss is written as a doubt with its two candidates, and "blurry" is a claim about the file, measured first with `viewmap`, the crop's magnification or the deepest real level of a deep-zoom viewer.
