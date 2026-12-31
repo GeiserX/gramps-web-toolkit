@@ -177,11 +177,39 @@ def skew(p: Path) -> float:
         return 0.0
 
 
+def _paper_is_dark(im) -> bool:
+    """Whether the page's paper is darker than its ink: a photograph of a page on a dark background, or a scan
+    saved inverted. On a page that is mostly paper, the median pixel is the paper."""
+    hist = im.histogram()
+    total = sum(hist)
+    seen = 0
+    for level, count in enumerate(hist):
+        seen += count
+        if seen * 2 >= total:
+            return level < 128
+    return False
+
+
 def _ink_rows(im) -> list[int]:
-    """How much ink each row of the page carries: paper is 0 and a fully black row is the page's width."""
+    """How much ink each row of the page carries, measured against the paper of that same row.
+
+    The paper of a row is the light end of its own pixels (nine in ten are darker), so the row's shade cancels out: a row of plain paper is 0 whether
+    the page is white, grey or dark, and a line of text is how far its strokes sit below that paper. A rule that
+    runs down the whole page adds the same small amount to every row instead of hiding the lines. A page whose
+    paper is darker than its ink is turned the right way up first, because a photograph of a page on a dark
+    background carries its lines in the light pixels."""
+    from PIL import ImageOps
+    if _paper_is_dark(im):
+        im = ImageOps.invert(im)
     width, height = im.size
     data = im.tobytes()  # one byte per pixel in L mode
-    return [255 * width - sum(data[y * width:(y + 1) * width]) for y in range(height)]
+    rows = []
+    for y in range(height):
+        row = data[y * width:(y + 1) * width]
+        paper = sorted(row)[width * 9 // 10]
+        below = [value for value in row if value < paper]
+        rows.append(paper * len(below) - sum(below))
+    return rows
 
 
 def line_pitch(im) -> float:
