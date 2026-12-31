@@ -18,17 +18,40 @@ import argparse, functools, json, re, sys
 import gwt_book_queue as Q  # in a checkout this also puts core/ on sys.path
 from gwt_core.rules import LOCALES, load_locale
 
+
+@functools.lru_cache(maxsize=1)
+def kind_words():
+    """{folded label: act} from the core locale tables. Only the first word of each act, its plain name, with an -s or
+    -es plural: the words after it include banns and betrothals, and a book of banns does not cover marriages."""
+    return {Q.fold(words[0]) + plural: act for code in LOCALES
+            for act, words in load_locale(code)['events'].items() for plural in ('', 's', 'es')}
+
+
+def vocabulary(key):
+    """The words that every core locale table lists for `key` in [books], folded like the remarks."""
+    return [Q.fold(w) for code in LOCALES for w in load_locale(code)['books'][key]]
+
+
+def either(words):
+    """One pattern for any of these words, a straight or a curly apostrophe alike."""
+    return '(?:' + '|'.join(sorted({re.escape(w).replace("'", "['\u2019]") for w in words}, key=lambda w: (-len(w), w))) + ')'
+
+
 YEAR = r'(?:1\d|20)\d\d'
+DASH = r'[-\u2013\u2014/]'
 # a year or a range (1842, 1812-1819, 1812-19, 1812 a 1819); an ISO date (1842-03-12) is neither
-SPAN = re.compile(rf'(?<!\d)({YEAR})(?:\s*(?:[-\u2013\u2014/]|al?|au|to|hasta)\s*({YEAR}|\d\d))?(?!\d|[-/]\d)')
-BETWEEN = re.compile(rf'\b(?:entre|between) ({YEAR}) (?:y|et|and) ({YEAR})\b')
-# a word for missing pages, then the years that follow it in the same clause; a denial before the word undoes it.
-# The singular Spanish "laguna" is left out: it is also a place name
-LACUNA = re.compile(
-    r'(?P<no>\b(?:no|not|sin|sans|aucune?|pas de|without)\s+)?'
-    r'\b(?:lacun[ae]s?|lagunas|manque(?:nt)?|manquante?s?|faltan?|huecos?|missing|gaps?)\b'
-    rf'[^\d.,;()]*(?:[(]\s*)?(?P<years>{SPAN.pattern}'
-    rf'(?:\s*[,;&]?\s*(?:(?:y|et|and)\s+)?(?:(?:de|from)\s+)?{SPAN.pattern})*)')
+SPAN = re.compile(rf'(?<!\d)({YEAR})(?:\s*(?:{DASH}|{either(vocabulary("range_to"))})\s*({YEAR}|\d\d))?(?!\d|[-/]\d)')
+# what may stand between the word for a gap and its years. An unknown word there («missing cover restored in 1840»)
+# means that the years may date something else, so they stay covered
+FILLER = rf'\b{either([*vocabulary("filler"), *vocabulary("range_from"), *kind_words()])}\b'
+BETWEEN = re.compile('|'.join(
+    rf'\b{either([Q.fold(a)])}\s+(?:{FILLER}\s+)*({YEAR})\s*(?:{DASH}|\b{either([Q.fold(b)])}\b)\s*(?:{FILLER}\s+)*({YEAR})\b'
+    for code in LOCALES for a, b in load_locale(code)['books']['between']))
+MISSING = rf'\b{either(vocabulary("missing"))}\b'
+LACUNA = re.compile(rf'{MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years>{SPAN.pattern}'
+                    rf'(?:\s*[,;&]?\s*(?:{either(vocabulary("range_join"))}\s+)?(?:{either(vocabulary("range_from"))}\s+)?{SPAN.pattern})*)')
+NOT_MISSING = re.compile(rf'\b{either(vocabulary("not_missing"))}\b')
+CLAUSE_END = re.compile(r'[\d.,;()]')  # another year ends the reach of a denial too
 
 
 def tipo_column(header, lines):
@@ -100,13 +123,25 @@ def gaps_between(covered, lo, hi):
     return out
 
 
+def denied(text, clause):
+    """True when a word before or after the declaration, in the same clause, says that nothing is missing («no known
+    gaps 1830-1840») or that it was repaired. Another declaration later in the clause keeps its own denial."""
+    before = CLAUSE_END.split(text[:clause.start()])[-1]
+    after = CLAUSE_END.split(text[clause.end():])[0]
+    other = LACUNA.search(text, clause.end())
+    if other and other.start() < clause.end() + len(after):
+        after = ''
+    return bool(NOT_MISSING.search(before) or NOT_MISSING.search(after))
+
+
 def declared_lacunae(book):
     """(spans, other): the years of the book that its remarks declare missing, and the years the remarks name for any
     other reason (a binding date, a year outside the book). Those stay covered and are shown to the user."""
     remarks = Q.fold(f"{book.get('remarks', '')} ; {book.get('remarques', '')}")
     spans = []
-    for clause in LACUNA.finditer(BETWEEN.sub(r'\1-\2', remarks)):
-        if clause['no']:
+    text = BETWEEN.sub(lambda m: '-'.join(filter(None, m.groups())), remarks)
+    for clause in LACUNA.finditer(text):
+        if denied(text, clause):
             continue
         for first, last in SPAN.findall(clause['years']):
             lo, hi = int(first), int(first[:4 - len(last)] + last)
@@ -116,14 +151,6 @@ def declared_lacunae(book):
     spans = merge(spans)
     named = {int(y) for y in re.findall(rf'(?<!\d){YEAR}(?!\d)', remarks)}
     return spans, sorted(y for y in named if not any(lo <= y <= hi for lo, hi in spans))
-
-
-@functools.lru_cache(maxsize=1)
-def kind_words():
-    """{folded label: act} from the core locale tables. Only the first word of each act, its plain name, with an -s or
-    -es plural: the words after it include banns and betrothals, and a book of banns does not cover marriages."""
-    return {Q.fold(words[0]) + plural: act for code in LOCALES
-            for act, words in load_locale(code)['events'].items() for plural in ('', 's', 'es')}
 
 
 def kind_key(label):

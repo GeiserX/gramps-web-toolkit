@@ -9,3 +9,4 @@ gwt_padron.py | return set() if is_placeholder(text) else { | return { | the wor
 gwt_padron.py | for k in ('apellido1', 'apellido2') if not is_placeholder(row.get(k))) | for k in ('apellido1', 'apellido2')) | a placeholder in one surname does not hide the other
 gwt_padron.py | parts = [] if is_placeholder(text) else norm(text).split() | parts = norm(text).split() | two rows marked «sin nombre» are not namesakes
 gwt_padron.py | if not args.padron or not first_name(args.nombre): | if not args.padron or not norm(args.nombre): | seguir refuses a placeholder as the name to follow
+../core/gwt_core/locales/en.toml | "same as", "unknown", | "ditto", "same as", "unknown", | the surname Ditto is another surname than Smith

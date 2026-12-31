@@ -262,6 +262,24 @@ def unit(remark, first='1810', last='1876', header=REMARKS):
     ('lagunas entre 1831 y 1835', [[1831, 1835]]),
     ('lacune 1831. Reliure 1842. Manque 1850', [[1831, 1831], [1850, 1850]]),
     ('lacune 1805-1812', [[1810, 1812]]),
+    ('Known gaps: 1831-1835', [[1831, 1835]]),
+    ('No gaps 1812-1815 but missing 1831-1835', [[1831, 1835]]),
+    ('Missing 1831-1835 but no gaps 1840-1850', [[1831, 1835]]),
+    ('No index. Missing 1831-1835', [[1831, 1835]]),
+    ('Gaps 1812-1815: none; missing 1831-1835', [[1831, 1835]]),
+    ('Libro no 3 falta 1831-1835', [[1831, 1835]]),
+    ('Missing baptisms 1831-1835', [[1831, 1835]]),
+    ('lagunas entre los a\u00f1os 1831 y 1835', [[1831, 1835]]),
+    ('lagunas entre 1831-1835', [[1831, 1835]]),
+    ('lacune 1831 jusqu\u2019en 1835', [[1831, 1835]]),
+    ('Es fehlen die Jahre 1831 bis 1835 und 1842', [[1831, 1835], [1842, 1842]]),
+    ('ontbreekt tussen 1831 en 1835', [[1831, 1835]]),
+    ('mancano gli anni dal 1831 al 1835', [[1831, 1835]]),
+    ('faltam os anos 1831 at\u00e9 1835', [[1831, 1835]]),
+    ('falten els anys 1831 fins a 1835', [[1831, 1835]]),
+    ('faltan os anos 1831 ata 1835', [[1831, 1835]]),
+    ('hutsuneak 1831-1835 eta 1842', [[1831, 1835], [1842, 1842]]),
+    ('desunt anni 1831 usque ad 1835', [[1831, 1835]]),
 ])
 def test_the_years_a_remark_declares_missing_are_gaps(remark, gaps):
     item = unit(remark)
@@ -274,6 +292,15 @@ def test_the_years_a_remark_declares_missing_are_gaps(remark, gaps):
     ('Bound in 1840', '1840'), ('sans lacune 1830-1840', '1830, 1840'), ('No missing years 1830-1840', '1830, 1840'),
     ('Missing cover, restored 1840', '1840'), ('lacune 1890', '1890'), ('lacune 1842-03', '1842'),
     ('lacune 1811-12-25', '1811'), ('lacune 1838-1830', '1830, 1838'), ('Copia de La Laguna 1840', '1840'),
+    # a denial with words between it and the gap, or after the years
+    ('No known gaps 1830-1840', '1830, 1840'), ('Sin lagunas conocidas 1830-1840', '1830, 1840'),
+    ('There are no known or suspected gaps between 1830 and 1840', '1830, 1840'), ('sans aucune autre lacune 1830-1840', '1830, 1840'),
+    ('keine bekannten L\u00fccken 1830-1840', '1830, 1840'), ('Gaps 1830-1840: none', '1830, 1840'),
+    ('Gaps 1830-1840 not missing', '1830, 1840'),
+    # the date of a repair, or of anything else that the tool does not know
+    ('Missing cover restored in 1840', '1840'), ('Missing cover 1840', '1840'), ('Missing pages restored in 1840', '1840'),
+    ('Restored missing pages 1840', '1840'), ('Missing pages 1840 restored', '1840'),
+    ('Falta la cubierta restaurada en 1840', '1840'), ('Couverture manquante restaur\u00e9e en 1840', '1840'),
 ])
 def test_other_years_in_a_remark_stay_covered_and_are_named(remark, named, capsys):
     p = sheet([('B1', 'Villazul', '1810', '1876', '9', 'baptisms', remark)], REMARKS)

@@ -17,7 +17,7 @@ A TSV with a header: `book`, `image`, `date`, `note`, `seen`. `book` is any labe
 
 Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; a short date means its first day.
 
-The first line must be the header that `gwt-books` writes. The current header also has `acts` and `priest`. An old log that stops at `note` or at `seen` still works. Every command, `add` included, refuses any other file with one line on stderr and exit 2. It does the same for a row whose image is not a whole number of 1 or more, and names the line. `gwt-book-queue` applies the same check to its `--log`.
+The first line must be the header that `gwt-books` writes. The current header also has `acts` and `priest`. An old log that stops at `note` or at `seen` still works. Every command, `add` included, refuses any other file with one line on stderr and exit 2. It does the same for a file that is not UTF-8 text, and for a row whose image is not a whole number of 1 or more, and names the line of that row. `add` checks the whole log before it writes, so it never adds a row to a log that the other commands refuse. `gwt-book-queue` applies the same check to its `--log`.
 
 ## Commands
 
@@ -71,7 +71,7 @@ gwt-book-queue --missing missing.json --books books.tsv --log libros.tsv
 
 Name index first: the books sheet may have a sixth column `kind`: `indice` (a name index), `transcripcion` or `imagen` (the default). For each person the queue lists the name indexes and transcriptions that cover the hinted year before the images, with no image number: search the name there first, and open an image only when the index does not answer. A person with only image books is listed as before.
 
-The log can show a year outside the years that the sheet declares. For example, the sheet says 1801-1810 and image 95 shows 1816. The queue then covers 1801 to 1816, with the same margin of five, and names the book on stderr. `--json` lists the book in `unreliable_coverage` with its `sheet_years` and `log_years`. Check both, because the sheet or a reading is wrong.
+The log can show a year outside the years that the sheet declares. For example, the sheet says 1801-1810 and image 95 shows 1816. The queue then covers 1801 to 1816, with the same margin of five, and names the book on stderr. `--json` lists the book in `unreliable_coverage` with its `sheet_years` and `log_years`. When several rows of the sheet share the book, for example one row per place, only the row next to the logged year is extended. That is the first row for a year before all of them, and the last row for a year after all of them. A year between two rows extends both, up to that year. The other rows keep their years. `sheet_years` and `log_years` are those of the extended row. Check both, because the sheet or a reading is wrong.
 
 It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
 
@@ -103,7 +103,9 @@ Without `--from` and `--to` the range is the first to the last year of the books
 
 Kinds also match across the languages of the toolkit, in the singular or with a plural in `-s` or `-es`. `Bautismos`, `baptisms` and `baptêmes` are one kind, and the report shows the label of the first book. Baptisms stay apart from births, and burials from deaths. Any other label, such as `banns` or `baptisms and burials`, only matches itself.
 
-An optional `remarks` or `remarques` column can declare missing years, as in `lacune 1812-1819`, `Lacunes 1812-19, 1842`, `falta 1843-1847` or `missing 1861-1868`. Those years do not count as covered by that book. They are a gap unless another book of the same place and kind covers them. The text line ends with the book that declares them, and `--json` lists them in `declared_lacunae`. The years must follow the word for the gap in the same clause. Any other year in the remarks changes nothing. The tool names it on stderr (and in `warnings` with `--json`) so that you can check it.
+An optional `remarks` or `remarques` column can declare missing years, as in `lacune 1812-1819`, `Lacunes 1812-19, 1842`, `falta 1843-1847` or `missing 1861-1868`. Those years do not count as covered by that book. They are a gap unless another book of the same place and kind covers them. The text line ends with the book that declares them, and `--json` lists them in `declared_lacunae`. The years must follow the word for the gap in the same clause. Only words such as `the years`, `los años` or `dans les registres` may stand between them. The words are in the `books` table of [each language](rules.md).
+
+Any other year in the remarks changes nothing. The date in `Missing cover restored in 1840` is not a missing year. A clause that denies the gap (`No known gaps 1830-1840`, `Sin lagunas conocidas 1830-1840`) or says that it was repaired leaves the years covered. The tool names each of these years on stderr (and in `warnings` with `--json`) so that you can check it.
 
 When a town has several parishes, the town report merges their ranges. Add an optional `parish` column and use `--parish NAME` together with `--place`, `--kind`, `--from` and `--to` to check a particular parish. Unlabelled rows and other parishes do not fill its gaps. No matching parish rows means unknown coverage, not an empty register or a negative result. This mode adds `parish` and `status` (`covered`, `gap` or `unknown`) to its JSON and exits 1 for `gap` or `unknown`.
 

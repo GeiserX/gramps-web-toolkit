@@ -10,7 +10,8 @@ of a death, and a couple's marriage has no year hint at all. The people missing 
 marriage act are named on stderr (and in the JSON), never dropped in silence.
 
 A book whose log shows a year outside the years of its sheet row is named on stderr and in the JSON. It is queued for
-every year from the earliest to the latest of the two."""
+every year from the earliest to the latest of the two. When several rows share the book, only the row next to that year
+is extended."""
 import argparse
 import datetime
 import json
@@ -70,19 +71,37 @@ def span_text(first, last):
     return str(first) if first == last else f'{first}-{last}'
 
 
+def stretch(row, years, declared):
+    """The (first, last) years of one sheet row, extended to each logged year that no row of the book declares and that
+    this row is next to: the row that ends last before that year, and the row that begins first after it. The other
+    rows of a split book keep their years, because the year says nothing about their places."""
+    first, last = lo, hi = row['first_year'], row['last_year']
+    for y in years:
+        if any(a <= y <= z for a, z in declared):
+            continue
+        if last == max((z for _, z in declared if z < y), default=None):
+            hi = max(hi, y)
+        if first == min((a for a, _ in declared if a > y), default=None):
+            lo = min(lo, y)
+    return lo, hi
+
+
 def widen(books, log):
-    """(books, contradicted): a book whose log shows a year that none of its rows declares covers the declared and the
-    logged years together, and is listed apart with both ranges so a person can check the sheet."""
+    """(books, contradicted): when the log of a book shows a year that none of its rows declares, the row next to that
+    year covers it too, and is listed apart with its own years and the logged years it now covers, so a person can
+    check the sheet."""
     declared = {}
     for b in books:
         declared.setdefault(b['book'], []).append((b['first_year'], b['last_year']))
     out, contradicted = [], []
     for b in books:
         years = [day.year for _, day, _ in B.landmarks(log, b['book'])]
-        if any(not any(first <= y <= last for first, last in declared[b['book']]) for y in years):
+        first, last = stretch(b, years, declared[b['book']])
+        if (first, last) != (b['first_year'], b['last_year']):
+            near = [y for y in years if first <= y <= last]
             contradicted.append(dict(book=b['book'], sheet_years=[b['first_year'], b['last_year']],
-                                     log_years=[min(years), max(years)]))
-            b = {**b, 'first_year': min(b['first_year'], *years), 'last_year': max(b['last_year'], *years)}
+                                     log_years=[min(near), max(near)]))
+            b = {**b, 'first_year': first, 'last_year': last}
         out.append(b)
     return out, contradicted
 

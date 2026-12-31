@@ -30,7 +30,7 @@ except ImportError:  # Windows has no flock: there one writer at a time is up to
 
 COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest')
 WIDTHS = (4, 5, 7)  # columns in a log header: an old log stops at note or at seen
-IMAGE = re.compile(r'0*[1-9][0-9]{0,8}')
+IMAGE = re.compile(r'0*[1-9][0-9]*')
 # a tab, and every character str.splitlines() ends a line at: read_log splits on all of them
 BREAKS = '\t\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029'
 
@@ -65,11 +65,23 @@ def check_header(line, path):
                        '(an old log can stop at note or at seen)')
 
 
+def is_image(text):
+    """True for a whole number of 1 or more in plain digits, as `add` writes it."""
+    try:
+        int(text)
+    except ValueError:  # not a number, or more digits than int() reads: `add` refuses both
+        return False
+    return bool(IMAGE.fullmatch(text))
+
+
 def read_log(path):
     if not os.path.exists(path):
         return []
     with open(path, encoding='utf-8-sig') as fh:
-        lines = fh.read().splitlines()
+        try:
+            lines = fh.read().splitlines()
+        except UnicodeDecodeError:
+            raise LogError(f'{path} is not a gwt-books log: it is not UTF-8 text') from None
     if not lines:
         return []
     check_header(lines[0], path)
@@ -78,7 +90,7 @@ def read_log(path):
         if not line.strip():
             continue
         row = dict(zip(COLUMNS, line.split('\t') + [''] * len(COLUMNS)))
-        if not IMAGE.fullmatch(row['image'].strip()):
+        if not is_image(row['image'].strip()):
             raise LogError(f"{path} line {n}: image {row['image']!r} is not a whole number of 1 or more")
         rows.append(row)
     return rows
@@ -200,12 +212,11 @@ def cmd_add(args):
     note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest'))
     path = log_path(args)
     with open(path, 'a', encoding='utf-8') as fh:
-        lock(fh)  # held from the empty-file check to the last write: two adds give one header
-        if os.fstat(fh.fileno()).st_size == 0:
-            fh.write('\t'.join(COLUMNS) + '\n')
-        else:  # never add a row to another tool's file
-            with open(path, encoding='utf-8-sig', errors='replace') as log:
-                check_header(log.readline(), path)
+        lock(fh)  # held from the checks to the last write: two adds give one header
+        read_log(path)  # never add a row to another tool's file, or to a log with a row that no command can read
+        with open(path, encoding='utf-8-sig') as log:
+            if not log.readline():
+                fh.write('\t'.join(COLUMNS) + '\n')
         fh.write('\t'.join([book, str(args.image), args.date, note, datetime.date.today().isoformat(),
                              acts, priest]) + '\n')
     print(f'noted: {book} image {args.image} = {args.date}')

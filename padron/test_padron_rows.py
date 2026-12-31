@@ -194,7 +194,9 @@ class PlacesAndSurnames(Base):
         for own, theirs, want in (('Zorvalo Miral', 'Vinol', True), ('Zorvalo Miral', 'Miral', False), ('Zórvalo', 'zorvalo Vinol', False),
                                   ('de la Torrija', 'de la Vinol', True), ('id.', 'Vinol', False), ('—', 'Vinol', False),
                                   ('', 'Vinol', False), ('Zorvalo', '', False), ('ídem fila anterior', 'Vinol', False),
-                                  ('Zorvalo', 'sin apellido', False), ('no consta', 'Vinol', False), ('Zorvalo id.', 'Vinol id.', True)):
+                                  ('Zorvalo', 'sin apellido', False), ('no consta', 'Vinol', False), ('Zorvalo id.', 'Vinol id.', True),
+                                  ('Ditto', 'Smith', True), ('sin nombre', 'Smith', False), ('N. N.', 'Smith', False),
+                                  ('unknown', 'Smith', False), ('unnamed', 'Smith', False), ('ídem', 'Smith', False)):
             self.assertEqual(self.candidate(own, theirs), want, (own, theirs))
 
     def test_a_placeholder_in_one_murcia_surname_does_not_hide_the_other(self):

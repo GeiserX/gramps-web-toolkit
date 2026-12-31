@@ -414,11 +414,28 @@ class Locales(unittest.TestCase):
 
     def test_missing_name_words_are_never_a_name_on_their_own(self):
         # every language's words are looked for in every text, so one of these alone would drop a real person
-        names = {rules.fold(n) for n in ("Blanco", "Blanc", "Branco", "Bianco", "Rota", "Dito", "Igual", "Le Même", "Same", "Blank")}
+        names = {rules.fold(n) for n in ("Blanco", "Blanc", "Branco", "Bianco", "Rota", "Roto", "Dito", "Ditto", "Igual", "Le Même", "Same", "Blank")}
         for code in rules.LOCALES:
             acts = self.raw(code)["acts"]
             for key in ("uncertain", "placeholder"):
                 self.assertEqual({w for w in acts[key] if rules.fold(w) in names}, set(), (code, key))
+
+    def test_the_words_for_missing_years_are_usable_in_every_locale(self):
+        filler, not_missing = set(), set()
+        for code in rules.LOCALES:
+            books = self.raw(code)["books"]
+            for key, words in books.items():
+                pairs = words if key == "between" else [words]
+                self.assertTrue(all(isinstance(w, str) and w.strip() for pair in pairs for w in pair), (code, key))
+                self.assertTrue(key != "between" or all(len(pair) == 2 for pair in pairs), code)
+            for key in ("missing", "not_missing", "filler"):
+                self.assertTrue(books[key], (code, key))
+            # also place names: La Laguna, La Llacuna, As Lagoas
+            self.assertFalse({"laguna", "llacuna", "lagoas"} & {rules.fold(w) for w in books["missing"]}, code)
+            filler |= {rules.fold(w) for key in ("filler", "range_from") for w in books[key]}
+            not_missing |= {rules.fold(w) for w in books["not_missing"]}
+        # every language's words count in every text: a denial in one is never filler in another
+        self.assertEqual(filler & not_missing, set())
 
     def test_a_month_word_names_one_month(self):
         for code in rules.LOCALES:

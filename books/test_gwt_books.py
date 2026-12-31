@@ -358,6 +358,35 @@ def test_a_row_without_an_image_number_names_its_line(image, tmp_path, capsys):
     log = tmp_path / 'b.tsv'
     log.write_text(f'{HEAD}\nB\t5\t1800\t\t\t\t\n\nB\t{image}\t1801\t\t\t\t\n', encoding='utf-8')
     assert 'line 4: image' in refused(capsys, log, ['status', '--book', 'B'])
+    assert 'line 4: image' in refused(capsys, log, ['add', '--book', 'B', '--image', '3', '--date', '1801'])
+
+
+@pytest.mark.parametrize('command', COMMANDS, ids=lambda c: c[0])
+def test_a_log_with_a_row_that_cannot_be_read_is_refused_by_every_command(command, tmp_path, capsys):
+    log = tmp_path / 'b.tsv'
+    log.write_text(HEAD + '\nB1\t\t1800\n')
+    assert "line 2: image ''" in refused(capsys, log, command)
+    log.write_bytes(HEAD.encode() + b'\nB\t5\t1800\tcaf\xe9\n')
+    assert 'it is not UTF-8 text' in refused(capsys, log, command)
+
+
+@pytest.mark.parametrize('image', ['1000000000', '9' * 40])
+def test_every_image_number_that_add_takes_can_be_read_back(image, tmp_path, capsys):
+    log = str(tmp_path / 'b.tsv')
+    for number in (image, '7'):  # the second add reads the row of the first
+        assert gb.main(['--log', log, 'add', '--book', 'B', '--image', number, '--date', '1800']) == 0
+    for command in (['books'], ['show', '--book', 'B'], ['status', '--book', 'B'], ['export', '--book', 'B']):
+        capsys.readouterr()
+        assert gb.main(['--log', log, *command]) == 0
+        assert image in capsys.readouterr().out
+    assert [n for n, _, _ in gb.landmarks(gb.read_log(log), 'B')] == [7, int(image)]
+
+
+def test_a_log_with_only_a_byte_order_mark_gets_its_header(tmp_path):
+    log = tmp_path / 'b.tsv'
+    log.write_bytes(b'\xef\xbb\xbf')
+    assert gb.main(['--log', str(log), 'add', '--book', 'B', '--image', '3', '--date', '1800']) == 0
+    assert [r['image'] for r in gb.read_log(str(log))] == ['3']
 
 
 def test_an_empty_log_file_has_no_rows_and_is_not_refused(tmp_path, capsys):
