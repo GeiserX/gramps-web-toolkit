@@ -16,7 +16,7 @@ false, so the package fails the run instead. A row is `file | exact text | repla
 why`; the text must occur exactly once.
 
 Usage:
-  python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
+  python3 .github/scripts/run_tests.py [--only PKG[,PKG...]] [--shard I/N]
   python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]] [--shard I/N]
   python3 .github/scripts/run_tests.py --mutants --changed-files FILE [--budget SECONDS]
   python3 .github/scripts/run_tests.py --mutants --base REF [--budget SECONDS]
@@ -30,8 +30,10 @@ guard less now, and every row when a root pytest config changed); --base REF tak
 after that long and says how many were left, without failing. A pull request uses both; the full list
 still runs on main (nightly), so a skipped row is late, never lost.
 
---shard I/N runs every Nth selected row from the Ith, using the same checkout and filters
-for all shards. It cannot be combined with --budget.
+--shard I/N runs every Nth selected item from the Ith - the packages of a plain run, or the
+mutant rows with --mutants - using the same checkout and filters for all shards, so the shards
+together are the whole run, each item once. It cannot be combined with --budget: a budget skips
+rows, and a row skipped in one shard is a row nobody ran.
 
 Standard library only.
 """
@@ -210,6 +212,15 @@ def shard(text):
     if not 1 <= i <= n:
         raise ValueError(text)
     return i, n
+
+
+def pick_shard(items, part):
+    """The items of one shard: every Nth from the Ith, so the shards together are the whole list, each item once.
+
+    Round-robin rather than a contiguous block, because the list is alphabetical: a block would put the heavy
+    packages of one half of the alphabet in one shard and leave another with nothing to do."""
+    i, n = part
+    return [item for index, item in enumerate(items) if index % n == i - 1]
 
 
 def _module_name(path):
@@ -396,10 +407,11 @@ def main(argv=None):
     ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only the rows that the paths in FILE can affect")
     ap.add_argument("--base", metavar="REF", help="with --mutants: the same, with the paths taken from git diff REF...HEAD")
     ap.add_argument("--budget", type=int, metavar="SECONDS", help="with --mutants: stop starting new mutants after this long")
-    ap.add_argument("--shard", type=shard, metavar="I/N", help="with --mutants: run only part I of N")
+    ap.add_argument("--shard", type=shard, metavar="I/N",
+                    help="run only part I of N: the packages of a plain run, or the mutant rows with --mutants")
     args = ap.parse_args(argv)
-    if args.shard is not None and (not args.mutants or args.rows or args.budget is not None):
-        ap.error("--shard needs --mutants and cannot be combined with --rows or --budget")
+    if args.shard is not None and (args.rows or args.budget is not None):
+        ap.error("--shard cannot be combined with --rows or --budget")
     if sys.version_info < MIN_PYTHON:  # below it, tests fail with errors that look like bugs in the repo
         print("FAIL: Python %d.%d or newer is needed (this is %d.%d); on an older Python some tests fail or cannot be collected"
               % (MIN_PYTHON + sys.version_info[:2]))
@@ -431,7 +443,10 @@ def main(argv=None):
         return 1
     for e in errors:
         print(e)
-    failed = run_tests([p for p in tested if not only or p in only])
+    chosen = pick_shard([p for p in tested if not only or p in only], args.shard or (1, 1))
+    if args.shard:  # the log of one shard says what it was asked to run, not only what it found
+        print(f"shard {args.shard[0]}/{args.shard[1]}: {len(chosen)} package(s) of this run", flush=True)
+    failed = run_tests(chosen)
     return 1 if failed or errors else 0
 
 

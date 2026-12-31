@@ -20,21 +20,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  python:
+  python-shard:
+    # One runner per shard: the same packages, the same command, split so the wall time is a quarter of
+    # the run. Runners are free and unlimited on this public repo, so the split costs minutes, not money.
+    name: python shard ${{ matrix.shard }}/4
+    strategy:
+      fail-fast: false  # one red shard still reports the others: the log of every failure is worth having
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0  # the mutants step diffs the pull request against its base
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install requests pytest pillow  # pillow: gwt-check --download tests on generated images
-      - name: every package's tests
-        run: python .github/scripts/run_tests.py
+      - name: every package's tests (shard ${{ matrix.shard }} of 4)
+        run: python .github/scripts/run_tests.py --shard ${{ matrix.shard }}/4
 
-  mutants:
-    # its own job: a runner shutdown in the long mutants run costs a re-run of this job only, not the tests
+  python:
+    # The check the merge gate reads, and the only one of the five it has ever read: green here means
+    # every shard ran and every shard passed. A shard that fails makes this job fail (`if: always()` keeps
+    # it from being skipped, which would leave the check unreported instead of red).
+    name: python
+    needs: python-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: every package's tests passed in all four shards
+        run: |
+          echo "shards: ${{ needs.python-shard.result }}"
+          test "${{ needs.python-shard.result }}" = "success"
+
+  mutants-shard:
+    # its own job: a runner shutdown in the long mutants run costs a re-run of this job only, not the tests.
+    # The split replaces the twenty-minute budget: a budget stops starting rows and says how many it left,
+    # while four shards run every selected row, a quarter of them on each runner.
+    name: mutants shard ${{ matrix.shard }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -44,19 +72,33 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install requests pytest pillow  # the tests of each mutant run need them
-      - name: "mutants (a pull request: rows for the files it changes, 20 minutes at most; main and nightly: all)"
+      - name: "mutants (a pull request: rows for the files it changes; main: none; nightly: all), shard ${{ matrix.shard }} of 4"
         env:
           BASE: ${{ github.base_ref }}
         run: |
           if [ "${{ github.event_name }}" != pull_request ]; then
             # a push to main only runs the tests above; the full list runs nightly and on demand
             if [ "${{ github.event_name }}" = push ]; then exit 0; fi
-            python .github/scripts/run_tests.py --mutants
+            python .github/scripts/run_tests.py --mutants --shard ${{ matrix.shard }}/4
             exit 0
           fi
           git diff --name-only "origin/$BASE...HEAD" > /tmp/changed.txt
-          python .github/scripts/run_tests.py --mutants --changed-files /tmp/changed.txt --budget 1200
+          python .github/scripts/run_tests.py --mutants --changed-files /tmp/changed.txt --shard ${{ matrix.shard }}/4
+
+  mutants:
+    # the check the merge gate reads: green only when all four shards ran and passed
+    name: mutants
+    needs: mutants-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: every mutant row ran and was killed in all four shards
+        run: |
+          echo "shards: ${{ needs.mutants-shard.result }}"
+          test "${{ needs.mutants-shard.result }}" = "success"
 
   wheel:
     runs-on: ubuntu-latest
@@ -65,6 +107,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"  # the oldest Python the package allows
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: build, install in a clean venv, run every tool from it
         run: .github/scripts/check_wheel.sh
       - name: the README quick start runs as written (examples/demo.sh in a fresh venv)

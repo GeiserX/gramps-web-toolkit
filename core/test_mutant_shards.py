@@ -47,7 +47,7 @@ def test_empty_shard_still_validates_all_selected_rows(tmp_path, partitions, cap
 
 
 @pytest.mark.parametrize('args', [['--mutants', '--shard', x] for x in ('0/4', '5/4', '1', 'x/4', '1/0')] +
-                         [['--shard', '1/4'], ['--rows', '--shard', '1/4'],
+                         [['--rows', '--shard', '1/4'],
                           ['--mutants', '--shard', '1/4', '--budget', '0']])
 def test_invalid_mutation_partition_is_rejected_before_scan(monkeypatch, args):
     def scan_not_allowed():
