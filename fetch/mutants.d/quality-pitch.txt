@@ -1,0 +1,2 @@
+# gwt-fetch quality: el paso de linea se mide contra el papel de su propia fila, no contra la fila mas oscura
+gwt_fetch/quality.py |         paper = row_paper if row_paper * 2 >= page_paper else page_paper |         paper = row_paper | una fila que es casi toda tinta se queda sin papel y no da renglon

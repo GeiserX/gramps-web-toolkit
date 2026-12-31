@@ -34,7 +34,8 @@ SOFT_AGAINST_THE_FOLDER = 0.5  # a view this far below its own folder's median s
 MAX_SIDE = 900  # every measurement is taken on a copy no larger than this: the numbers stay comparable
 SKEW_STEPS = (-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0)
 LAPLACIAN = (-1, -1, -1, -1, 8, -1, -1, -1, -1)
-LINE_PEAK_SHARE = 0.2  # a row this dark, against the darkest row of the page, may be the middle of a line
+PAPER_SHARE = 0.95  # nine pixels in twenty of a page are its paper: the light end of the page is where it sits
+LINE_FLOOR_SHARE = 0.35  # a row this far from the page's quiet rows towards its darkest carries a line
 LINE_MIN_PITCH = 4  # two lines closer together than this many pixels are one line
 INK_SHARE_FLOOR = 0.001  # a view with less ink than this share of its pixels is a plate, not a page to read
 SKEW_PITCH_MAX = 1.0  # a page this far off level does not give a line pitch to trust
@@ -177,39 +178,44 @@ def skew(p: Path) -> float:
         return 0.0
 
 
-def _paper_is_dark(im) -> bool:
-    """Whether the page's paper is darker than its ink: a photograph of a page on a dark background, or a scan
-    saved inverted. On a page that is mostly paper, the median pixel is the paper."""
-    hist = im.histogram()
-    total = sum(hist)
-    seen = 0
-    for level, count in enumerate(hist):
-        seen += count
-        if seen * 2 >= total:
-            return level < 128
-    return False
-
-
 def _ink_rows(im) -> list[int]:
     """How much ink each row of the page carries, measured against the paper of that same row.
 
-    The paper of a row is the light end of its own pixels (nine in ten are darker), so the row's shade cancels out: a row of plain paper is 0 whether
-    the page is white, grey or dark, and a line of text is how far its strokes sit below that paper. A rule that
-    runs down the whole page adds the same small amount to every row instead of hiding the lines. A page whose
-    paper is darker than its ink is turned the right way up first, because a photograph of a page on a dark
-    background carries its lines in the light pixels."""
-    from PIL import ImageOps
-    if _paper_is_dark(im):
-        im = ImageOps.invert(im)
+    The paper of a row is the light end of its own pixels (one in twenty is lighter), so the row's shade cancels
+    out: a row of plain paper is 0 whether the page is white, grey or dark, and a line of text is how far its
+    strokes sit below that paper. A rule that runs down the whole page adds the same small amount to every row
+    instead of hiding the lines. A page whose paper is darker than its ink needs no turning round: the paper of
+    its rows is the light end of them, so its lines group into bands either way and the distance between them is
+    the same."""
     width, height = im.size
     data = im.tobytes()  # one byte per pixel in L mode
+    hist = im.histogram()
+    page_paper = _percentile(hist, sum(hist), PAPER_SHARE)  # the page's own light end, for a row that is all ink
     rows = []
     for y in range(height):
         row = data[y * width:(y + 1) * width]
-        paper = sorted(row)[width * 9 // 10]
+        row_paper = sorted(row)[width * 95 // 100]
+        # a row that is nearly all ink has no paper of its own, so the page's paper answers for it
+        paper = row_paper if row_paper * 2 >= page_paper else page_paper
         below = [value for value in row if value < paper]
         rows.append(paper * len(below) - sum(below))
     return rows
+
+
+def _ink_floor(profile: list[float]) -> float:
+    """The ink a row must carry to be part of a line: a third of the way up from the page's quietest rows.
+
+    A clean page has rows of bare paper at zero and the floor lands well above them; a grey photograph of a page
+    has no zero at all, and a share of the darkest row would leave every row above the floor, so the whole page
+    would be one band and no line pitch. Taking the quiet tenth of the rows as the floor's foot measures both."""
+    if not profile:
+        return 0.0
+    ordered = sorted(profile)
+    quiet = ordered[len(ordered) // 10]
+    darkest = ordered[-1]
+    if darkest <= quiet:
+        return 0.0
+    return quiet + (darkest - quiet) * LINE_FLOOR_SHARE
 
 
 def line_pitch(im) -> float:
@@ -223,10 +229,9 @@ def line_pitch(im) -> float:
         return 0.0
     last = len(profile) - 1
     smooth = [(profile[max(0, y - 1)] + profile[y] + profile[min(last, y + 1)]) / 3 for y in range(len(profile))]
-    darkest = max(smooth)
-    if darkest <= 0:
+    floor = _ink_floor(smooth)
+    if floor <= 0:
         return 0.0
-    floor = darkest * LINE_PEAK_SHARE
     bands: list[list[int]] = []
     for y, value in enumerate(smooth):
         if value < floor:
