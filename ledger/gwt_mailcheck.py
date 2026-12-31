@@ -252,22 +252,34 @@ def same_instant(a, b):
 
 def merge_dates(copies):
     """Reconcile populated dates across copies in any order, keeping the most precise agreeing timestamp."""
-    timed, days = [], []
+    timed, other_timed, days = [], [], []
     for mail in copies:
         raw = mail.get('date')
         if not cell(raw):
             continue
-        day, time = exported_value('date', raw)
-        (timed if time else days).append((day, time, raw))
-    if not timed:
-        if len({day for day, _, _ in days}) > 1:
+        day, instant = moment(raw)
+        if instant:
+            timed.append((day, instant, raw))
+        elif parse_day(raw):
+            days.append((day, raw))
+        else:
+            other_timed.append((day, cell(raw), raw))
+    if timed and other_timed:
+        return None
+    if other_timed:
+        ref_day, ref_text, ref_raw = other_timed[0]
+        if any((day, text) != (ref_day, ref_text) for day, text, _ in other_timed[1:]):
             return None
-        return days[0][2]
-    ref_day, ref_time, _ = timed[0]
-    if any((day, time) != (ref_day, ref_time) and not same_instant(ref_time, time) for day, time, _ in timed[1:]):
+        if any(not ref_day or day != ref_day for day, _ in days):
+            return None
+        return ref_raw
+    if not timed:
+        return None if len({day for day, _ in days}) > 1 else days[0][1]
+    _, ref_time, _ = timed[0]
+    if any(not same_instant(ref_time, time) for _, time, _ in timed[1:]):
         return None
     written_days = {day for day, _, _ in timed if day}
-    if any(day not in written_days for day, _, _ in days):
+    if any(day not in written_days for day, _ in days):
         return None
     return max(timed, key=lambda item: (len(item[1]), item[0], item[2]))[2]
 

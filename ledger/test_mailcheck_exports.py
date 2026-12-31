@@ -172,3 +172,13 @@ def test_three_copy_date_reconciliation_is_independent_of_copy_order(capsys):
     for order in itertools.permutations((a, b, bad)):
         assert M.due(list(order), ON) == []
         assert 'conflicting exports' in capsys.readouterr().err
+
+
+def test_unrecognized_date_text_conflicts_with_zoned_timestamp_without_crashing(capsys):
+    valid = dict(SENT, date='2026-12-04T23:30:00Z')
+    malformed = dict(SENT, date='2026-12-04X23:30:00')
+    for copies in ([valid, malformed], [malformed, valid]):
+        assert M.due(copies, ON) == []
+        assert 'conflicting exports' in capsys.readouterr().err
+        assert M.replies(copies, [ANSWER]) == []
+        assert 'conflicting exports' in capsys.readouterr().err

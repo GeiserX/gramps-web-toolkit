@@ -55,6 +55,7 @@ LACUNA = re.compile(rf'{MISSING}(?:[^\w.,;()]|{FILLER})*(?:[(]\s*)?(?P<years>{IT
                     rf'(?:\s*[,;&]?\s*(?:{either(vocabulary("range_join"))}\s+)?{ITEM})*)')
 NOT_MISSING = re.compile(rf'\b{either(vocabulary("not_missing"))}\b')
 AFTER_NOT_MISSING = re.compile(rf'\b{either(vocabulary("after_not_missing"))}\b')
+TRAILING_OK = re.compile(rf'^(?:[^\w]|{FILLER}|{MISSING}|{NOT_MISSING.pattern}|{AFTER_NOT_MISSING.pattern})*$')
 CLAUSE_JOIN = re.compile(rf'\b{either([*vocabulary("range_join"), *vocabulary("clause_join")])}\b')
 LOCALE_BEFORE = [
     (re.compile(rf'\b{either(Q.fold(w) for w in load_locale(code)["books"]["missing"])}\b'),
@@ -138,12 +139,27 @@ def before_denied(before, gap_head):
     """True when a denial or repair word in `before` is not followed by a contrastive connector of its own locale."""
     for match in NOT_MISSING.finditer(before):
         word, rest = match.group(0), before[match.end():]
+        if word == 'not':
+            rest = re.sub(r'^\s+yet\b', '', rest)
         locales = [(m, j) for m, d, j in LOCALE_BEFORE if d.fullmatch(word)]
         same_lang = [j for m, j in locales if m.match(gap_head)]
         joins = same_lang or [j for _, j in locales]
         if not any(j.search(rest) for j in joins):
             return True
     return False
+
+
+def after_denied(after):
+    """True when `after` denies or recovers the gap; after a conjunction, a denial about another subject («but no index») does not."""
+    head, *rest = CLAUSE_JOIN.split(after, 1)
+    if NOT_MISSING.search(head) or AFTER_NOT_MISSING.search(head):
+        return True
+    if not rest:
+        return False
+    tail = rest[0]
+    if AFTER_NOT_MISSING.search(tail):
+        return True
+    return any(TRAILING_OK.match(tail[m.end():]) for m in NOT_MISSING.finditer(tail))
 
 
 def denied(text, clause, prev_end=None):
@@ -158,7 +174,7 @@ def denied(text, clause, prev_end=None):
     if other and other.start() < clause.end() + len(after):
         between = after[:other.start() - clause.end()]
         after = CLAUSE_JOIN.split(between, 1)[0] if CLAUSE_JOIN.search(between) else ''
-    return bool(before_denied(before, clause.group(0)) or NOT_MISSING.search(after) or AFTER_NOT_MISSING.search(after))
+    return bool(before_denied(before, clause.group(0)) or after_denied(after))
 
 
 def declared_lacunae(book):
